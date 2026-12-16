@@ -304,6 +304,7 @@ struct RotationInlineControls: ViewModifier {
     var server:MediaServer?
     var selection:RotationInlineSelection
     var loaded:[Video]
+    var onPair: ((DualAnglePair) -> Void)? = nil
     @State private var confirming=false
     @State private var receipt:RotationBatchReceipt?
     @State private var fileOperation: FileOperationPresentation?
@@ -312,7 +313,7 @@ struct RotationInlineControls: ViewModifier {
             .safeAreaInset(edge:.bottom,spacing:0) {
                 if selection.active {
                     MediaSelectionBar(selection: selection, loaded: loaded, server: server,
-                                      confirmRotation: { confirming = true }, files: presentFiles)
+                                      confirmRotation: { confirming = true }, files: presentFiles, onPair: onPair)
                         .disabled(selection.submitting)
                 }
             }

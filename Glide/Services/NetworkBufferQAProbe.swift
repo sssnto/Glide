@@ -392,6 +392,29 @@ struct FeedWarmupQAProbe: View {
 #endif
 
 #if DEBUG
+struct DualAngleFixture: View {
+    let library: LibraryStore
+    @State private var ready = false
+    var body: some View {
+        Group {
+            if ready { LibraryView(library: library) }
+            else { ProgressView() }
+        }.task {
+            guard !ready else { return }
+            let server = MediaServer(name: "双视角测试", kind: .jellyfin, address: URL(string: "http://127.0.0.1:8797")!,
+                                     username: "fixture", userID: "fixture-user")
+            do {
+                try Credentials.save("authored-feed-only", for: server.id)
+                library.servers.append(server)
+                library.selectedID = server.id
+                library.jellyPath = [MediaFolder(id: "angles", name: "家庭视频", isLibrary: true, collectionType: "homevideos")]
+                await library.reload()
+            } catch { library.error = error.localizedDescription }
+            ready = true
+        }
+    }
+}
+
 struct FeedWarmupUIFixture: View {
     let library: LibraryStore
     @State private var ready = false

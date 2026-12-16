@@ -59,14 +59,22 @@ struct PlayerTimeline: View {
     }
 }
 
-private struct BufferedSeekBar: UIViewRepresentable {
+struct BufferedSeekBar: UIViewRepresentable {
     var value: Double
     var duration: Double
     var ranges: [BufferedRange]
     var onScrubStart: () -> Void
     var onScrubChange: (Double) -> Void
     var onScrubEnd: (Double) -> Void
-    func makeUIView(context: Context) -> BufferedSeekControl { BufferedSeekControl() }
+    var sharedTimeline = false
+    func makeUIView(context: Context) -> BufferedSeekControl {
+        let control = BufferedSeekControl()
+        if sharedTimeline {
+            control.accessibilityIdentifier = "angles.timeline"
+            control.accessibilityLabel = "双视角播放进度"
+        }
+        return control
+    }
     func updateUIView(_ view: BufferedSeekControl, context: Context) {
         view.configure(value: value, duration: duration, ranges: ranges)
         view.onStart = onScrubStart
@@ -78,7 +86,7 @@ private struct BufferedSeekBar: UIViewRepresentable {
     }
 }
 
-private final class BufferedSeekControl: UIControl {
+final class BufferedSeekControl: UIControl {
     var onStart: (() -> Void)?
     var onChange: ((Double) -> Void)?
     var onEnd: ((Double) -> Void)?
@@ -118,6 +126,11 @@ private final class BufferedSeekControl: UIControl {
         lastSpokenTime = second
         lastSpokenDuration = length
         spokenRanges = ranges
+        if accessibilityIdentifier == "angles.timeline" {
+            accessibilityValue = "\(value.mediaTime) / \(duration.mediaTime)"
+            accessibilityHint = "上下轻扫，同时调整两个视角的位置"
+            return
+        }
         let buffered = ranges.isEmpty ? "暂无" : ranges.map { "\($0.start.mediaTime) 至 \($0.end.mediaTime)" }.joined(separator: "，")
         accessibilityValue = "\(value.mediaTime) / \(duration.mediaTime)；已缓冲 " + buffered
         accessibilityHint = "上下轻扫调整播放位置；已缓冲 " + buffered

@@ -44,6 +44,8 @@ def serve(root):
             path=urlsplit(self.path).path;count(path)
             if path.endswith('/PlaybackInfo'):
                 item=path.split('/')[-2];is4k=item.startswith('segmented')
+                if item == 'angle-error':return self.send(404)
+                if item == 'angle-b':time.sleep(.8)
                 if item.startswith(('stall-', 'timeout-')):
                     with lock:
                         attempt = metrics[path]
@@ -81,6 +83,10 @@ def serve(root):
         def do_GET(self):
             path=urlsplit(self.path).path;count(path)
             if path=='/debug/metrics':return self.send(200,json.dumps(metrics).encode())
+            if path=='/Items' and parse_qs(urlsplit(self.path).query).get('ParentId') == ['angles']:
+                choices=[('angle-a','正面视角',48),('angle-b','侧面视角',36),('angle-error','离线视角',20),('segmented','远景视角',18)]
+                items=[dict(Id=i,Name=name,Type='Video',MediaType='Video',RunTimeTicks=length*10_000_000) for i,name,length in choices]
+                return self.send(200,json.dumps(dict(Items=items,TotalRecordCount=len(items))).encode())
             if '/Items/' in path:
                 item=path.rsplit('/',1)[1];is4k=item.startswith('segmented')
                 source={'Id':item+'-'+run_id+'-source','Container':'mp4','MediaStreams':[{'Type':'Video','Index':0,'Codec':'h264','Width':3840 if is4k else 1280,'Height':2160 if is4k else 720}]}
@@ -118,6 +124,7 @@ def serve(root):
                 return self.send(404)
             if path.startswith('/Videos/') and path.endswith('/stream'):
                 file=root/('segmented.mp4' if path.split('/')[2].startswith('segmented') else 'direct.mp4')
+                if path.split('/')[2] in ('angle-a','angle-b'):file=root/(path.split('/')[2]+'.mp4')
                 if path.split('/')[2].startswith('no-frame-'):file=root/'no-frame.mp4'
                 data=file.read_bytes();request=self.headers.get('Range')
                 headers={'Accept-Ranges':'bytes','ETag':'"'+file.stem+'-authored-v1"'}
@@ -134,6 +141,18 @@ def serve(root):
     print(json.dumps({'ready':True,'port':8797,'authored':True}),flush=True)
     ThreadingHTTPServer(('127.0.0.1',8797),Handler).serve_forever()
 
+def prepare_angles(root):
+    for camera,length,freq in [('a',48,440),('b',36,660)]:
+        target=root/f'angle-{camera}.mp4'
+        if target.exists():continue
+        pattern='testsrc2=size=640x360:rate=24' if camera=='a' else 'testsrc2=size=360x640:rate=30,hflip'
+        subprocess.run(['ffmpeg','-hide_banner','-loglevel','error','-y','-f','lavfi','-i',pattern,
+                        '-f','lavfi','-i',f'sine=f={freq}', '-t',str(length),'-threads','2','-c:v','libx264',
+                        '-pix_fmt','yuv420p','-preset','ultrafast','-g','48','-c:a','aac','-movflags','+faststart',str(target)],check=True)
+
 if __name__=='__main__':
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--root',type=Path,default=Path('.build/FeedWarmupFixture'));args=parser.parse_args()
-    prepare(args.root);serve(args.root)
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--root',type=Path,default=Path('.build/FeedWarmupFixture'))
+    parser.add_argument('--angles',action='store_true');args=parser.parse_args()
+    prepare(args.root)
+    if args.angles:prepare_angles(args.root)
+    serve(args.root)

@@ -115,6 +115,9 @@
 		9EE1DD75580A8224389174AE /* Glide/Core/PlaybackQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FC087321279EC7E3A60B4DE /* Glide/Core/PlaybackQueue.swift */; };
 		AE7C547F8237B681939C232A /* Glide/Core/PlaybackSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 168FD7BB298449AB92FF0F62 /* Glide/Core/PlaybackSession.swift */; };
 		03E4F9C639177CD8C69BFC22 /* Glide/Core/PlaybackConnectivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87B292F2B459072A8ED27FD6 /* Glide/Core/PlaybackConnectivity.swift */; };
+		42799208EAAD582CF80948BE /* Glide/Views/DualAnglePlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F27A0C6004B0E3CEBAAF606E /* Glide/Views/DualAnglePlayer.swift */; };
+		4D0DD093805CE03FB3E0F40B /* Glide/Services/DualAngleSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F096CE2388A1051E6EF4164 /* Glide/Services/DualAngleSession.swift */; };
+		CBF7DF08BD52151DA2B5AE8C /* Glide/Core/DualAngleTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DE8C0133B5E935DF591A98B /* Glide/Core/DualAngleTimeline.swift */; };
 		A0956CDB6F804CC76031AD7A /* Glide/Services/DiscoveryQAProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC24CD223803ED1D7D28A079 /* Glide/Services/DiscoveryQAProbe.swift */; };
 		A1233C0338B410050F131B8B /* Glide/Core/UnifiedLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50AAA6B7AFDF8585C360BE6B /* Glide/Core/UnifiedLibrary.swift */; };
 		A12EFED512AAB7388CC21001 /* Glide/Core/PlaybackWarmupPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A12EFED512AAB7388CC21002 /* Glide/Core/PlaybackWarmupPolicy.swift */; };
@@ -307,6 +310,9 @@
 		5FC087321279EC7E3A60B4DE /* Glide/Core/PlaybackQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Core/PlaybackQueue.swift; sourceTree = SOURCE_ROOT; };
 		168FD7BB298449AB92FF0F62 /* Glide/Core/PlaybackSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Core/PlaybackSession.swift; sourceTree = SOURCE_ROOT; };
 		87B292F2B459072A8ED27FD6 /* Glide/Core/PlaybackConnectivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Core/PlaybackConnectivity.swift; sourceTree = SOURCE_ROOT; };
+		F27A0C6004B0E3CEBAAF606E /* Glide/Views/DualAnglePlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Views/DualAnglePlayer.swift; sourceTree = SOURCE_ROOT; };
+		7F096CE2388A1051E6EF4164 /* Glide/Services/DualAngleSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Services/DualAngleSession.swift; sourceTree = SOURCE_ROOT; };
+		0DE8C0133B5E935DF591A98B /* Glide/Core/DualAngleTimeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Core/DualAngleTimeline.swift; sourceTree = SOURCE_ROOT; };
 		60C39305EC24C40FE29E74A5 /* SMBQAProbe.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SMBQAProbe.swift; path = Glide/Services/SMB/SMBQAProbe.swift; sourceTree = "<group>"; };
 		60FD3DE3B1A797E56E57348A /* Glide/Services/LinkSkipQAProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Services/LinkSkipQAProbe.swift; sourceTree = SOURCE_ROOT; };
 		621891529D5048E69DB43717 /* Glide/Services/Compatibility/WebDAVPlaybackBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Services/Compatibility/WebDAVPlaybackBridge.swift; sourceTree = SOURCE_ROOT; };
@@ -519,6 +525,9 @@
 				5FC087321279EC7E3A60B4DE /* Glide/Core/PlaybackQueue.swift */,
 				168FD7BB298449AB92FF0F62 /* Glide/Core/PlaybackSession.swift */,
 				87B292F2B459072A8ED27FD6 /* Glide/Core/PlaybackConnectivity.swift */,
+				F27A0C6004B0E3CEBAAF606E /* Glide/Views/DualAnglePlayer.swift */,
+				7F096CE2388A1051E6EF4164 /* Glide/Services/DualAngleSession.swift */,
+				0DE8C0133B5E935DF591A98B /* Glide/Core/DualAngleTimeline.swift */,
 				CBE9D86841EC3708EE367AEB /* Glide/Core/PGSSubtitle.swift */,
 				58C77C8B99663A70DE1C3B9F /* Glide/Core/SubtitleCue.swift */,
 				9B908DAB7041C39316AEE4BD /* Glide/GlideApp.swift */,
@@ -877,6 +886,9 @@
 				9EE1DD75580A8224389174AE /* Glide/Core/PlaybackQueue.swift in Sources */,
 				AE7C547F8237B681939C232A /* Glide/Core/PlaybackSession.swift in Sources */,
 				03E4F9C639177CD8C69BFC22 /* Glide/Core/PlaybackConnectivity.swift in Sources */,
+				42799208EAAD582CF80948BE /* Glide/Views/DualAnglePlayer.swift in Sources */,
+				4D0DD093805CE03FB3E0F40B /* Glide/Services/DualAngleSession.swift in Sources */,
+				CBF7DF08BD52151DA2B5AE8C /* Glide/Core/DualAngleTimeline.swift in Sources */,
 				D26F4D10FDE813900DD1CBCB /* Glide/Core/PGSSubtitle.swift in Sources */,
 				5109F20014B980031D06F9C3 /* Glide/Core/SubtitleCue.swift in Sources */,
 				11D607998E44ACAAD1DBF2DA /* Glide/GlideApp.swift in Sources */,
@@ -1010,7 +1022,7 @@
 				CLANG_ENABLE_OBJC_ARC = YES;
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 12;
 				DEVELOPMENT_TEAM = FR9RTRV9BC;
 				GENERATE_INFOPLIST_FILE = NO;
 				GLIDE_DISPLAY_NAME = "Glide 兼容验证";
@@ -1065,7 +1077,7 @@
 				CLANG_ENABLE_OBJC_ARC = YES;
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 12;
 				DEVELOPMENT_TEAM = FR9RTRV9BC;
 				GENERATE_INFOPLIST_FILE = NO;
 				GLIDE_DISPLAY_NAME = Glide;
@@ -1105,7 +1117,7 @@
 				CLANG_ENABLE_OBJC_ARC = YES;
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 12;
 				DEVELOPMENT_TEAM = FR9RTRV9BC;
 				GENERATE_INFOPLIST_FILE = NO;
 				GLIDE_DISPLAY_NAME = Glide;

@@ -1003,6 +1003,7 @@ final class GlideUITests: XCTestCase {
         app.launch()
         let play = app.buttons["duo.play"]
         XCTAssertTrue(play.waitForExistence(timeout: 30))
+        if !app.textFields["library.search"].exists, app.buttons["library.search.open"].exists { app.buttons["library.search.open"].tap() }
         let search = app.textFields["library.search"]
         XCTAssertTrue(search.waitForExistence(timeout: 15)); search.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5)); search.typeText("mp4")
@@ -1262,6 +1263,7 @@ final class GlideUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--glide-duo-fixture", "--glide-ui-audit"]
         app.launch()
+        if !app.textFields["library.search"].exists, app.buttons["library.search.open"].exists { app.buttons["library.search.open"].tap() }
         let search = app.textFields["library.search"]
         XCTAssertTrue(search.waitForExistence(timeout: 30)); search.tap(); search.typeText("mp4\n")
         waitForDuoPose("SEARCH", app: app, element: search)
@@ -3633,6 +3635,7 @@ final class GlideUITests: XCTestCase {
         chooseMenuItem("仅当前层", from: "library.scope", in: app)
         XCTAssertTrue(app.staticTexts["仅当前层 · 共 0 个视频"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.buttons["folder.fixture-parent"].exists, "Video view must not render directory tiles")
+        if !app.textFields["library.search"].exists, app.buttons["library.search.open"].exists { app.buttons["library.search.open"].tap() }
         let search = app.textFields["library.search"]
         search.tap()
         if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { search.tap() }
@@ -3717,6 +3720,7 @@ final class GlideUITests: XCTestCase {
         XCTAssertTrue(folder.waitForExistence(timeout: 10))
         folder.tap()
         XCTAssertTrue(app.staticTexts["包含子目录 · 共 3 个视频"].waitForExistence(timeout: 5))
+        if !app.textFields["library.search"].exists, app.buttons["library.search.open"].exists { app.buttons["library.search.open"].tap() }
         let search = app.textFields["library.search"]
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         for _ in 0..<3 {
@@ -4949,6 +4953,7 @@ extension GlideUITests {
         app.buttons["library.filter.favorites"].tap()
         XCTAssertTrue(b.waitForExistence(timeout: 6))
         XCTAssertFalse(a.exists)
+        if !app.textFields["library.search"].exists, app.buttons["library.search.open"].exists { app.buttons["library.search.open"].tap() }
         let search = app.textFields["library.search"]
         search.tap()
         search.typeText("no-match\n")
@@ -5053,6 +5058,7 @@ extension GlideUITests {
         jump.tap()
         let parent = app.buttons.matching(NSPredicate(format: "identifier ENDSWITH %@", ":local:本地片段.mp4")).firstMatch
         XCTAssertTrue(parent.waitForExistence(timeout: 10))
+        if !app.textFields["library.search"].exists, app.buttons["library.search.open"].exists { app.buttons["library.search.open"].tap() }
         let search = app.textFields["library.search"]
         search.tap()
         search.typeText("mp4\n")
@@ -5167,6 +5173,150 @@ extension GlideUITests {
 
     @MainActor func testPlaybackInfoSilentServerRecovers() async throws {
         try await checkLookupTimeout("stall")
+    }
+
+    @MainActor private func openAngles(_ second: String, longPress: Bool = false) throws -> XCUIApplication {
+        guard ProcessInfo.processInfo.environment["GLIDE_ANGLE_FIXTURE"] == "1" else { throw XCTSkip("Loopback angles only") }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--glide-angle-fixture", "-controlsDelay", "90", "-library.listView", "NO"]
+        app.launch()
+        let first = app.buttons["video.angle-a"].firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 12), app.debugDescription)
+        if second == "angle-b" { workspaceShot("Angles compact library", app) }
+        if longPress {
+            first.press(forDuration: 1)
+            app.buttons["angles.fromVideo"].firstMatch.tap()
+        } else {
+            app.buttons["rotation.inline.begin"].tap()
+            first.tap()
+            XCTAssertFalse(app.buttons["angles.play"].exists)
+        }
+        app.buttons["video." + second].firstMatch.tap()
+        if !longPress {
+            let play = app.buttons["angles.play"].firstMatch
+            XCTAssertTrue(play.waitForExistence(timeout: 5), app.debugDescription)
+            if second == "angle-b" { workspaceShot("Angles selection", app) }
+            play.tap()
+        }
+        XCTAssertTrue(app.buttons["angles.close"].waitForExistence(timeout: 6))
+        return app
+    }
+
+    @MainActor @discardableResult private func checkAngles(_ app: XCUIApplication, _ phase: String,
+                                                         offset: Double = 0, audioB: Bool = false) throws -> Double {
+        let elapsed = app.staticTexts["angles.elapsed"].firstMatch
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value BEGINSWITH %@", phase + ";"), object: elapsed)
+        guard XCTWaiter.wait(for: [ready], timeout: 22) == .completed else {
+            workspaceShot("Angles failure", app)
+            XCTFail("Expected \(phase): \(app.debugDescription)")
+            return 0
+        }
+        let fields = try XCTUnwrap(elapsed.value as? String).components(separatedBy: ";")
+        print("GLIDE_ANGLES \(fields)")
+        XCTAssertEqual(fields.count, 5)
+        let a = try XCTUnwrap(Double(fields[1])), b = try XCTUnwrap(Double(fields[2]))
+        XCTAssertEqual(b - a, offset, accuracy: 0.09)
+        if phase == "playing" {
+            XCTAssertEqual(fields[3], String(audioB))
+            XCTAssertEqual(fields[4], String(!audioB))
+        }
+        return a
+    }
+
+    @MainActor func testDualAnglesPlaybackAndAlignment() throws {
+        let app = try openAngles("angle-b")
+        let first = try checkAngles(app, "playing")
+        let slider = app.descendants(matching: .any)["angles.timeline"]
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "angles.timeline").count, 1)
+        XCTAssertEqual(app.staticTexts["angles.duration"].label, "00:36")
+        workspaceShot("Angles portrait", app)
+        let toggle = app.buttons["angles.toggle"]
+        toggle.tap()
+        let paused = try checkAngles(app, "paused")
+        XCTAssertGreaterThan(paused, first)
+        slider.movePlaybackThumb(to: 0.5)
+        let mid = try checkAngles(app, "paused")
+        XCTAssertEqual(mid, 18, accuracy: 1)
+        app.buttons["angles.calibrate"].tap()
+        app.buttons["angles.later"].tap()
+        try checkAngles(app, "paused", offset: 0.1)
+        workspaceShot("Angles calibration", app)
+        app.buttons["angles.calibrate"].tap()
+        app.buttons["angles.audio.B"].tap()
+        app.buttons["angles.swap"].tap()
+        XCTAssertLessThan(app.buttons["angles.audio.B"].frame.midX, app.buttons["angles.audio.A"].frame.midX)
+        toggle.tap()
+        try checkAngles(app, "playing", offset: 0.1, audioB: true)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        slider.movePlaybackThumb(to: 0.25)
+        let moved = try checkAngles(app, "playing", offset: 0.1, audioB: true)
+        XCTAssertEqual(moved, 9, accuracy: 3)
+        let landscape = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        landscape.name = "Glide 2 Angles landscape"
+        landscape.lifetime = .keepAlways
+        add(landscape)
+        XCTAssertGreaterThan(app.buttons["angles.audio.A"].frame.midX, app.buttons["angles.audio.B"].frame.midX)
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 6))
+        app.activate()
+        try checkAngles(app, "paused", offset: 0.1)
+        app.buttons["angles.close"].tap()
+        XCTAssertTrue(app.buttons["rotation.inline.begin"].waitForExistence(timeout: 6))
+    }
+
+    @MainActor func testDualAnglesFailureClosesCleanly() throws {
+        let app = try openAngles("angle-error", longPress: true)
+        let error = app.staticTexts["angles.error"]
+        XCTAssertTrue(error.waitForExistence(timeout: 8))
+        XCTAssertTrue(error.label.contains("视角 B"))
+        XCTAssertTrue(app.buttons["angles.retry"].exists)
+        app.buttons["angles.close"].tap()
+        XCTAssertTrue(app.buttons["rotation.inline.begin"].waitForExistence(timeout: 6))
+    }
+
+    @MainActor func testDualAnglesMixedHLSAndReplay() throws {
+        let app = try openAngles("segmented")
+        try checkAngles(app, "playing")
+        XCTAssertEqual(app.staticTexts["angles.duration"].label, "00:18")
+        app.descendants(matching: .any)["angles.timeline"].movePlaybackThumb(to: 0.85)
+        try checkAngles(app, "ended")
+        app.buttons["angles.toggle"].tap()
+        XCTAssertLessThan(try checkAngles(app, "playing"), 5)
+    }
+
+    @MainActor func testCompactHomeVideoHeader() throws {
+        guard ProcessInfo.processInfo.environment["GLIDE_ANGLE_FIXTURE"] == "1" else { throw XCTSkip("Loopback angles only") }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--glide-angle-fixture", "-library.listView", "NO"]
+        app.launch()
+        let first = app.buttons["video.angle-a"].firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 12))
+        let top = first.frame.minY
+        print("GLIDE_HEADER first=\(top) height=\(app.frame.height)")
+        XCTAssertLessThan(top, 240)
+        let picker = app.segmentedControls["library.contentView"]
+        XCTAssertTrue(picker.exists)
+        XCTAssertTrue(app.buttons["directory.back"].exists)
+        workspaceShot("Compact home", app)
+        let open = app.buttons["library.search.open"].firstMatch
+        if open.exists {
+            open.tap()
+            let field = app.textFields["library.search"]
+            XCTAssertTrue(field.waitForExistence(timeout: 4))
+            XCTAssertTrue(field.isHittable)
+            workspaceShot("Compact search", app)
+            app.buttons["library.search.cancel"].tap()
+            XCTAssertTrue(picker.waitForExistence(timeout: 3))
+        } else {
+            XCTAssertTrue(app.textFields["library.search"].exists)
+        }
+        picker.buttons["目录"].tap()
+        XCTAssertTrue(picker.buttons["目录"].isSelected)
+        picker.buttons["媒体"].tap()
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
     }
 
     @MainActor func testPlaybackInfoTimeoutSurvivesBackground() async throws {

@@ -7,6 +7,7 @@ struct MediaSelectionBar: View {
     let server: MediaServer?
     let confirmRotation: () -> Void
     let files: (FileOperation) -> Void
+    var onPair: ((DualAnglePair) -> Void)? = nil
 
     @State private var reviewing = false
     @State private var fitsSingleRow = false
@@ -17,7 +18,7 @@ struct MediaSelectionBar: View {
     }
 
     var body: some View {
-        let minimumRowWidth: CGFloat = showFiles ? 600 : 486
+        let minimumRowWidth: CGFloat = showFiles ? (pair == nil ? 600 : 730) : 486
         VStack(spacing: 4) {
             let layout = fitsSingleRow && typeSize < .xxLarge
                 ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(spacing: 2))
@@ -33,6 +34,7 @@ struct MediaSelectionBar: View {
                         Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: 44)
                     }.accessibilityLabel("批量操作与旋转方向")
                 }
+                pairButton
                 submitButton
             } else {
                 layout {
@@ -57,7 +59,25 @@ struct MediaSelectionBar: View {
     private var selectionSummary: some View {
         adaptiveRow {
             reviewButton
+            pairButton
             selectAllButton
+        }
+    }
+
+    private var pair: DualAnglePair? {
+        guard onPair != nil else { return nil }
+        return DualAnglePair(selection.selected.videos, server: server)
+    }
+
+    @ViewBuilder private var pairButton: some View {
+        if let pair, let onPair {
+            Button { onPair(pair) } label: {
+                Label("双视角", systemImage: "rectangle.split.2x1")
+                    .font(.subheadline.weight(.semibold)).fixedSize()
+            }
+            .buttonStyle(.bordered).frame(minHeight: 44)
+            .accessibilityHint("按选择顺序左右同步播放")
+            .accessibilityIdentifier("angles.play")
         }
     }
 

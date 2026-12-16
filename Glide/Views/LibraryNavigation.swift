@@ -86,6 +86,7 @@ struct LibraryFilters: View {
 
 struct LibraryTrail: View {
     let library: LibraryStore
+    var showPin = true
 
     private func path(for server: MediaServer) -> [String] {
         if server.kind.isCatalogSource { return ["媒体库"] + library.jellyPath.map(\.name) }
@@ -115,7 +116,7 @@ struct LibraryTrail: View {
                     }
                     .onChange(of: names, initial: true) { _, _ in if let last = names.indices.last { proxy.scrollTo(last, anchor: .trailing) } }
                 }
-                if library.canPinDirectory {
+                if showPin && library.canPinDirectory {
                     Button { library.toggleDirectoryPin() } label: {
                         Image(systemName: library.isDirectoryPinned ? "pin.fill" : "pin")
                             .frame(width: 44, height: 44).contentShape(.rect)

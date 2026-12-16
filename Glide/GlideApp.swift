@@ -124,6 +124,8 @@ struct GlideApp: App {
             SubtitleQAProbe(library: library)
         } else if ProcessInfo.processInfo.arguments.contains("--glide-smb-probe") {
             SMBQAProbe(library: library)
+        } else if ProcessInfo.processInfo.arguments.contains("--glide-angle-fixture"), Bundle.main.bundleIdentifier == "com.songpeng.glide.v2preview" {
+            DualAngleFixture(library: library)
         } else if ProcessInfo.processInfo.arguments.contains("--glide-feed-warmup-ui") {
             FeedWarmupUIFixture(library: library)
         } else if ProcessInfo.processInfo.arguments.contains("--glide-feed-warmup-probe") {

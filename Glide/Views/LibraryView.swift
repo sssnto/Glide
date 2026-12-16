@@ -22,9 +22,13 @@ struct LibraryView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.librarySidebar) private var sidebar
     @State private var rotationInline = RotationInlineSelection()
+    private struct AnglePick { var first: Video? }
+    @State private var anglePick: AnglePick?
+    @State private var angles: DualAnglePair?
     @State private var sheet: LibrarySheet?
     @State private var selection: PlaySelection?
     @State private var search = ""
+    @State private var searchExpanded = false
     @FocusState private var searchFocused: Bool
     @State private var quickFilter: LibraryFilter = .all
     private var favoritesOnly: Bool { quickFilter == .favorites }
@@ -85,8 +89,9 @@ struct LibraryView: View {
         .modifier(RotationStatusWatcher(store: library.rotationQueue, server: library.selectedServer, ids: library.rotationIDs))
         .onChange(of: library.locationKey) { _, _ in
             rotationInline.end()
+            anglePick = nil
             homeBrowseView = .videos
-            search = ""; quickFilter = .all; restorePosition()
+            search = ""; searchExpanded = false; quickFilter = .all; restorePosition()
         }
         #if DEBUG
         .onAppear {
@@ -100,6 +105,15 @@ struct LibraryView: View {
                 .navigationTitle(library.selectedID == nil ? "片库" : library.currentDirectoryName)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
+                    if library.selectedID != nil && showsVideos && dynamicTypeSize <= .xLarge {
+                        ToolbarItem(placement: .principal) {
+                            VStack(spacing: 0) {
+                                Text(library.currentDirectoryName).font(.headline).lineLimit(1).truncationMode(.middle)
+                                Text(headingDetail).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                    .accessibilityIdentifier("videos.heading")
+                            }
+                        }
+                    }
                     ToolbarItem(placement: .topBarLeading) {
                         if sidebar != nil {
                             LibrarySidebarButton()
@@ -110,14 +124,21 @@ struct LibraryView: View {
                         }
                     }
                     ToolbarItem(placement:.topBarTrailing) {
-                        if library.selectedServer?.kind == .jellyfin,!library.jellyPath.isEmpty,showsVideos,!rotationInline.active {
-                            Button("选择") { rotationInline.begin() }.accessibilityLabel("选择视频以移动、删除或旋转").accessibilityIdentifier("rotation.inline.begin")
+                        if anglePick == nil, showsVideos, !rotationInline.active {
+                            if library.selectedServer?.kind == .jellyfin {
+                                Button("选择") { rotationInline.begin() }.accessibilityLabel("选择视频以双视角播放、移动、删除或旋转").accessibilityIdentifier("rotation.inline.begin")
+                            } else if canPickAngles {
+                                angleButton
+                            }
                         }
                     }
                     ToolbarItem(placement: .topBarTrailing) {
-                        if rotationInline.active {
+                        if anglePick != nil {
+                            Button("取消") { anglePick = nil }.accessibilityIdentifier("angles.cancel")
+                        } else if rotationInline.active {
                             Button("取消选择") { rotationInline.end() }.accessibilityIdentifier("rotation.inline.cancel")
                         } else { Menu {
+                            if canPickAngles && library.selectedServer?.kind == .jellyfin { angleButton }
                             if library.selectedServer?.kind == .jellyfin {
                                 if !library.jellyPath.isEmpty { Button("批量旋转", systemImage: "checkmark.circle") { homeBrowseView = .videos; rotationInline.begin() }.accessibilityIdentifier("rotation.batch.open") }
                                 if !library.jellyPath.isEmpty { Button("批量移动或删除", systemImage: "checkmark.circle") { homeBrowseView = .videos; rotationInline.begin() }.accessibilityIdentifier("files.batch.open") }
@@ -146,39 +167,85 @@ struct LibraryView: View {
                         .accessibilityIdentifier("library.more") }
                     }
                 }
-                .modifier(RotationInlineControls(library:library,server:library.selectedServer,selection:rotationInline,loaded:filtered))
+                .modifier(RotationInlineControls(library: library, server: library.selectedServer, selection: rotationInline,
+                                                 loaded: filtered, onPair: { pair in
+                    rotationInline.end()
+                    angles = pair
+                }))
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if let anglePick {
+                        HStack(spacing: 12) {
+                            Image(systemName: "rectangle.split.2x1").foregroundStyle(GlideTheme.accent)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(anglePick.first == nil ? "选择左侧视频" : "再选一个视频放在右侧").font(.subheadline.bold())
+                                Text(anglePick.first.map { "A · " + $0.title } ?? "两个视角将共用一条进度条")
+                                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                            Spacer()
+                            if anglePick.first != nil {
+                                Button("重选") { self.anglePick = AnglePick() }.frame(minHeight: 44)
+                            }
+                        }.padding(.horizontal, 18).frame(minHeight: 66).background(.bar)
+                    }
+                }
         }
-        .onChange(of:homeBrowseView) { _,value in if value == .directories { rotationInline.end() } }
+        .fullScreenCover(item: $angles) { DualAnglePlayer(pair: $0) }
+        .onChange(of:homeBrowseView) { _,value in if value == .directories { rotationInline.end(); anglePick = nil } }
+    }
+    private var canPickAngles: Bool {
+        showsVideos && library.selectedServer?.kind != .smb && !filtered.isEmpty
+    }
+    private var angleButton: some View {
+        Button("双视角播放", systemImage: "rectangle.split.2x1") { anglePick = AnglePick() }
+            .accessibilityIdentifier("angles.begin")
+    }
+    private func folderControls(width: CGFloat, compactSearch: Bool) -> some View {
+        let stack = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 6))
+        return stack {
+            if compactSearch && searchExpanded && showsVideos {
+                searchBox
+                Button("取消") {
+                    search = ""; searchFocused = false; searchExpanded = false
+                }
+                .frame(minWidth: 44, minHeight: 44).accessibilityIdentifier("library.search.cancel")
+            } else {
+                LibraryTrail(library: library, showPin: width >= 370)
+                Picker("浏览方式", selection: $homeBrowseView) {
+                    Text("媒体").tag(HomeBrowseView.videos)
+                    Text("目录").tag(HomeBrowseView.directories)
+                }
+                .pickerStyle(.segmented).accessibilityIdentifier("library.contentView")
+                .frame(minWidth: 110, maxWidth: library.hasParent && !dynamicTypeSize.isAccessibilitySize
+                       ? (width < 440 ? 124 : 180) : .infinity)
+                if compactSearch && showsVideos {
+                    Button { searchExpanded = true; searchFocused = true } label: {
+                        Image(systemName: "magnifyingglass").frame(width: 44, height: 44)
+                    }.accessibilityLabel("搜索视频").accessibilityIdentifier("library.search.open")
+                }
+            }
+        }
+        .padding(.horizontal, 16)
     }
     private var homeContent: some View {
         GeometryReader { geometry in
+            let nested = library.selectedID != nil && !isLibraryRoot
+            let compactSearch = nested && geometry.size.width < 650 && !dynamicTypeSize.isAccessibilitySize
+            let inlineFilters = geometry.size.width >= 330 && dynamicTypeSize <= .xLarge
             VStack(spacing: 0) {
-                if library.selectedID != nil && !isLibraryRoot {
-                    let inlineTrail = geometry.size.width >= 550 && dynamicTypeSize < .xxLarge
-                    let layout = inlineTrail ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 0))
-                    layout {
-                        LibraryTrail(library: library)
-                        Picker("浏览方式", selection: $homeBrowseView) {
-                            Text("媒体").tag(HomeBrowseView.videos)
-                            Text("目录").tag(HomeBrowseView.directories)
-                        }.pickerStyle(.segmented).accessibilityIdentifier("library.contentView")
-                            .frame(maxWidth: inlineTrail ? 180 : .infinity)
-                    }
-                    .padding(.horizontal, 16).padding(.bottom, 4)
-                }
-                let inlineFilters = geometry.size.width >= 370 && geometry.size.width < 560 && dynamicTypeSize <= .xLarge
+                if nested { folderControls(width: geometry.size.width, compactSearch: compactSearch) }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
                         if showsVideos {
-                            let layout = geometry.size.width >= 560 && dynamicTypeSize < .xxLarge
+                            let layout = geometry.size.width >= 650 && dynamicTypeSize < .xxLarge
                                 ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
                             layout {
-                                searchBox
+                                if !compactSearch { searchBox }
                                 HStack(spacing: 4) {
-                                    LibraryFilters(selection: $quickFilter, compact: inlineFilters)
+                                    LibraryFilters(selection: $quickFilter, compact: inlineFilters && geometry.size.width < 800)
                                     if inlineFilters { videoActions }
                                 }
-                                if inlineFilters && (library.selectedID != nil || usesFilters || rotationInline.active) {
+                                if inlineFilters && !nested && usesFilters {
                                     Text(headingDetail).font(.caption).foregroundStyle(.secondary)
                                         .accessibilityIdentifier("videos.heading")
                                 }
@@ -268,7 +335,7 @@ struct LibraryView: View {
                                 }
                             }
                         }
-                    }.padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 24)
+                    }.padding(.horizontal, 16).padding(.top, nested ? 0 : 6).padding(.bottom, 24)
                         .frame(maxWidth: 1100)
                         .frame(maxWidth: .infinity)
                 }
@@ -519,7 +586,7 @@ struct LibraryView: View {
                 }.accessibilityLabel(list ? "切换到网格" : "切换到列表").accessibilityIdentifier("library.layout")
             }
             browseOptionsBar
-            if !rotationInline.active { playDirectoryButton }
+            if !rotationInline.active && anglePick == nil { playDirectoryButton }
         }.dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
@@ -584,20 +651,42 @@ struct LibraryView: View {
             }
         }
     }
+    private func selectVideo(_ video: Video) {
+        if let anglePick {
+            if let first = anglePick.first, first.id != video.id {
+                guard let pair = DualAnglePair([first, video], server: library.selectedServer) else { return }
+                self.anglePick = nil
+                angles = pair
+            } else {
+                self.anglePick = AnglePick(first: anglePick.first == nil ? video : nil)
+            }
+        } else if rotationInline.active { rotationInline.toggle(video) }
+        else { startPlayback(selected: video, useFilters: true) }
+    }
     private func videoCard(_ video: Video) -> some View {
-        Button { if rotationInline.active { rotationInline.toggle(video) } else { startPlayback(selected: video, useFilters: true) } } label: {
+        let selected = anglePick?.first?.id == video.id || rotationInline.contains(video)
+        let eligible = DualAnglePair.accepts(video, server: library.selectedServer)
+        return Button { selectVideo(video) } label: {
             LibraryVideoLabel(video: video, library: library, selection: rotationInline, list: list)
+                .overlay(alignment: .topTrailing) {
+                    if anglePick != nil { RotationSelectionMark(selected: selected) }
+                }
         }.buttonStyle(.plain).accessibilityIdentifier("video." + (video.remoteID ?? video.id))
-            .accessibilityValue(rotationInline.active ? (rotationInline.contains(video) ? "已选择":"未选择"):"")
-            .accessibilityAddTraits(rotationInline.contains(video) ? .isSelected:[])
-            .accessibilityHint(rotationInline.active ? "点按勾选或取消此视频":"点按播放")
+            .disabled(anglePick != nil && !eligible)
+            .accessibilityValue(rotationInline.active || anglePick != nil ? (selected ? "已选择":"未选择"):"")
+            .accessibilityAddTraits(selected ? .isSelected:[])
+            .accessibilityHint(anglePick != nil ? "选择双视角视频" : rotationInline.active ? "点按勾选或取消此视频":"点按播放")
             .contextMenu {
                 if rotationInline.active { Button("预览视频",systemImage:"play") { startPlayback(selected:video,useFilters:true) } }
-                if library.selectedServer?.kind == .jellyfin && !rotationInline.active {
+                if anglePick == nil && !rotationInline.active && eligible {
+                    Button("双视角播放", systemImage: "rectangle.split.2x1") { anglePick = AnglePick(first: video) }
+                        .accessibilityIdentifier("angles.fromVideo")
+                }
+                if library.selectedServer?.kind == .jellyfin && !rotationInline.active && anglePick == nil {
                     Button("旋转并保存", systemImage: "rotate.right") { rotationInline.begin(video) }
                 }
                 Button(library.favorites.contains(video.id) ? "取消收藏" : "收藏视频", systemImage: library.favorites.contains(video.id) ? "heart.slash" : "heart") { library.toggleFavorite(video) }
-                if library.canDeleteImportedVideo(video) {
+                if anglePick == nil && library.canDeleteImportedVideo(video) {
                     Button("删除导入的视频", systemImage: "trash", role: .destructive) { deletingImportedVideo = video }
                 }
             }
