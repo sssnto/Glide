@@ -77,6 +77,39 @@ struct PlaybackFrameWatchdog {
     }
 }
 
+/// Measure inactivity after an HLS item is installed. The playhead can stay at
+/// zero throughout a healthy download. Pause, seek and output changes reset it.
+struct HLSStartupWatchdog {
+    enum Timeout: String { case empty, stalled, deadline }
+    private var started: TimeInterval?
+    private var lastProgress: TimeInterval?
+    private var bytes: Int64 = 0
+    private var bufferedEnd = 0.0
+
+    mutating func sample(at now: TimeInterval, active: Bool, snapshot: PlaybackEngineSnapshot,
+                         lastAttempt: Bool) -> Timeout? {
+        guard active, now.isFinite, snapshot.hasItem, !snapshot.frameReady, snapshot.phase != .playing else {
+            self = Self()
+            return nil
+        }
+        if let started, now < started { self = Self() }
+        if started == nil { started = now }
+        let transferred = snapshot.accessLogBytesTransferred ?? 0
+        let end = snapshot.loadedMediaEnd
+        if transferred > bytes || end > bufferedEnd + 0.05 {
+            lastProgress = now
+            bytes = max(bytes, transferred)
+            bufferedEnd = max(bufferedEnd, end)
+        }
+        guard let started else { return nil }
+        if now - started >= 45 { return .deadline }
+        // Keep the last quality viable when a server is slow to transcode.
+        let limit: TimeInterval = lastAttempt ? 25 : lastProgress == nil ? 8 : 15
+        guard now - (lastProgress ?? started) >= limit else { return nil }
+        return lastProgress == nil ? .empty : .stalled
+    }
+}
+
 struct PlaybackStallTracker {
     static let minimumWait: TimeInterval = 45
     static let bufferProgressTimeout: TimeInterval = 20
@@ -204,12 +237,23 @@ enum JellyfinPlaybackPolicy {
                 "EnableTranscoding": quality != .original, "AllowVideoStreamCopy": quality != .hd1080 && quality != .hd720,
                 "AllowAudioStreamCopy": quality != .hd1080 && quality != .hd720]
     }
-    static func transcodeURL(_ url: URL, quality: PlaybackQuality) -> URL {
+    /// Apply bounds to the already negotiated HLS URL before requesting its
+    /// master playlist. Do not start an unrestricted encode just to cancel it.
+    static func needsBoundedStartup(codec: String?, tag: String?, width: Int?, height: Int?,
+                                    hdr: Bool, directPlay: Bool?, directStream: Bool?) -> Bool {
+        guard !hdr, directPlay != true, directStream == false, let width, let height,
+              max(width, height) >= 3000, min(width, height) >= 1440 else { return false }
+        let codec = codec?.lowercased() ?? ""
+        return ["mpeg4", "mp4v"].contains(codec) || (codec.isEmpty && tag?.lowercased() == "mp4v")
+    }
+
+    static func transcodeURL(_ url: URL, quality: PlaybackQuality, portrait: Bool = false) -> URL {
         guard quality == .hd1080 || quality == .hd720 else { return url }
         var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)!
-        let limits = quality == .hd720
+        var limits = quality == .hd720
             ? ["MaxWidth": "1280", "MaxHeight": "720", "VideoBitrate": "2808000", "AudioBitrate": "192000", "AllowVideoStreamCopy": "false", "AllowAudioStreamCopy": "false", "VideoCodec": "h264", "h264-rangetype": "SDR"]
             : ["MaxWidth": "1920", "MaxHeight": "1080", "VideoBitrate": "7808000", "AudioBitrate": "192000", "AllowVideoStreamCopy": "false", "AllowAudioStreamCopy": "false", "VideoCodec": "h264", "h264-rangetype": "SDR"]
+        if portrait { (limits["MaxWidth"], limits["MaxHeight"]) = (limits["MaxHeight"], limits["MaxWidth"]) }
         let keys = Set(limits.keys.map { $0.lowercased() })
         parts.queryItems = (parts.queryItems ?? []).filter { !keys.contains($0.name.lowercased()) }
             + limits.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }

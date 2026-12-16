@@ -413,12 +413,20 @@ final class MediaClient: Sendable {
                 ? (OriginalTransportPolicy.preferredHDRCopyURL(url, sourceCodec: stream?.Codec, hdr: sourceIsHDR, bitrate: sourceBitrate)
                     ?? NativeColorPolicy.preferHEVCForHDR(url, sourceCodec: stream?.Codec, sourceIsHDR: sourceIsHDR)) : url
         }
-        let streamURL = NativeColorPolicy.constrainAVC(JellyfinPlaybackPolicy.transcodeURL(nativeURL, quality: quality), sourceIsHDR: sourceIsHDR)
+        let bounded = server.kind == .jellyfin && quality == .automatic && nativeURL.pathExtension.lowercased() == "m3u8"
+            && JellyfinPlaybackPolicy.needsBoundedStartup(codec: stream?.Codec, tag: stream?.CodecTag,
+                width: stream?.Width, height: stream?.Height, hdr: sourceIsHDR,
+                directPlay: source.SupportsDirectPlay, directStream: source.SupportsDirectStream)
+        let outputQuality: PlaybackQuality = bounded ? .hd1080 : quality
+        let portrait = server.kind == .jellyfin && (stream?.Width ?? 0) > 0 && (stream?.Height ?? 0) > (stream?.Width ?? 0)
+        let outputURL = JellyfinPlaybackPolicy.transcodeURL(nativeURL, quality: outputQuality, portrait: portrait)
+        let streamURL = NativeColorPolicy.constrainAVC(outputURL, sourceIsHDR: sourceIsHDR)
         if quality == .compatible && PlaybackDelivery.negotiated(url: streamURL, quality: quality) != .remux && PlaybackDelivery.negotiated(url: streamURL, quality: quality) != .audioConversion {
             throw OriginalTransportError.videoCopyNotConfirmed
         }
         var resource = PlaybackResource(url: streamURL, sessionID: playSessionID, mediaSourceID: source.Id, isTranscoding: true,
-                                        delivery: PlaybackDelivery.negotiated(url: streamURL, quality: quality), videoStream: stream, sourceBitrate: sourceBitrate, supportsDirectStream: source.SupportsDirectStream, sourcePath: source.Path)
+                                        delivery: PlaybackDelivery.negotiated(url: streamURL, quality: outputQuality), videoStream: stream, sourceBitrate: sourceBitrate, supportsDirectStream: source.SupportsDirectStream, sourcePath: source.Path)
+        resource.boundedStartup = bounded
         resource.sourceContainer = source.Container
         resource.serverSubtitleStreams = source.MediaStreams?.filter { $0.Type == "Subtitle" } ?? []
         resource.serverAudioStreams = source.MediaStreams?.filter { $0.Type == "Audio" } ?? []

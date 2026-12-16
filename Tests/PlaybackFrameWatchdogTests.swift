@@ -129,3 +129,55 @@ import Testing
         #expect(compatible == .present)
     }
 }
+
+@Suite struct HLSStartupWatchdogTests {
+    private func check(_ monitor: inout HLSStartupWatchdog, _ time: Double, bytes: Int64? = nil,
+                       end: Double? = nil, active: Bool = true, playing: Bool = false, frame: Bool = false,
+                       last: Bool = false, expected: HLSStartupWatchdog.Timeout? = nil,
+                       sourceLocation: SourceLocation = #_sourceLocation) {
+        let snapshot = PlaybackEngineSnapshot(hasItem: true, phase: playing ? .playing : .preparing,
+                                              initialLoadedEnd: end, frameReady: frame, accessLogBytesTransferred: bytes)
+        let result = monitor.sample(at: time, active: active, snapshot: snapshot, lastAttempt: last)
+        #expect(result == expected, sourceLocation: sourceLocation)
+    }
+
+    @Test func emptyStreamRecoversEarlyButLastTierGetsMoreTime() {
+        var monitor = HLSStartupWatchdog()
+        check(&monitor, 0)
+        check(&monitor, 7.9, bytes: 0)
+        check(&monitor, 8, expected: .empty)
+        monitor = HLSStartupWatchdog()
+        check(&monitor, 0, last: true)
+        check(&monitor, 24, last: true)
+        check(&monitor, 25, last: true, expected: .empty)
+    }
+
+    @Test func bytesAndLoadedRangesExtendWaitingEvenBeforeDurationIsKnown() {
+        var monitor = HLSStartupWatchdog()
+        check(&monitor, 0)
+        check(&monitor, 7, bytes: 1024)
+        check(&monitor, 20, bytes: 2048)
+        check(&monitor, 28, end: 1.5)
+        check(&monitor, 42, end: 1.5)
+        check(&monitor, 43, end: 1.5, expected: .stalled)
+    }
+
+    @Test func tinyOngoingTransfersCannotWaitForever() {
+        var monitor = HLSStartupWatchdog()
+        for tick in 0..<45 { check(&monitor, Double(tick), bytes: Int64(tick + 1)) }
+        check(&monitor, 45, bytes: 46, expected: .deadline)
+    }
+
+    @Test func pauseSeekOutputChangesAndFrameWatchdogResetTheDeadline() {
+        var monitor = HLSStartupWatchdog()
+        check(&monitor, 0)
+        check(&monitor, 7, active: false)
+        check(&monitor, 100)
+        check(&monitor, 106, playing: true)
+        check(&monitor, 140)
+        check(&monitor, 146, frame: true)
+        check(&monitor, 180)
+        check(&monitor, 187)
+        check(&monitor, 188, expected: .empty)
+    }
+}

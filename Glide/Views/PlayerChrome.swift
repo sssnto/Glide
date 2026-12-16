@@ -126,18 +126,54 @@ struct PlayerNowPlaying: View {
 
 /// Short switches should never flash a progress indicator over the artwork.
 struct PlayerLoadingIndicator: View {
+    let playback: PlaybackController
+    let allowSwitch: Bool
+    let onSwitch: (PlaybackQuality) -> Void
     @State private var visible = false
+
+    private var status: some View {
+        HStack(spacing: 9) {
+            ProgressView().tint(GlideTheme.mint)
+            Text(playback.currentState).font(.subheadline.weight(.medium))
+                .accessibilityIdentifier("player.startup.stage")
+            if let seconds = playback.diagnostic.totalStartupElapsedSeconds, seconds >= 2 {
+                Text("\(Int(seconds)) 秒").monospacedDigit().font(.caption)
+                    .foregroundStyle(.white.opacity(0.78)).accessibilityIdentifier("player.startup.elapsed")
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 14)
+        .frame(minHeight: 44)
+        .allowsHitTesting(false)
+    }
+
+    private func switchButton(_ quality: PlaybackQuality) -> some View {
+        Button(quality == .hd720 ? "切至 720p" : "切至 1080p") { onSwitch(quality) }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(GlideTheme.mint)
+            .buttonStyle(.plain)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .background(GlideTheme.mint.opacity(0.13), in: Capsule())
+            .accessibilityIdentifier("player.startup.switch")
+    }
+
     var body: some View {
         Group {
             if visible {
-                HStack(spacing: 10) {
-                    ProgressView().tint(GlideTheme.mint)
-                    Text("正在准备画面…").font(.subheadline.weight(.medium)).foregroundStyle(.white)
+                Group {
+                    if allowSwitch, let next = playback.startupFallback {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 0) { status; switchButton(next) }.fixedSize()
+                            VStack(spacing: 0) { status; switchButton(next) }
+                        }
+                    } else { status }
                 }
-                .padding(.horizontal, 18).padding(.vertical, 14).background(.black.opacity(0.72), in: .capsule)
+                .padding(4)
+                .background(.black.opacity(0.80), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .padding(.horizontal, 12)
             } else { Color.clear.frame(width: 1, height: 1) }
         }
-        .allowsHitTesting(false)
         .task {
             do { try await Task.sleep(for: .milliseconds(280)) } catch { return }
             visible = true

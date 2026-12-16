@@ -111,6 +111,18 @@ struct DiagnosticView: View {
                     Spacer()
                     Text(diagnostic.version).font(GlideTheme.Typography.technical).foregroundStyle(GlideTheme.muted)
                 }
+                if let elapsed = diagnostic.totalStartupElapsedSeconds {
+                    VStack(spacing: 8) {
+                        LabeledContent(diagnostic.firstFrameSeconds == nil ? "起播已等待" : "起播总耗时", value: String(format: "%.1f 秒", elapsed))
+                        if let time = diagnostic.resourceReadySeconds {
+                            LabeledContent("本次获取播放地址", value: String(format: "%.2f 秒", time))
+                        }
+                        if let time = diagnostic.firstBufferedSeconds {
+                            LabeledContent("本次首次缓冲", value: String(format: "%.2f 秒", time))
+                        }
+                    }
+                    .font(.subheadline).monospacedDigit()
+                }
                 Text("媒体参数来自服务器；输出尺寸与观察码率由播放器测得。服务器流的处理方式未确认时会如实标注。").font(GlideTheme.Typography.secondary).foregroundStyle(.secondary)
                 Text(diagnostic.export).font(.system(.caption, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).accessibilityIdentifier("diagnostic.json")
                 ShareLink(item: diagnostic.export) { Label("分享诊断", systemImage: "square.and.arrow.up") }.accessibilityIdentifier("diagnostic.share")

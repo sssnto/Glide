@@ -41,6 +41,9 @@ struct PlaybackEngineSnapshot {
     var time: Double = 0
     var duration: Double = 0
     var buffered: [BufferedRange] = []
+    // AVPlayer may report loaded ranges before the duration becomes finite.
+    var initialLoadedEnd: Double?
+    var loadedMediaEnd: Double { max(initialLoadedEnd ?? 0, buffered.last?.end ?? 0) }
     var frameReady = false
     var externalPlayback = false
     var width: Int?

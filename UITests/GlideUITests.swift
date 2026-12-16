@@ -5063,6 +5063,54 @@ extension GlideUITests {
 }
 
 extension GlideUITests {
+    @MainActor func testJellyfinLegacyStartupAutomaticallyFallsBack() async throws {
+        try await checkHLSStartup(manual: false)
+    }
+
+    @MainActor func testJellyfinManualStartupKeepsResumePosition() async throws {
+        try await checkHLSStartup(manual: true)
+    }
+
+    @MainActor private func checkHLSStartup(manual: Bool) async throws {
+        guard ProcessInfo.processInfo.environment["GLIDE_FEED_FIXTURE"] == "1" else { throw XCTSkip("Loopback fixture only") }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--glide-feed-warmup-ui", "--glide-resume-four", "--glide-v3-timing",
+                               manual ? "--glide-startup-slow" : "--glide-startup-legacy",
+                               "-controlsDelay", "60", "-preferredAudioLanguage", "", "-preferredSubtitleLanguage", ""]
+        app.launch()
+        let canvas = app.otherElements["player.canvas"].firstMatch
+        let fallback = app.buttons["player.startup.switch"].firstMatch
+        XCTAssertTrue(fallback.waitForExistence(timeout: 12))
+        XCTAssertEqual(fallback.label, manual ? "切至 1080p" : "切至 720p")
+        XCTAssertTrue(app.staticTexts["player.startup.elapsed"].exists)
+        XCTAssertEqual(app.staticTexts["player.delivery"].firstMatch.label, manual ? "HLS 视频流" : "请求 1080p")
+        XCTAssertEqual(app.staticTexts["player.elapsed"].firstMatch.label, "00:04")
+        let stage = app.staticTexts["player.startup.stage"].firstMatch.label
+        XCTAssertTrue(["等待视频分片", "正在缓冲"].contains(stage), stage)
+        if manual { fallback.tap() }
+        else { workspaceShot("HLS Startup", app) }
+        clipWaitLabel(canvas, contains: "已显示画面", seconds: manual ? 10 : 20)
+        XCTAssertTrue((canvas.value as? String)?.contains("opens=2;") == true, canvas.value as? String ?? "")
+        XCTAssertFalse(fallback.exists)
+        let title = canvas.label
+        let (data, _) = try await URLSession.shared.data(from: URL(string: "http://127.0.0.1:8797/debug/metrics")!)
+        let metrics = try JSONDecoder().decode([String: Int].self, from: data)
+        let first = try XCTUnwrap(metrics.keys.first { key in
+            key.hasPrefix("first-report/") && title.contains(String(key.dropFirst("first-report/".count)))
+        })
+        let id = String(first.dropFirst("first-report/".count))
+        XCTAssertEqual(metrics[first], 40_000_000)
+        let switchMS = try XCTUnwrap(metrics["switch-ms/" + id])
+        print("GLIDE_HLS_STARTUP manual=\(manual) switchMS=\(switchMS)")
+        if !manual {
+            XCTAssertGreaterThanOrEqual(switchMS, 8_000)
+            XCTAssertLessThan(switchMS, 20_000)
+        }
+        let sizes = Set(metrics.keys.filter { $0.hasPrefix("profile/" + id + "/") }.map { String($0.dropFirst(("profile/" + id + "/").count)) })
+        XCTAssertEqual(sizes, manual ? ["autoxauto/h264", "1920x1080/h264"] : ["1080x1920/h264", "720x1280/h264"])
+    }
+
     @MainActor func testFirstFrameTimeoutPreservesPosition() async throws {
         try await checkFirstFrameTimeout(resumeAndSeek: false)
     }

@@ -10,7 +10,13 @@ struct PlayerTimeline: View {
     var onScrubEnd: () -> Void
     private var deliveryTitle: String {
         guard let resource = playback.resource else { return "连接中" }
-        if playback.isSeeking && !playback.frameReady { return "正在定位" }
+        if !playback.frameReady && resource.isTranscoding {
+            switch PlaybackQuality(rawValue: playback.diagnostic.requestedQuality) {
+            case .hd1080: return "请求 1080p"
+            case .hd720: return "请求 720p"
+            default: return "HLS 视频流"
+            }
+        }
         if resource.url.isFileURL { return "离线播放" }
         return playback.loading && playback.frameReady ? "正在缓冲" : resource.delivery.title
     }
@@ -36,7 +42,7 @@ struct PlayerTimeline: View {
                 Text(deliveryTitle).font(.caption2).lineLimit(1)
                     .foregroundStyle(.white.opacity(0.82))
                     .accessibilityIdentifier("player.delivery")
-                    .accessibilityValue(playback.resource?.delivery.title ?? "连接中")
+                    .accessibilityValue(playback.frameReady ? (playback.resource?.delivery.title ?? "连接中") : deliveryTitle)
                 Spacer(minLength: 8)
                 Text(visibleDuration.mediaTime).accessibilityLabel("总时长，" + visibleDuration.mediaTime)
             }

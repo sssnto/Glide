@@ -3,7 +3,7 @@
 import argparse,json,re,subprocess,threading,time,uuid
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 def prepare(root):
     root.mkdir(parents=True,exist_ok=True)
@@ -22,6 +22,7 @@ def prepare(root):
 
 def serve(root):
     lock=threading.Lock();metrics={};run_id=uuid.uuid4().hex[:12]
+    startup_times = {}
     def count(key,value=1):
         with lock:metrics[key]=metrics.get(key,0)+value
     class Handler(BaseHTTPRequestHandler):
@@ -49,11 +50,16 @@ def serve(root):
                     if item.startswith('down-') or attempt == 1:
                         return self.send(503, headers={'Retry-After': '1'})
                 source={'Id':item+'-'+run_id+'-source','Container':'mp4','SupportsDirectPlay':not is4k,'SupportsDirectStream':True,'Bitrate':14_000_000 if is4k else 2_500_000,'MediaStreams':[{'Type':'Video','Index':0,'Codec':'h264','CodecTag':'avc1','Width':3840 if is4k else 1280,'Height':2160 if is4k else 720,'BitRate':14_000_000 if is4k else 2_500_000,'AverageFrameRate':24}], 'TranscodingUrl':'/hls/'+item+'-'+run_id+'/master.m3u8?VideoCodec=copy&AllowVideoStreamCopy=true&PlaySessionId='+uuid.uuid4().hex}
+                if item.startswith(('legacy-', 'slow-')):
+                    source.update(SupportsDirectPlay=False, SupportsDirectStream=False,
+                                  TranscodingUrl=f'/hls/{item}/master.m3u8?VideoCodec=h264&PlaySessionId={uuid.uuid4().hex}')
+                    if item.startswith('legacy-'):
+                        source['MediaStreams'][0].update(Codec='mpeg4', CodecTag='mp4v', Width=2160, Height=3840, AverageFrameRate=60)
                 self.send(200,json.dumps({'PlaySessionId':uuid.uuid4().hex,'MediaSources':[source]}).encode(),delay=.4)
             elif path.startswith('/Sessions'):
                 report = json.loads(raw or b'{}')
                 item = report.get('ItemId', '')
-                if item.startswith('no-frame-'):
+                if item.startswith(('no-frame-', 'legacy-', 'slow-')):
                     with lock:
                         metrics.setdefault('first-report/' + item, report['PositionTicks'])
                         if report.get('PlayMethod') == 'DirectPlay':
@@ -69,6 +75,23 @@ def serve(root):
                 return self.send(200,json.dumps({'Id':item,'Name':item,'Type':'Video','MediaType':'Video','RunTimeTicks':180000000,'MediaSources':[source]}).encode())
 
             if path.startswith('/MediaSegments'):return self.send(200,b'{"Items":[]}')
+            if path.startswith(('/hls/legacy-', '/hls/slow-')) and path.endswith('/master.m3u8'):
+                # Delay only the initial tier. A new, bounded request gets playable media.
+                item = path.split('/')[2]
+                query = {k.lower(): v[-1] for k, v in parse_qs(urlsplit(self.path).query).items()}
+                size = query.get('maxwidth', 'auto') + 'x' + query.get('maxheight', 'auto')
+                count(f'profile/{item}/{size}/{query.get("videocodec")}')
+                goal = '720x1280' if item.startswith('legacy-') else '1920x1080'
+                mode = 'play' if size == goal else 'wait'
+                with lock:
+                    if mode == 'wait':
+                        startup_times.setdefault(item, time.monotonic())
+                    elif item in startup_times:
+                        metrics.setdefault('switch-ms/' + item, round(1000 * (time.monotonic() - startup_times.pop(item))))
+                playlist = f'#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2600000,RESOLUTION=1280x720,CODECS="avc1.640028"\n{mode}/media.m3u8\n'
+                return self.send(200, playlist.encode(), 'application/vnd.apple.mpegurl')
+            if path.startswith('/hls/') and '/wait/' in path and path.endswith('.ts'):
+                return self.send(503, delay=35)
             if path.startswith('/hls/') and path.endswith('/master.m3u8'):return self.send(200,b'#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=14000000,RESOLUTION=3840x2160\nmedia.m3u8\n','application/vnd.apple.mpegurl',delay=.25)
             if path.startswith('/hls/'):
                 file=root/'hls'/Path(path).name

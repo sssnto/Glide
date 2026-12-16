@@ -170,6 +170,26 @@ final class PlaybackController {
         if diagnostic.originalTransportOutcome == "returned_to_direct" { return "原画兼容未能启用，可手动重试。" }
         return "保留视频画质，尝试另一种传输方式。"
     }
+    private func watchesHLSStartup(_ snapshot: PlaybackEngineSnapshot) -> Bool {
+        guard wantsPlayback, !receivedFrame, error == nil, supportsTranscoding,
+              diagnostic.sourceKind == SourceKind.jellyfin.rawValue, let resource,
+              resource.isTranscoding, !resource.url.isFileURL, !transportRecovery.pending,
+              resource.delivery == .serverStream || resource.delivery == .videoConversion,
+              snapshot.hasItem, !snapshot.frameReady, snapshot.phase != .playing,
+              !pictureInPicture.keepsPlaybackInBackground, !snapshot.externalPlayback else { return false }
+        return pendingSeekTarget == nil
+    }
+    var startupFallback: PlaybackQuality? {
+        guard recoveryStep < 3, (diagnostic.startupElapsedSeconds ?? 0) >= 3,
+              watchesHLSStartup(engine.snapshot) else { return nil }
+        return recoveryStep < 2 ? .hd1080 : .hd720
+    }
+    func switchStartupQuality(to quality: PlaybackQuality) {
+        guard startupFallback == quality else { return }
+        diagnostic.event("hls_startup_manual")
+        recoverOrFail("暂时无法切换播放清晰度。", stalled: true)
+    }
+
     var canPlayOnline: Bool { supportsTranscoding && resource?.url.isFileURL == true && !pictureInPicture.active }
     var subtitleOptions: [PlaybackTrack] = []
     var audioOptions: [PlaybackTrack] = []
@@ -461,8 +481,28 @@ final class PlaybackController {
             }
         }
     }
+    private func recordStartupTime(_ now: Date) {
+        diagnostic.startupElapsedSeconds = max(0, now.timeIntervalSince(attemptStarted))
+        diagnostic.totalStartupElapsedSeconds = max(0, now.timeIntervalSince(sessionStarted))
+    }
+    private func preparingState(_ snapshot: PlaybackEngineSnapshot) -> String {
+        if pendingSeekTarget != nil { return "正在定位" }
+        if snapshot.phase == .playing || snapshot.ready && snapshot.loadedMediaEnd > 0 { return "等待首帧" }
+        if snapshot.loadedMediaEnd > 0 || (snapshot.accessLogBytesTransferred ?? 0) > 0 { return "正在缓冲" }
+        if resource?.isTranscoding == true { return "等待视频分片" }
+        return "准备画面"
+    }
     private func refreshPlaybackDiagnostic(_ snapshot: PlaybackEngineSnapshot) {
         guard snapshot.hasItem else { return }
+        if !receivedFrame && error == nil {
+            if diagnostic.firstBufferedSeconds == nil, snapshot.loadedMediaEnd > 0 {
+                diagnostic.firstBufferedSeconds = max(0, Date().timeIntervalSince(attemptStarted))
+            }
+            if wantsPlayback {
+                let stage = preparingState(snapshot)
+                if currentState != stage { state(stage) }
+            }
+        }
         if let width = snapshot.width, let height = snapshot.height { diagnostic.outputWidth = width; diagnostic.outputHeight = height }
         if let bitrate = snapshot.bitrate { diagnostic.observedBitrate = bitrate }
         diagnostic.indicatedBitrate = snapshot.indicatedBitrate
@@ -511,6 +551,7 @@ final class PlaybackController {
         loading = false
         updateBufferTarget()
         let now = Date(), elapsed = now.timeIntervalSince(attemptStarted)
+        recordStartupTime(now)
         diagnostic.firstFrameSeconds = elapsed
 #if DEBUG
         debugFrameMS = Int((ProcessInfo.processInfo.systemUptime - debugOpenedAt) * 1000)
@@ -557,7 +598,7 @@ final class PlaybackController {
                 guard !Task.isCancelled, let self, token == self.generation, self.wantsPlayback,
                       self.pendingSeekTarget == nil, self.engine.snapshot.phase == .waiting else { return }
                 self.loading = true
-                self.state(self.receivedFrame ? "缓冲中" : "准备画面")
+                self.state(self.receivedFrame ? "缓冲中" : self.preparingState(self.engine.snapshot))
                 if self.bufferingStarted == nil {
                     self.bufferingStarted = Date()
                     self.bufferingStartedAfterFrame = self.receivedFrame
@@ -568,7 +609,7 @@ final class PlaybackController {
             stallTracker = PlaybackStallTracker()
             markFirstFrameIfReady()
             loading = wantsPlayback && !receivedFrame
-            if wantsPlayback { state(receivedFrame ? "播放中" : "准备画面") }
+            if wantsPlayback { state(receivedFrame ? "播放中" : "等待首帧") }
             finishBuffering(evaluateStall: pendingSeekTarget == nil)
         case .paused:
             loading = wantsPlayback && !receivedFrame
@@ -695,6 +736,7 @@ final class PlaybackController {
         debugFrameMS = -1
 #endif
         let sameVideo = recovering && current?.id == video.id
+        let continuingStartup = sameVideo && !receivedFrame && error == nil
         let retainedLoop = sameVideo ? loop : nil, retainedStart = sameVideo ? loopStart : nil
         let retainedLoopCount = sameVideo ? loopCount : 0
         let server = video.offlineOnly == true ? nil : library.servers.first { $0.id == video.sourceID }
@@ -712,8 +754,12 @@ final class PlaybackController {
                 && PlaybackRouteMemory().prefersVideoConversion(for: video.id)
             recoveryStep = learnedRoute ? 2 : 0; playbackNotice = nil; learnConversionRoute = false
             diagnostic = PlaybackDiagnostic(version: PlaybackPreferences.appVersion, system: UIDevice.current.systemVersion, device: Self.hardwareModel)
-            sessionStarted = Date()
             if learnedRoute { diagnostic.event("route_learned_hd1080") }
+        }
+        if !continuingStartup {
+            sessionStarted = Date()
+            diagnostic.totalFirstFrameSeconds = nil
+            diagnostic.startupTimeoutReason = nil
         }
         if clip?.moment.reference.kind == .catalog { bypassLocalFile = true }
         let requestedQuality = forceOriginalForSeek ? PlaybackQuality.original : AutomaticPlaybackPolicy.quality(at: recoveryStep)
@@ -724,6 +770,7 @@ final class PlaybackController {
         diagnostic.event("attempt_" + requestedQuality.rawValue)
         diagnostic.localMedia = nil
         diagnostic.firstFrameSeconds = nil; diagnostic.resourceReadySeconds = nil; diagnostic.playerReadySeconds = nil
+        diagnostic.firstBufferedSeconds = nil; diagnostic.startupElapsedSeconds = 0
         diagnostic.outputWidth = nil; diagnostic.outputHeight = nil; diagnostic.observedBitrate = nil; diagnostic.delivery = ""
         diagnostic.sourceBitrate = nil; diagnostic.sourceFrameRate = nil; diagnostic.indicatedBitrate = nil
         diagnostic.droppedVideoFrames = nil; diagnostic.nativeStalls = nil; diagnostic.waitingReason = nil
@@ -740,6 +787,7 @@ final class PlaybackController {
         diagnostic.preferredTextSubtitle = nil; diagnostic.clientSubtitleCueCount = nil; diagnostic.clientSubtitleLanguage = nil
         if !sameVideo { hasRebuffered = false }
         attemptStarted = Date(); resourceReadyAt = nil; bufferingStarted = nil; bufferingStartedAfterFrame = false; stallTracker = PlaybackStallTracker(); state("连接中")
+        recordStartupTime(attemptStarted)
         self.library = library; current = video; loading = true; error = nil; syncError = nil
         let subtitleCatalog = Task { try await SubtitleSource.catalog(video: video, server: server) }
         subtitleCatalogTask = subtitleCatalog
@@ -756,19 +804,29 @@ final class PlaybackController {
         watchdog = Task { [weak self] in
             var lastTime = resume; var unchangedSince = Date()
             var frameWatchdog = PlaybackFrameWatchdog()
+            var hlsWatchdog = HLSStartupWatchdog()
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled, let self, token == self.generation else { return }
-                self.refreshPlaybackDiagnostic(self.engine.snapshot)
+                let frameSnapshot = self.engine.snapshot
+                self.refreshPlaybackDiagnostic(frameSnapshot)
+                if !self.receivedFrame { self.recordStartupTime(Date()) }
                 if self.transportRecovery.unproductiveRefill, !self.transportRecovery.attempted, self.canTryOriginalTransport,
                    self.wantsPlayback,
                    self.pendingSeekTarget == nil, self.pendingStartPosition == nil,
-                   self.engine.snapshot.phase == .waiting,
-                   BufferedTimeline.ahead(of: self.engine.snapshot.time, in: self.engine.snapshot.buffered) < 2 {
+                   frameSnapshot.phase == .waiting,
+                   BufferedTimeline.ahead(of: frameSnapshot.time, in: frameSnapshot.buffered) < 2 {
                     self.tryOriginalTransport(automatic: true)
                     return
                 }
-                let frameSnapshot = self.engine.snapshot
+                let watchHLS = self.watchesHLSStartup(frameSnapshot)
+                if let timeout = hlsWatchdog.sample(at: ProcessInfo.processInfo.systemUptime, active: watchHLS,
+                                                   snapshot: frameSnapshot, lastAttempt: self.recoveryStep >= 3) {
+                    self.diagnostic.startupTimeoutReason = timeout.rawValue
+                    self.diagnostic.event("hls_startup_" + timeout.rawValue)
+                    self.recoverOrFail("视频分片等待超时，请检查 Jellyfin 的转码状态和网络连接。", stalled: true)
+                    return
+                }
                 if frameWatchdog.shouldRecover(at: Date(), requested: self.wantsPlayback,
                     playing: frameSnapshot.phase == .playing, frameReady: frameSnapshot.frameReady,
                     externalPlayback: frameSnapshot.externalPlayback, pictureInPicture: self.pictureInPicture.keepsPlaybackInBackground) {
@@ -778,22 +836,22 @@ final class PlaybackController {
                     return
                 }
                 if self.wantsPlayback, !self.receivedFrame, self.recoveryStep == 0, self.supportsTranscoding,
-                   self.resource?.delivery == .direct, self.engine.snapshot.hasItem,
-                   self.engine.snapshot.phase != .playing, let readyAt = self.resourceReadyAt,
+                   self.resource?.delivery == .direct, frameSnapshot.hasItem,
+                   frameSnapshot.phase != .playing, let readyAt = self.resourceReadyAt,
                    Date().timeIntervalSince(readyAt) >= AutomaticPlaybackPolicy.directStartupTimeout {
                     self.diagnostic.event("direct_startup_timeout")
                     self.learnConversionRoute = true
                     self.recoverOrFail("原画起播超时，正在切换兼容播放。", stalled: true)
                     return
                 }
-                let now = Date(), actualTime = self.engine.snapshot.time
+                let now = Date(), actualTime = frameSnapshot.time
                 let clock = actualTime.isFinite ? actualTime : self.time
                 let progressing = abs(clock - lastTime) > 0.1
-                if !self.wantsPlayback || progressing { unchangedSince = now; lastTime = clock }
+                if !self.wantsPlayback || progressing || watchHLS { unchangedSince = now; lastTime = clock }
                 if self.receivedFrame {
                     let intentionalWait = !self.wantsPlayback || self.pendingSeekTarget != nil || self.pendingStartPosition != nil
                     let stalled = !intentionalWait && !progressing &&
-                        (self.engine.snapshot.phase != .playing || now.timeIntervalSince(unchangedSince) >= 2)
+                        (frameSnapshot.phase != .playing || now.timeIntervalSince(unchangedSince) >= 2)
                     let bufferedEnd = clock + BufferedTimeline.ahead(of: clock, in: self.bufferedRanges)
                     if self.stallTracker.shouldRecover(at: now, stalled: stalled, bufferedEnd: bufferedEnd) {
                         self.diagnostic.event("buffer_wait_timeout")
@@ -853,7 +911,7 @@ final class PlaybackController {
                     }
                 }
                 guard !Task.isCancelled, token == generation else { return }
-                self.state("准备画面")
+                self.state(server?.kind.isCatalogSource == true ? "获取播放地址" : "准备画面")
                 var selectedQuality = requestedQuality
                 var resource: PlaybackResource
                 if video.offlineOnly == true {
@@ -922,6 +980,12 @@ final class PlaybackController {
                     pendingMomentReference = nil
                 }
                 self.resource = resource
+                if resource.boundedStartup {
+                    selectedQuality = .hd1080
+                    recoveryStep = 2
+                    diagnostic.requestedQuality = selectedQuality.rawValue
+                    diagnostic.event("mpeg4_startup_hd1080")
+                }
                 if let resolved = resource.resolvedTracks { self.tracks = resolved }
                 if let name = resource.serverSubtitleName, let track = resource.serverSubtitleTrack {
                     if let ass = resource.serverASSSubtitle { _ = await subtitles.installServerASS(ass, track: track, videoID: video.id) }
@@ -970,6 +1034,7 @@ final class PlaybackController {
                     diagnostic.playlistMode = resource.usesMediaPlaylist ? "media" : "master"
                     if resource.usesMediaPlaylist { diagnostic.event("hls_single_variant") }
                 }
+                if self.wantsPlayback { self.state(resource.isTranscoding ? "等待视频分片" : "准备画面") }
                 diagnostic.event("resource_ready_" + resource.delivery.rawValue)
                 diagnostic.resourceReadySeconds = Date().timeIntervalSince(attemptStarted)
                 let buffer = NativePlaybackPolicy.forwardBufferDuration(local: resource.url.isFileURL, firstFrame: false, rate: rate)
@@ -1024,7 +1089,12 @@ final class PlaybackController {
             diagnostic.attemptSeconds.append(Date().timeIntervalSince(attemptStarted))
             recoveryStep = nextStep
             diagnostic.recoveryCount += 1; diagnostic.event("recovery_" + String(recoveryStep))
-            playbackNotice = "正在优化播放…"
+            if resource?.isTranscoding == true, tracks.mediaSourceID == nil { tracks.mediaSourceID = resource?.mediaSourceID }
+            switch AutomaticPlaybackPolicy.quality(at: nextStep) {
+            case .hd1080: playbackNotice = "正在切换至 1080p…"
+            case .hd720: playbackNotice = "正在切换至 720p…"
+            default: playbackNotice = "正在优化播放…"
+            }
             let position = restartPosition
             let shouldPlay = wantsPlayback
             open(video, library: library, resumeAt: position, autoplay: shouldPlay, recovering: true, recordsProgress: recordsProgress)

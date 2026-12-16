@@ -18,6 +18,7 @@ struct PlaybackResource {
     var sourceBitrate: Int?
     var supportsDirectStream: Bool?
     var usesMediaPlaylist = false
+    var boundedStartup = false
     var prefersFirstHDRVariant = false
     var sourcePath: String?
     var localAccess: LocalFileAccess?

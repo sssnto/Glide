@@ -77,6 +77,7 @@ import UIKit
         }
         return PlaybackEngineSnapshot(hasItem: true, ready: item.status == .readyToPlay, phase: phase,
             time: time, duration: duration, buffered: BufferedTimeline.normalized(ranges, duration: duration),
+            initialLoadedEnd: duration > 0 ? nil : ranges.lazy.filter { $0.end.isFinite && $0.end > $0.start }.map(\.end).max(),
             frameReady: item.status == .readyToPlay && layer?.player === player && layer?.isReadyForDisplay == true,
             externalPlayback: player.isExternalPlaybackActive,
             width: size.width > 0 ? Int(size.width) : nil, height: size.height > 0 ? Int(size.height) : nil,

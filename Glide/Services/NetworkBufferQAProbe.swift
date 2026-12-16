@@ -400,11 +400,14 @@ struct FeedWarmupUIFixture: View {
         let args = ProcessInfo.processInfo.arguments
         let missingFrame = args.contains("--glide-no-frame")
         let retry = args.contains("--glide-retry-down") ? "down-" : args.contains("--glide-retry-once") ? "retry-" : ""
-        let prefix = missingFrame ? "no-frame-" : retry
-        let start = prefix.isEmpty ? "cold" : prefix + server.id.uuidString
+        let hls = args.contains("--glide-startup-legacy") ? "legacy-" : args.contains("--glide-startup-slow") ? "slow-" : ""
+        let prefix = !hls.isEmpty ? hls : missingFrame ? "no-frame-" : retry
+        let suffix = hls.isEmpty ? server.id.uuidString : String(server.id.uuidString.prefix(8))
+        let start = prefix.isEmpty ? "cold" : prefix + suffix
         return [start, "direct", "extra"].map {
-            Video(id: server.id.uuidString + $0, title: $0, subtitle: "原创测试队列", sourceID: server.id,
-                  remoteID: $0, duration: 18, mediaType: missingFrame ? "Movie" : "Video")
+            Video(id: server.id.uuidString + $0, title: $0 == start && !hls.isEmpty ? "起播测试 · " + $0 : $0,
+                  subtitle: "原创测试队列", sourceID: server.id,
+                  remoteID: $0, duration: 18, mediaType: missingFrame || !hls.isEmpty ? "Movie" : "Video")
         }
     }
     var body: some View {

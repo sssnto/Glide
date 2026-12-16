@@ -263,3 +263,33 @@ private func expectStallDecision(_ tracker: inout PlaybackStallTracker, at date:
     #expect(!memory.prefersVideoConversion(for: "server-b:movie", at: start.addingTimeInterval(30)))
     #expect(!memory.prefersVideoConversion(for: "server-a:movie", at: start.addingTimeInterval(PlaybackRouteMemory.lifetime + 1)))
 }
+
+@Test func legacyJellyfinStartupOnlyBoundsLargeNonCopyableSDR() throws {
+    func bounded(_ codec: String?, tag: String? = "mp4v", width: Int = 2160, height: Int = 3840,
+                 hdr: Bool = false, direct: Bool = false, copy: Bool? = false) -> Bool {
+        JellyfinPlaybackPolicy.needsBoundedStartup(codec: codec, tag: tag, width: width, height: height,
+                                                   hdr: hdr, directPlay: direct, directStream: copy)
+    }
+    #expect(bounded("mpeg4"))
+    #expect(bounded("MP4V", width: 3840, height: 2160))
+    #expect(bounded(nil))
+    #expect(!bounded("h264"))
+    #expect(!bounded("hevc"))
+    #expect(!bounded("mpeg4", width: 1920, height: 1080))
+    #expect(!bounded("mpeg4", hdr: true))
+    #expect(!bounded("mpeg4", direct: true))
+    #expect(!bounded("mpeg4", copy: true))
+    #expect(!bounded("mpeg4", copy: nil))
+    let url = try #require(URL(string: "https://media.test/master.m3u8?VideoCodec=mpeg4&MaxWidth=2160&PlaySessionId=abc&AudioStreamIndex=2"))
+    for quality in [PlaybackQuality.hd1080, .hd720] {
+        let limited = JellyfinPlaybackPolicy.transcodeURL(url, quality: quality, portrait: true)
+        let query = try #require(URLComponents(url: limited, resolvingAgainstBaseURL: false)?.queryItems)
+        let values = Dictionary(uniqueKeysWithValues: query.map { ($0.name, $0.value ?? "") })
+        #expect(values["MaxWidth"] == (quality == .hd1080 ? "1080" : "720"))
+        #expect(values["MaxHeight"] == (quality == .hd1080 ? "1920" : "1280"))
+        #expect(values["VideoCodec"] == "h264")
+        #expect(values["AllowVideoStreamCopy"] == "false")
+        #expect(values["PlaySessionId"] == "abc")
+        #expect(values["AudioStreamIndex"] == "2")
+    }
+}

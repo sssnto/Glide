@@ -428,7 +428,10 @@ struct PlayerView: View {
                     scheduleHideAfterInteraction()
                 }
                 if playback.loading && !playback.frameReady && playback.error == nil {
-                    PlayerLoadingIndicator().id(current.id)
+                    PlayerLoadingIndicator(playback: playback, allowSwitch: !locked && !rotationSave.busy) { quality in
+                        suppressTapUntil = Date().addingTimeInterval(0.5)
+                        playback.switchStartupQuality(to: quality)
+                    }.id(current.id)
                 }
                 if let hud {
                     Text(hud).font(.system(size: 15, weight: .semibold, design: .rounded)).padding(.horizontal, 22).padding(.vertical, 15).background(.ultraThinMaterial, in: Capsule()).allowsHitTesting(false)
