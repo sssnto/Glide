@@ -27,26 +27,27 @@ struct WorkspaceTasksView:View {
             Section {
                 HStack(spacing: 12) {
                     metric(.active, value: activeCount, symbol: "arrow.triangle.2.circlepath")
+                    Divider().overlay(.white.opacity(0.2))
                     metric(.attention, value: attentionCount, symbol: "exclamationmark.circle")
-                }.listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                }
+                .listRowBackground(cleanupGradient)
+                .listRowSeparatorTint(.white.opacity(0.24))
+                CleanupShortcut(library: library)
             }
             Section {
-                NavigationLink { DownloadsView(library:library) } label: {
-                    Label {
-                        VStack(alignment:.leading,spacing:3) {
-                            Text("离线片库").font(.subheadline.weight(.semibold))
-                            Text("已下载的视频、随身行程和空间管理").font(.caption).foregroundStyle(.secondary)
-                        }.padding(.vertical,4)
-                    } icon: { Image(systemName:"arrow.down.circle") }
+                NavigationLink { DownloadsView(library: library) } label: {
+                    Label("离线片库", systemImage: "arrow.down.circle")
                 }.accessibilityIdentifier("workspace.offline")
-            }
-            if !sources.isEmpty {
-                Section("文件整理") {
-                    ForEach(sources) { server in
-                        NavigationLink { FileActionHistoryView(library: library, server: server) } label: {
-                            Label("移动、删除与还原 · " + server.name, systemImage: "folder.badge.gearshape")
-                        }.accessibilityIdentifier("workspace.files." + server.id.uuidString)
-                    }
+                ForEach(sources) { server in
+                    NavigationLink { FileActionHistoryView(library: library, server: server) } label: {
+                        Label {
+                            HStack {
+                                Text("文件整理")
+                                Spacer()
+                                Text(server.name).font(.subheadline).lineLimit(1).foregroundStyle(.secondary)
+                            }
+                        } icon: { Image(systemName: "folder.badge.gearshape") }
+                    }.accessibilityIdentifier("workspace.files." + server.id.uuidString)
                 }
             }
             Section {
@@ -92,7 +93,7 @@ struct WorkspaceTasksView:View {
                 Section("连接状态") { ForEach(Array(feed.errors.enumerated()), id: \.offset) { _, message in Text(message).font(.footnote).foregroundStyle(.secondary) } }
             }
             if let message=downloads.storageError { Section { Text(message).font(.footnote).foregroundStyle(.secondary) } }
-        }.scrollContentBackground(.hidden).background(GlideTheme.background).navigationTitle("任务").navigationBarTitleDisplayMode(.inline)
+        }.listSectionSpacing(16).scrollContentBackground(.hidden).background(GlideTheme.background).navigationTitle("任务").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement:.topBarTrailing) { WorkspaceSettingsButton { settingsOpen=true } } }
             .overlay(alignment:.bottom) { if feed.refreshing && feed.rotations.isEmpty && feed.files.isEmpty { ProgressView().padding(12).background(.regularMaterial,in:Capsule()).padding() } }
             .sheet(isPresented:$settingsOpen) { WorkspaceSettingsSheet(library:library) }
@@ -106,19 +107,17 @@ struct WorkspaceTasksView:View {
     }
 
     private func metric(_ target: WorkspaceTaskFilter, value: Int, symbol: String) -> some View {
-        let color = target == .attention && value > 0 ? Color.orange : GlideTheme.accent
+        let color = target == .attention && value > 0 ? Color.orange : Color.mint
         return Button { filter = target } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text(value, format: .number).font(.system(.title, design: .rounded).bold()).monospacedDigit()
-                    Spacer(minLength: 0)
-                    Image(systemName: symbol).foregroundStyle(color)
-                }
-                Text(target.rawValue).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Image(systemName: symbol).foregroundStyle(color)
+                Text(target.rawValue).font(.subheadline.weight(.medium))
+                Spacer(minLength: 0)
+                Text(value, format: .number).font(.system(.title2, design: .rounded).bold()).monospacedDigit()
             }
-            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-            .background(GlideTheme.panel, in: .rect(cornerRadius: 18))
-            .overlay { if filter == target { RoundedRectangle(cornerRadius: 18).strokeBorder(color, lineWidth: 2) } }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: 40)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain).accessibilityIdentifier("tasks.metric." + target.rawValue)
         .accessibilityAddTraits(filter == target ? .isSelected : [])

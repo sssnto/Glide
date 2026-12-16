@@ -50,6 +50,9 @@ struct SettingsView: View {
                 ForEach(library.servers.filter { $0.kind == .jellyfin }) { server in
                     NavigationLink("旋转任务 · " + server.name) { RotationQueueView(library: library, server: server) }
                 }
+                NavigationLink { MediaCleanupView(library: library) } label: {
+                    Label("空间清理 · 旋转备份与回收视频", systemImage: "externaldrive.badge.checkmark")
+                }.accessibilityIdentifier("settings.cleanup")
                 NavigationLink("管理离线下载") { DownloadsView(library: library) }
                 Button(clearing ? "正在清理…" : "清理海报与媒体缓存") {
                     clearing = true

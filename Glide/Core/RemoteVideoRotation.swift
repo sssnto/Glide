@@ -40,6 +40,7 @@ struct VideoRotationReceipt: Codable, Identifiable, Sendable {
     let turn: VideoQuarterTurn
     let date: Date
     var savedETag: String?
+    var backupETag: String?
     var state: String
 }
 #if DEBUG
@@ -205,6 +206,7 @@ actor RemoteVideoRotation {
             let originalCopy = prepared.workspace.appendingPathComponent("backup-check")
             try await download(backup, to: originalCopy, expected: backupVersion)
             guard try Self.digest(originalCopy) == prepared.digest else { throw RemoteRotationError.changed }
+            receipt.backupETag = backupVersion.etag
             try? FileManager.default.removeItem(at: originalCopy)
             try Task.checkCancellation()
             if case .lock = protection { lockToken = try await acquireLock(prepared.source) }
@@ -414,5 +416,78 @@ actor RemoteVideoRotation {
             offset += UInt64(data.count)
         }
         return hash.finalize().map { String(format:"%02x",$0) }.joined()
+    }
+}
+
+extension RemoteVideoRotation {
+    static var transactions: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("VideoRotation/Transactions", isDirectory: true)
+    }
+
+    private func cleanupReceipt(_ id: UUID) throws -> VideoRotationReceipt? {
+        let store = RecoverableStore<VideoRotationReceipt>(file: journalDirectory.appendingPathComponent(id.uuidString + ".json"))
+        guard let record = try store.load(), !record.recovered, record.value.sourceID == sourceID else { return nil }
+        let receipt = record.value
+        guard receipt.id == id, ["saved", "unchanged"].contains(receipt.state),
+              receipt.originalDigest.count == 64, !receipt.original.lastPathComponent.hasPrefix(".glide-"),
+              receipt.backup == receipt.original.deletingLastPathComponent()
+                .appendingPathComponent(".glide-rotation-original-" + id.uuidString + ".bak") else { return nil }
+        try scope(receipt.original)
+        try scope(receipt.backup)
+        return receipt
+    }
+
+    private func cleanupItem(_ receipt: VideoRotationReceipt, backup: RotationRemoteVersion) async throws -> CleanupItem {
+        let original = try await version(receipt.original)
+        guard receipt.backupETag == nil || receipt.backupETag == backup.etag else { throw RemoteRotationError.changed }
+        let stamp = [receipt.backup.absoluteString, receipt.original.absoluteString, original.etag, backup.etag,
+                     String(backup.size), receipt.originalDigest].joined(separator: "\0")
+        let version = Data(SHA256.hash(data: Data(stamp.utf8))).base64EncodedString()
+        return CleanupItem(id: receipt.id.uuidString, kind: .rotation, title: receipt.original.lastPathComponent,
+                           fileCount: 1, bytes: backup.size, version: version, createdAt: receipt.date.ISO8601Format())
+    }
+
+    func cleanupInventory() async throws -> CleanupInventory {
+        guard FileManager.default.fileExists(atPath: journalDirectory.path) else { return CleanupInventory() }
+        var result = CleanupInventory()
+        let files = try FileManager.default.contentsOfDirectory(at: journalDirectory, includingPropertiesForKeys: nil)
+        for file in files where file.pathExtension == "json" {
+            try Task.checkCancellation()
+            guard let id = UUID(uuidString: file.deletingPathExtension().lastPathComponent) else { continue }
+            do {
+                guard let receipt = try cleanupReceipt(id) else { continue }
+                let backup = try await version(receipt.backup)
+                result.items.append(try await cleanupItem(receipt, backup: backup))
+            } catch is URLError { throw MediaError.message("无法连接 WebDAV，请检查网络并重试。") }
+              catch RemoteRotationError.http(let status) where status == 401 || status == 403 {
+                throw RemoteRotationError.http(status)
+            } catch { result.skipped += 1 }
+        }
+        try Task.checkCancellation()
+        return try result.checked()
+    }
+
+    func purgeBackup(_ item: CleanupItem) async throws {
+        guard !busy, item.kind == .rotation, let id = UUID(uuidString: item.id),
+              let receipt = try cleanupReceipt(id) else { throw RemoteRotationError.changed }
+        busy = true
+        defer { busy = false }
+        let info = try await version(receipt.backup)
+        guard try await cleanupItem(receipt, backup: info) == item else { throw RemoteRotationError.changed }
+        if receipt.backupETag == nil {
+            // Older receipts predate the verified backup ETag. Check the original SHA-256 once.
+            let copy = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: copy) }
+            try await download(receipt.backup, to: copy, expected: info)
+            guard try Self.digest(copy) == receipt.originalDigest,
+                  try await cleanupItem(receipt, backup: info) == item else { throw RemoteRotationError.changed }
+        }
+        try Task.checkCancellation()
+        let (_, response) = try await send("DELETE", receipt.backup, headers: ["If-Match": info.etag])
+        try accepted(response, [200, 204])
+        let store = RecoverableStore<VideoRotationReceipt>(file: journalDirectory.appendingPathComponent(id.uuidString + ".json"))
+        if FileManager.default.fileExists(atPath: store.backup.path) { try FileManager.default.removeItem(at: store.backup) }
+        try FileManager.default.removeItem(at: store.file)
     }
 }

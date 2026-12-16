@@ -1,0 +1,30 @@
+import Foundation
+@testable import GlideCore
+
+// This is a three-field proxy, not DownloadStore or its full iOS model.
+// Only the row state changes between writes. Each payload is synthetic.
+struct Entry: Codable {
+    let filename: String
+    var state: String
+    let artworkData: Data?
+}
+let dir = FileManager.default.temporaryDirectory.appendingPathComponent("GlideManifestExperiment-\(UUID())")
+defer { try? FileManager.default.removeItem(at: dir) }
+for (n, bytes) in [(100, 0), (20, 32 * 1024), (100, 32 * 1024)] {
+    let store = RecoverableStore<[Entry]>(file: dir.appendingPathComponent("\(n)-\(bytes).json"))
+    var rows = (0..<n).map { row in
+        Entry(filename: "\(UUID()).mp4", state: "已完成", artworkData: bytes > 0 ? Data(repeating: UInt8(row), count: bytes) : nil)
+    }
+    try store.save(rows)
+    var elapsed = [Double]()
+    for i in 1...13 {
+        rows[0].state = i % 2 == 0 ? "已暂停" : "等待下载"
+        let start = DispatchTime.now().uptimeNanoseconds
+        try store.save(rows)
+        let end = DispatchTime.now().uptimeNanoseconds
+        if i > 2 { elapsed.append(Double(end - start) / 1_000_000) }
+    }
+    let size = try Data(contentsOf: store.file).count
+    let median = String(format: "%.2f", elapsed.sorted()[5])
+    print("entries=\(n) bytesPerArtwork=\(bytes) B=\(size) medianWriteMs=\(median)")
+}

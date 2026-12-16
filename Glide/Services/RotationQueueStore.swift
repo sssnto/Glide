@@ -24,6 +24,47 @@ import Observation
     @ObservationIgnored private var loaded = false
     @ObservationIgnored private var queueScope: String?
     @ObservationIgnored private var stateFlight: [String: Task<[RotationItemState], Error>] = [:]
+    @ObservationIgnored private var waitingCovers: [String: Set<String>] = [:]
+    @ObservationIgnored private var coverWorkers: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var unavailableUntil: [String: Date] = [:]
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var lastApplied: [String: Int] = [:]
+    private var coverVersions: [String: String] = [:]
+
+    func folderVersion(_ server: MediaServer) -> String {
+        let owner = scope(server)
+        return coverVersions[owner] ?? UserDefaults.standard.string(forKey: "folderCover." + owner) ?? ""
+    }
+
+    func invalidateFolderCovers(_ server: MediaServer) {
+        let owner = scope(server), revision = UUID().uuidString
+        coverVersions[owner] = revision
+        UserDefaults.standard.set(revision, forKey: "folderCover." + owner)
+    }
+
+    // Visible folder tiles discover their representative videos independently.
+    // Coalesce them into a single bounded state request for each account.
+    func refreshCover(_ server: MediaServer, itemID: String) {
+        let owner = scope(server)
+        guard server.kind == .jellyfin, unavailableUntil[owner] ?? .distantPast < Date() else { return }
+        waitingCovers[owner, default: []].insert(itemID)
+        guard coverWorkers[owner] == nil else { return }
+        coverWorkers[owner] = Task { [weak self] in
+            guard let self else { return }
+            defer { coverWorkers[owner] = nil }
+            try? await Task.sleep(for: .milliseconds(120))
+            do { try await capability(server) }
+            catch {
+                unavailableUntil[owner] = Date().addingTimeInterval(60)
+                waitingCovers[owner] = nil
+                return
+            }
+            while let ids = waitingCovers.removeValue(forKey: owner), !ids.isEmpty {
+                await refreshItems(server, ids: Array(ids))
+            }
+        }
+    }
+
     private var journal: RecoverableStore<Saved> {
         let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return RecoverableStore(file: root.appendingPathComponent("JellyfinRotation/queue-v1.json"))
@@ -62,6 +103,8 @@ import Observation
         guard server.kind == .jellyfin, !ids.isEmpty else { return }
         let owner = scope(server)
         let unique = Array(Set(ids)).sorted()
+        generation += 1
+        let request = generation
         do {
             var result: [RotationItemState] = []
             for start in stride(from: 0, to: unique.count, by: 500) {
@@ -79,13 +122,18 @@ import Observation
             hydrate()
             var map = saved.states[owner] ?? [:]
             let returned = Dictionary(result.map { (key($0.itemId), $0) }, uniquingKeysWith: { _, last in last })
-            var changed = false
+            var changed = false, changedArtwork = false
             for id in unique {
                 let item = key(id), state = returned[item]
+                let recordID = owner + ":" + item
+                guard request >= lastApplied[recordID, default: 0] else { continue }
+                lastApplied[recordID] = request
+                if map[item]?.previewRevision(for: id) != state?.previewRevision(for: id) { changedArtwork = true }
                 if map[item] != state { map[item] = state; changed = true }
                 let record = record(server: server, itemID: id)
                 if record.value != state { record.value = state }
             }
+            if changedArtwork { invalidateFolderCovers(server) }
             if changed, journalValid { saved.states[owner] = map; try journal.save(saved) }
         } catch { /* Browsing stays usable if an older plugin has no batch API. */ }
     }
@@ -150,8 +198,7 @@ import Observation
         await refresh(server); return result
     }
     func previewURL(server: MediaServer, itemID: String, state: RotationItemState?) -> URL? {
-        guard let state, let revision = state.revision, !revision.isEmpty,
-              key(state.previewMediaSourceId ?? state.mediaSourceId) == key(itemID) else { return nil }
+        guard server.kind == .jellyfin, let revision = state?.previewRevision(for: itemID) else { return nil }
         return ServerURL.endpoint(server.address, "GlideToolkit/Items/\(itemID)/RotationPreview", query: ["revision": revision])
     }
 }

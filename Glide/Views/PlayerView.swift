@@ -34,7 +34,10 @@ struct PlayerView: View {
         if ProcessInfo.processInfo.arguments.contains("--glide-unified-fixture") || ProcessInfo.processInfo.arguments.contains("--glide-clip-fixture") || ProcessInfo.processInfo.arguments.contains("--glide-duo-fixture") { return false }
         if ProcessInfo.processInfo.arguments.contains("--glide-ui-audit") || ProcessInfo.processInfo.arguments.contains("--glide-discovery-probe") || ProcessInfo.processInfo.arguments.contains("--glide-map-probe") || ProcessInfo.processInfo.arguments.contains("--glide-map-fixture") { return false }
 #endif
-        return isCinema || library.servers.first(where: { $0.id == current.sourceID })?.remembersPlayback == true
+        if let server = library.servers.first(where: { $0.id == current.sourceID }), server.kind.isFileSource {
+            return server.remembersPlayback == true
+        }
+        return isCinema
     }
     private var isEpisode: Bool { current.mediaType == "Episode" }
     @AppStorage("playbackMode") private var preferredMode: PlaybackMode = .sequential

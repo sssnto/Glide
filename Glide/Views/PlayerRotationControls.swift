@@ -116,7 +116,7 @@ import Observation
     }
     private func client(_ value: WebDAVRotationTarget) -> RemoteVideoRotation {
         if let writer,target==value { return writer }
-        let journal=FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("VideoRotation/Transactions",isDirectory:true)
+        let journal=RemoteVideoRotation.transactions
         let result=RemoteVideoRotation(sourceID:value.server.id,root:value.server.address,authorization:MediaClient.shared.basic(server:value.server),journalDirectory:journal)
         target=value;writer=result;return result
     }

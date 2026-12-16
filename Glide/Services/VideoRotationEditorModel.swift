@@ -82,7 +82,7 @@ import AVFoundation
     @ObservationIgnored private var itemObservation: NSKeyValueObservation?
     @ObservationIgnored private weak var previewLayer: AVPlayerLayer?
     private static var journal: URL {
-        FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("VideoRotation/Transactions",isDirectory:true)
+        RemoteVideoRotation.transactions
     }
     init() { player.isMuted = true }
     func connect(_ value: MediaServer) async {

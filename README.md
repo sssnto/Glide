@@ -2,11 +2,23 @@
 
 Glide 是 iPhone 与 iPad 上的 SwiftUI 私人媒体播放器，连接本地视频、Jellyfin、Emby、SMB 和 WebDAV，提供系统与兼容播放、统一搜索、离线行程、精彩片段和方向整理。
 
-当前工程版本为 **2.0.2（1）**。工作区重构沿用 iOS 17 起的兼容范围和原有数据格式，保留双内核、来源、离线与服务器整理能力。版本号对应本地工程，实际上架状态以商店为准。
+当前工程版本为 **2.0.3（3）**。工作区重构沿用 iOS 17 起的兼容范围和原有数据格式，保留双内核、来源、离线与服务器整理能力。版本号对应本地工程，实际上架状态以商店为准。
 
-[工作区重构说明与实测](Docs/Design/Workspace-Refresh/README.md) · [iPhone 观看页](Docs/Design/Workspace-Refresh/Watch.png) · [iPad 布局](Docs/Design/Workspace-Refresh/iPad.jpg)
+[2.0.3 重构与封面回归验证](Docs/Testing/Glide-2.0.3-Refactor/README.md) · [iPhone 首次连接](Docs/Testing/Glide-2.0.3-Refactor/phone_final.jpg) · [iPad 布局](Docs/Testing/Glide-2.0.3-Refactor/pad_final.jpg)
 
 [官网](https://glide.sssnto.cn/) · [支持](https://glide.sssnto.cn/support.html) · [隐私政策](https://glide.sssnto.cn/privacy.html) · [App Store](https://apps.apple.com/app/id6814679647)
+
+## 旋转后的文件夹预览
+
+没有独立封面的 Jellyfin 目录会跟随代表视频的最新已保存方向。Glide 在目录可见时批量检查状态，支持旋转、再次旋转与还原。手动刷新可立即重新检查。插件会通知 Jellyfin 重新检查父目录图片，保留锁定和外部提供的封面。目录展示的是一部代表视频，旋转其他视频不会强行替换该目录的封面。
+
+## 清理隐藏视频
+
+进入 **任务 → 空间清理**，选定来源，按视频勾选或分组全选，核对文件数量和预计大小后再确认永久删除。设置的「下载与存储」、文件整理和旋转任务也有入口。清理与离线下载、海报缓存相互独立。
+
+- Jellyfin 12.2 建议使用 Glide 视频工具 1.3.1 或更高版本。旧版插件上的旋转备份会保留，回收清理仍可用。仅管理员可查看和清理允许目录内所有用户的已完成任务。旋转前的原片可能有两份，清理会保留当前视频。回收视频会连同当时移入回收目录的字幕一起清理。清理后的项目无法还原。
+- WebDAV 只查找当前设备为此来源记录并已确认的旋转备份。旧版记录可能需要临时下载备份校验。未知文件、未确认任务和无法验证的备份会保留。
+- 不会自动清空任何目录。实际释放容量取决于 NAS 快照、文件系统和服务器回收策略。建议先播放检查当前视频，再清理旧备份。
 
 ## 当前工作区
 

@@ -21,6 +21,17 @@ four_k_transport = os.environ.get('GLIDE_4K_TRANSPORT_FIXTURE') == '1'
 transport_menu_fixture = os.environ.get('GLIDE_TRANSPORT_MENU_FIXTURE') == '1'
 design_fixture = os.environ.get('GLIDE_DESIGN_FIXTURE') == '1'
 workspace_fixture = os.environ.get('GLIDE_WORKSPACE_FIXTURE') == '1'
+cover_fixture = workspace_fixture and os.environ.get('GLIDE_COVER_FIXTURE') == '1'
+if cover_fixture:
+    subprocess.run(['ffmpeg', '-loglevel', 'error', '-i', str(resources/'demo0.mp4'), '-vf', 'transpose=clock',
+                    '-frames:v', '1', str(hls/'rotated.jpg')], check=True)
+cleanup_samples = [
+    dict(id='backup1',kind='rotation',title='海边日落.mp4',fileCount=2,bytes=1240000000,version='a'*64,createdAt='2026-11-14T06:15:00Z'),
+    dict(id='backup2',kind='rotation',title='山间公路.mov',fileCount=1,bytes=430000000,version='b'*64,createdAt='2026-11-08T04:01:00Z'),
+    dict(id='trash1',kind='trash',title='夏日旅行.mp4',fileCount=2,bytes=810000000,version='c'*64,createdAt='2026-11-02T09:10:00Z'),
+]
+cleanup_lock = threading.Lock()
+cleanup_items = cleanup_samples.copy()
 subtitle_switch_fixture = os.environ.get('GLIDE_SUBTITLE_SWITCH_FIXTURE') == '1'
 if four_k_transport:
     assert four_k_file, 'Transport fixture requires the authored 4K MP4'
@@ -137,10 +148,32 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path = urlsplit(self.path).path
         data = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))) or '{}')
+        if workspace_fixture and path == '/debug/reset-cleanup' and self.client_address[0] == '127.0.0.1':
+            with cleanup_lock:
+                cleanup_items[:] = cleanup_samples
+            return self.send(204)
         if path == prefix+'/Users/AuthenticateByName':
             if data.get('Username') != 'demo' or data.get('Pw') != 'demo': return self.send(401)
             return self.send(200, json.dumps({'AccessToken':'fixture-token','User':{'Id':'fixture-user'}}).encode())
         if not self.jelly_auth(): return self.send(401)
+        if cover_fixture and path == '/debug/cover' and self.client_address[0] == '127.0.0.1':
+            metrics['cover_state'] = data.get('state', 'original')
+            return self.send(204)
+        if cover_fixture and path == prefix+'/GlideToolkit/Items/RotationStates':
+            state = metrics.get('cover_state', 'original')
+            metrics['coverChecks'] = metrics.get('coverChecks', 0) + 1
+            records = [] if state == 'original' else [
+                dict(itemId=key, mediaSourceId=key, state="completed", stage="completed", progress=100,
+                     restored=state == 'restored', revision=('b' if state=='restored' else 'a')*64)
+                for key in data.get('itemIds', []) if key == 'demo2']
+            return self.send(200, json.dumps(records).encode())
+        if workspace_fixture and path == prefix+'/GlideToolkit/Cleanup':
+            with cleanup_lock:
+                for item in cleanup_items:
+                    if data == {'id':item['id'], 'version':item['version']}:
+                        cleanup_items.remove(item)
+                        return self.send(200,json.dumps(item).encode())
+            return self.send(409,b'{"errorCode":"file_changed"}')
         if path.endswith('/PlaybackInfo'):
             metrics[path] = metrics.get(path, 0) + 1
             item = path.split('/')[-2]
@@ -229,8 +262,22 @@ class Handler(BaseHTTPRequestHandler):
         metrics[path] = metrics.get(path,0)+1
         if workspace_fixture and path.startswith(prefix+'/GlideToolkit/'):
             if not self.jelly_auth(): return self.send(401)
+            if cover_fixture and path == prefix+'/GlideToolkit/Items/demo2/RotationPreview':
+                revision = parse_qs(urlsplit(self.path).query).get('revision', [''])[0]
+                if revision not in ['a'*64, 'b'*64]: return self.send(409)
+                return self.send(200, (hls/('rotated.jpg' if revision[0]=='a' else 'poster.jpg')).read_bytes(), 'image/jpeg')
+            if path == prefix+'/GlideToolkit/Cleanup':
+                with cleanup_lock:
+                    query = parse_qs(urlsplit(self.path).query)
+                    if cover_fixture and 'limit' in query:
+                        items = [i for i in cleanup_items if i['id'] > query.get('after',[''])[0]]
+                        return self.send(200,json.dumps(dict(items=items[:1],skipped=0,verifiedRotation=True,next=items[0]['id'] if len(items)>1 else None)).encode())
+                    return self.send(200,json.dumps(dict(items=cleanup_items,skipped=0,verifiedRotation=True)).encode())
+            if path.endswith('/FileManagement/Capabilities'):
+                return self.send(200,json.dumps(dict(protocolVersion=1,pluginVersion='1.3.0.0',available=True,ready=True,maximumItems=500,softDelete=True,sameLibraryOnly=True)).encode())
+            if path.endswith('/FileManagement/Batches'): return self.send(200,b'[]')
             if path.endswith('/Capabilities'):
-                return self.send(200,json.dumps(dict(protocolVersion=1,pluginVersion='1.1.0',available=True)).encode())
+                return self.send(200,json.dumps(dict(protocolVersion=1,pluginVersion='1.3.0',available=True)).encode())
             batches=[]
             for number,state in [(1,'running'),(2,'finished')]:
                 batch=dict(batchId=f'00000000-0000-0000-0000-00000000000{number}',requestId=f'10000000-0000-0000-0000-00000000000{number}',quarterTurns=1,state=state,total=5,completed=2,failed=0 if number==1 else 1,remaining=3 if number==1 else 0,cancelled=0 if number==1 else 1,needsVerification=0 if number==1 else 1,updatedAt='2026-11-11T06:00:00Z',current=None,items=[])

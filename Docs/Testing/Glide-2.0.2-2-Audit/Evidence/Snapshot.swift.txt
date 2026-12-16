@@ -1,0 +1,56 @@
+import Foundation
+@testable import GlideCore
+
+let folder = FileManager.default.temporaryDirectory.appendingPathComponent("GlideSyntheticAudit-\(UUID())")
+defer { try? FileManager.default.removeItem(at: folder) }
+let id = UUID()
+func movie(_ index: Int) -> Video {
+    Video(id: "\(id.uuidString):episode-\(index)", title: "演示剧目第 \(index) 集", subtitle: "第 \(index / 50) 季", sourceID: id, remoteID: "episode-\(index)", duration: 1680, mediaType: "Episode", seriesID: "series-\(index/50)", seriesTitle:"测试剧集", seasonNumber:1, episodeNumber: index%50)
+}
+func ms(_ op: () throws -> Void) rethrows -> Double {
+    let start = DispatchTime.now().uptimeNanoseconds
+    try op()
+    return Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
+}
+func median(_ values: [Double]) -> String { String(format:"%.2f", values.sorted()[values.count/2]) }
+for (watched,episodes) in [(20,0),(200,0),(200,1500),(2000,1500)] {
+    let store = RecoverableStore<LibrarySnapshot>(file:folder.appendingPathComponent("snapshot-\(watched)-\(episodes).json"))
+    var state=LibrarySnapshot(servers:[],directoryPreferences:[:],folderSortPreferences:[:],bookmarks:[],personalVideos:[:],favorites:[],positions:[:],progressSnapshots:[:],episodeCatalog:[:])
+    for i in 0..<watched {
+        let m=movie(i)
+        if i < 200 { state.personalVideos[m.id]=PersonalVideo(video:m,lastPlayedAt:Date()) }
+        state.positions[m.id]=102
+        state.progressSnapshots[m.id]=ProgressSnapshot(position:102,updatedAt:Date(),pending:false)
+    }
+    for i in 0..<episodes { state.episodeCatalog["\(id.uuidString):series-\(i/50)",default:[]].append(movie(i)) }
+    let key=movie(0).id
+    try store.save(state)
+    var writes=[Double](),reads=[Double]()
+    for i in 1...13 {
+        state.positions[key]=Double(i)*10
+        state.progressSnapshots[key]=ProgressSnapshot(position:Double(i)*10,updatedAt:Date(),pending:true)
+        state.personalVideos[key]?.video.resume=Double(i)*10
+        let write=try ms{try store.save(state)}
+        let read=try ms { _=try store.load() }
+        if i>2 {writes.append(write);reads.append(read)}
+    }
+    let size=try Data(contentsOf:store.file).count
+    print("progress=\(watched) episodes=\(episodes) B=\(size) medianWriteMs=\(median(writes)) medianReadMs=\(median(reads))")
+}
+for count in [200,2000,8000] {
+    let group=(0..<count).map{CleanupItem(id:"rotation-\($0)",kind:.rotation,title:"旅行影片\($0).mp4",fileCount:2,bytes:12345678,version:String(repeating:"a",count:64),createdAt:"2026-11-14T07:15:00.1234567Z")}
+    var selection=CleanupSelection()
+    selection.toggle(group)
+    var elapsed=[Double](),sum=0
+    for _ in 0..<11 {
+        elapsed.append(ms{
+           let selected = selection.selected(in:group)
+           for kind in CleanupKind.allCases {
+             let sorted=group.filter{$0.kind == kind}.sorted{($0.createdAt ?? "") > ($1.createdAt ?? "")}
+             sum += sorted.count
+           }
+           sum += selected.count
+        })
+    }
+    print("cleanupItems=\(count) medianListPreparationMs=\(median(elapsed)) check=\(sum)")
+}

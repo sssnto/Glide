@@ -1,0 +1,4 @@
+progress=20 episodes=0 B=11735 medianWriteMs=2.56 deltaWriteMs=1.77 deltaBytes=564
+progress=200 episodes=0 B=116846 medianWriteMs=7.70 deltaWriteMs=1.54 deltaBytes=564
+progress=200 episodes=1500 B=610237 medianWriteMs=28.45 deltaWriteMs=1.83 deltaBytes=565
+progress=2000 episodes=1500 B=914446 medianWriteMs=50.12 deltaWriteMs=1.77 deltaBytes=565

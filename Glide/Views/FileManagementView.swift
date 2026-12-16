@@ -78,7 +78,7 @@ struct FileOperationComposer: View {
                 Button(operation == .move ? "在服务器移动" : "删除到服务器回收目录", role: .destructive) { Task { await submit() } }
             } message: { Text(operation == .move ? "目标：\(destination?.name ?? "")。同名不覆盖，失败项保留原文件。退出 Glide 后服务器继续处理。" : "原视频会从当前片库移走，仍占用 NAS 空间，不会永久清空。退出 Glide 后服务器继续处理。") }
             .sheet(item: $receipt, onDismiss: { dismiss() }) { value in
-                NavigationStack { FileActionDetailView(library: library, server: server, initial: value.batch)
+                NavigationStack { FileActionDetailView(library: library, server: server, initial: value.batch, justSubmitted: true)
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { receipt = nil } } }
                 }
             }
@@ -158,7 +158,11 @@ struct FileActionHistoryView: View {
     @Environment(\.scenePhase) private var phase
     var body: some View {
         List {
-            Section { Text("服务器逐个处理，退出 Glide 后继续。删除采用回收目录，仍占用 NAS 空间；可在已完成任务中还原。").font(.footnote).foregroundStyle(.secondary) }
+            Section {
+                NavigationLink { MediaCleanupView(library: library, server: server) } label: {
+                    Label("清理回收视频和旋转备份", systemImage: "externaldrive.badge.checkmark")
+                }
+            } footer: { Text("服务器会在退出 Glide 后继续处理。回收视频仍占用空间，清理前可从已完成任务还原。") }
             if let pending { Section("未确认提交") {
                 Text("\(pending.request.operation.title) · \(pending.request.items.count) 个")
                 Button("核对未确认提交") { Task { await reconcile(pending) } }.disabled(busy)
@@ -199,6 +203,7 @@ struct FileActionDetailView: View {
     let library: LibraryStore
     let server: MediaServer
     let initial: FileActionBatch
+    var justSubmitted = false
     @State private var updated: FileActionBatch?
     @State private var busy = false
     @State private var error: String?
@@ -212,7 +217,7 @@ struct FileActionDetailView: View {
                 if batch.active { Button("暂停后续") { act("pause") }; Button("取消未开始项", role: .destructive) { act("cancel") } }
                 if batch.state == "paused" { Button("继续处理") { act("resume") }; Button("取消未开始项", role: .destructive) { act("cancel") } }
                 if !batch.active && batch.failed > 0 && batch.needsVerification == 0 { Button("仅重试失败项") { act("retry") } }
-                if batch.canRestore { Button("还原已完成项到原目录", systemImage: "arrow.uturn.backward") { confirmRestore = true }.accessibilityIdentifier("files.restore") }
+                if batch.canRestore { Button("还原可用项到原目录", systemImage: "arrow.uturn.backward") { confirmRestore = true }.accessibilityIdentifier("files.restore") }
                 Text("暂停和取消会等待当前文件处理结束，不会中途打断。目标存在同名文件时不会覆盖。").font(.caption).foregroundStyle(.secondary)
                 if batch.refreshPending { Text("文件已处理，媒体索引更新待重试；可在 Jellyfin 刷新对应媒体库。").font(.caption).foregroundStyle(.orange) }
             }.disabled(busy || batch.items.count != batch.total)
@@ -233,10 +238,15 @@ struct FileActionDetailView: View {
                 repeat { await refresh(); do { try await Task.sleep(for: .seconds(batch.active ? 2 : 10)) } catch { return } } while !Task.isCancelled
             }
             .refreshable { await refresh() }
-            .confirmationDialog("将已完成的 \(batch.completed) 项还原到原目录？", isPresented: $confirmRestore, titleVisibility: .visible) {
+            .confirmationDialog("将可还原的 \(batch.restoreItems.count) 项还原到原目录？", isPresented: $confirmRestore, titleVisibility: .visible) {
                 Button("在服务器还原", role: .destructive) { Task { await restore() } }
             } message: { Text("还原视频和一起处理的外挂字幕。原目录存在同名文件或文件已被修改时不会覆盖。") }
-            .onDisappear { Task { await library.refreshAfterFileManagement(server) } }
+            .onDisappear {
+                guard batch.completed > 0,
+                      justSubmitted || batch.id != initial.id || batch.completed != initial.completed ||
+                      (initial.refreshPending && !batch.refreshPending) else { return }
+                Task { await library.refreshAfterFileManagement(server) }
+            }
     }
     private func refresh() async {
         do { updated = try await library.fileActions.detail(batch.id, server: server); error = nil } catch { if !Task.isCancelled { self.error = error.localizedDescription } }

@@ -173,6 +173,9 @@
 		E65B30A88A66B30A96CACF65 /* SMBSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64A0151F7EA30FAC25998048 /* SMBSource.swift */; };
 		E6EF2B134244EE6A79725771 /* Glide/Resources/duo-continuity.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = D6C4B67B22DA8032DDDBB391 /* Glide/Resources/duo-continuity.mp4 */; };
 		E74165D24EFEED2519EEBBC8 /* Glide/Views/WorkspaceComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3B161CFC7886E7FF52F418A /* Glide/Views/WorkspaceComponents.swift */; };
+		2AB1A2806A96751ECB9906DC /* Glide/Services/MediaCleanupService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2554250A8BDC88D0AB61AD2 /* Glide/Services/MediaCleanupService.swift */; };
+		4CA20039D2AAE227EDABB674 /* Glide/Views/MediaCleanupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8E5A60C3029FAC5251984AC /* Glide/Views/MediaCleanupView.swift */; };
+		D776A7760BB22C90FC2A1E8A /* Glide/Core/MediaCleanup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 291CB9EE0EFFE8F9CE47C2A4 /* Glide/Core/MediaCleanup.swift */; };
 		E7813E9B03A849C6A2E1F004 /* Glide/Views/EpisodePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7813E9B03A849C6A2E1F003 /* Glide/Views/EpisodePickerView.swift */; };
 		EA39442CFC0047DC9AD726B0 /* Glide/Services/MediaClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC19A9EB591ABBA8F31195AD /* Glide/Services/MediaClient.swift */; };
 		EA6709B34E3E0EF27E786F47 /* VLCClockPlayer.m in Sources */ = {isa = PBXBuildFile; fileRef = 77FCD7DAF096E7F3CB0F1155 /* VLCClockPlayer.m */; };
@@ -387,6 +390,9 @@
 		E2DC07DC259F668E7E0F8E3B /* Glide/Services/MediaCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Services/MediaCache.swift; sourceTree = SOURCE_ROOT; };
 		E2FE06C707AB24F3C8A03CDE /* Glide/Views/StreamLinksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Views/StreamLinksView.swift; sourceTree = SOURCE_ROOT; };
 		E3B161CFC7886E7FF52F418A /* Glide/Views/WorkspaceComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Views/WorkspaceComponents.swift; sourceTree = SOURCE_ROOT; };
+		A2554250A8BDC88D0AB61AD2 /* Glide/Services/MediaCleanupService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Services/MediaCleanupService.swift; sourceTree = SOURCE_ROOT; };
+		C8E5A60C3029FAC5251984AC /* Glide/Views/MediaCleanupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Views/MediaCleanupView.swift; sourceTree = SOURCE_ROOT; };
+		291CB9EE0EFFE8F9CE47C2A4 /* Glide/Core/MediaCleanup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Core/MediaCleanup.swift; sourceTree = SOURCE_ROOT; };
 		E4342FE99D422BE14E12D2D0 /* Glide/Services/UnifiedLibraryQAProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Services/UnifiedLibraryQAProbe.swift; sourceTree = SOURCE_ROOT; };
 		E5595343F733A64B2F3D0572 /* VLCClockPlayer.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; name = VLCClockPlayer.h; path = Glide/Services/Compatibility/VLCClockPlayer.h; sourceTree = "<group>"; };
 		E5DE949384D4D6039A8EF077 /* Glide/Views/SubtitleTranscriptView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Views/SubtitleTranscriptView.swift; sourceTree = SOURCE_ROOT; };
@@ -534,6 +540,9 @@
 				9C97F708B1EF3AED4A5AE0E1 /* Glide/Views/AdaptiveLibraryRoot.swift */,
 				8F6BA1E7CA7B160E28CD8332 /* Glide/Views/WorkspaceTasksView.swift */,
 				E3B161CFC7886E7FF52F418A /* Glide/Views/WorkspaceComponents.swift */,
+				A2554250A8BDC88D0AB61AD2 /* Glide/Services/MediaCleanupService.swift */,
+				C8E5A60C3029FAC5251984AC /* Glide/Views/MediaCleanupView.swift */,
+				291CB9EE0EFFE8F9CE47C2A4 /* Glide/Core/MediaCleanup.swift */,
 				86D6A724F8092094F711C86D /* Glide/Services/WorkspaceTaskFeed.swift */,
 				8A16A4AD5085FB3B127304A8 /* Glide/Core/MediaResponseCache.swift */,
 				7A1C72EFCC1DC6E051662D5B /* Glide/Views/LibraryVideoLabel.swift */,
@@ -882,6 +891,9 @@
 				555A2AD739D1A34496C2FF1B /* Glide/Views/AdaptiveLibraryRoot.swift in Sources */,
 				455A40C19B28A19B09D0D605 /* Glide/Views/WorkspaceTasksView.swift in Sources */,
 				E74165D24EFEED2519EEBBC8 /* Glide/Views/WorkspaceComponents.swift in Sources */,
+				2AB1A2806A96751ECB9906DC /* Glide/Services/MediaCleanupService.swift in Sources */,
+				4CA20039D2AAE227EDABB674 /* Glide/Views/MediaCleanupView.swift in Sources */,
+				D776A7760BB22C90FC2A1E8A /* Glide/Core/MediaCleanup.swift in Sources */,
 				4FEB83AF11A3854B742E2544 /* Glide/Services/WorkspaceTaskFeed.swift in Sources */,
 				3D86E7D5196CEA58FF1272AC /* Glide/Core/MediaResponseCache.swift in Sources */,
 				5C315F0DB5211C3959202570 /* Glide/Views/LibraryVideoLabel.swift in Sources */,
@@ -970,7 +982,7 @@
 				CLANG_ENABLE_OBJC_ARC = YES;
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = FR9RTRV9BC;
 				GENERATE_INFOPLIST_FILE = NO;
 				GLIDE_DISPLAY_NAME = "Glide 兼容验证";
@@ -989,7 +1001,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.0.2;
+				MARKETING_VERSION = 2.0.3;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -1025,7 +1037,7 @@
 				CLANG_ENABLE_OBJC_ARC = YES;
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = FR9RTRV9BC;
 				GENERATE_INFOPLIST_FILE = NO;
 				GLIDE_DISPLAY_NAME = Glide;
@@ -1043,7 +1055,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.0.2;
+				MARKETING_VERSION = 2.0.3;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -1065,7 +1077,7 @@
 				CLANG_ENABLE_OBJC_ARC = YES;
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = FR9RTRV9BC;
 				GENERATE_INFOPLIST_FILE = NO;
 				GLIDE_DISPLAY_NAME = Glide;
@@ -1083,7 +1095,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.0.2;
+				MARKETING_VERSION = 2.0.3;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",

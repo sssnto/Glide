@@ -4,6 +4,7 @@ import SwiftUI
 struct GlideApp: App {
     @UIApplicationDelegateAdaptor(GlideAppDelegate.self) private var appDelegate
     @State private var library = LibraryStore()
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("appAppearance") private var appearance = GlideAppearance.system.rawValue
     var body: some Scene {
         WindowGroup {
@@ -12,6 +13,14 @@ struct GlideApp: App {
                 .environment(\.rotationQueue,library.rotationQueue)
                 .preferredColorScheme((GlideAppearance(rawValue: appearance) ?? .system).colorScheme)
                 .tint(GlideTheme.accent)
+                .onChange(of: scenePhase) { _, phase in
+                    guard phase == .background else { return }
+                    let task = UIApplication.shared.beginBackgroundTask(withName: "Glide.Progress")
+                    Task { @MainActor in
+                        await library.flushProgress()
+                        if task != .invalid { UIApplication.shared.endBackgroundTask(task) }
+                    }
+                }
                 #if DEBUG
                 .onAppear {
                     if ProcessInfo.processInfo.arguments.contains("--glide-ui-audit") || Bundle.main.bundleIdentifier == "com.songpeng.glide.rotationqa" { UIApplication.shared.isIdleTimerDisabled = true }

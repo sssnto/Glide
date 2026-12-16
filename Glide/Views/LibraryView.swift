@@ -118,13 +118,13 @@ struct LibraryView: View {
                                 Button("旋转任务", systemImage: "list.bullet.rectangle") { sheet = .rotationQueue }
                                 Divider()
                             }
-                            Button { sheet = .unified } label: { Label("搜索全部片库", systemImage: "magnifyingglass") }
+                            Button { sheet = .unified } label: { Label("跨来源搜索", systemImage: "magnifyingglass") }
                             Button { sheet = .links } label: { Label("链接与 STRM", systemImage: "link") }.accessibilityIdentifier("links.open")
                             Button { sheet = .pins } label: { Label("固定目录", systemImage: "pin") }.accessibilityIdentifier("pins.open")
                             if library.canPinDirectory {
                                 Button(library.isDirectoryPinned ? "取消固定此目录":"固定此目录",systemImage:library.isDirectoryPinned ? "pin.slash":"pin") { library.toggleDirectoryPin() }.accessibilityIdentifier("directory.pin")
                             }
-                            Button("刷新当前范围",systemImage:"arrow.clockwise") { Task { await library.reload() } }.disabled(library.loading).accessibilityIdentifier("directory.refresh")
+                            Button("刷新当前范围",systemImage:"arrow.clockwise") { Task { await library.refreshDirectory() } }.disabled(library.loading).accessibilityIdentifier("directory.refresh")
                             if library.selectedServer?.kind == .webDAV,let date=library.directoryScanDate {
                                 Text("上次扫描："+date.formatted(date:.abbreviated,time:.shortened)).accessibilityIdentifier("directory.cached")
                             }
@@ -253,7 +253,7 @@ struct LibraryView: View {
                 }
                 .refreshable {
                     let anchor = visibleID
-                    await library.reload()
+                    await library.refreshDirectory()
                     visibleID = anchor
                 }
                 .onAppear { restorePosition() }
@@ -308,7 +308,11 @@ struct LibraryView: View {
                 if let server = library.selectedServer {
                     NavigationStack { RotationQueueView(library: library, server: server).toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { sheet = nil } } } }
                 }
-            case .unified: NavigationStack { UnifiedLibraryView(library: library).toolbar { ToolbarItem(placement: .cancellationAction) { Button("完成") { sheet = nil } } } }
+            case .unified: NavigationStack { UnifiedLibraryView(library: library, openDirectory: { server in
+                sheet = nil
+                library.beginBrowsing(server.id)
+                Task { await library.loadIfNeeded() }
+            }).toolbar { ToolbarItem(placement: .cancellationAction) { Button("完成") { sheet = nil } } } }
             case .links: NavigationStack { StreamLinksView(library: library).toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { sheet = nil } } } }
             case .sources: SourcesView(library: library)
             case .downloads: NavigationStack { DownloadsView(library: library).toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { sheet = nil } } } }

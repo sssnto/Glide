@@ -70,6 +70,9 @@ struct RotationQueueView: View {
         List {
             Section {
                 Text(server.name).font(.subheadline.weight(.medium))
+                NavigationLink { MediaCleanupView(library: library, server: server) } label: {
+                    Label("清理旋转备份", systemImage: "externaldrive.badge.checkmark")
+                }
                 Text("在服务器逐个处理大文件；离开页面或退出 Glide 不会中断。暂停或取消只影响尚未开始的视频，当前文件会完成保存与校验。")
                     .font(.footnote).foregroundStyle(.secondary)
             }

@@ -10,6 +10,7 @@ struct LibrarySnapshot: Codable, Equatable {
     var positions: [String: Double]
     var progressSnapshots: [String: ProgressSnapshot]
     var episodeCatalog: [String: [Video]]
+    var progressBase: UUID? = nil
 
     static func legacy(from defaults: UserDefaults) throws -> LibrarySnapshot {
         func value<T: Decodable>(_ key: String, _ fallback: T) throws -> T {
@@ -27,5 +28,50 @@ struct LibrarySnapshot: Codable, Equatable {
             personalVideos: value("personalVideos.v1", [:]), favorites: Set(favorites as? [String] ?? []),
             positions: positions as? [String: Double] ?? [:],
             progressSnapshots: value("progressSnapshots.v1", [:]), episodeCatalog: value("episodeCatalog.v1", [:]))
+    }
+}
+
+// Deltas are valid only for the snapshot that produced them. A delayed write
+// from a previous generation must never resurrect removed history or accounts.
+struct PlaybackChanges: Codable, Equatable, Sendable {
+    struct Entry: Codable, Equatable, Sendable {
+        let position: Double
+        let progress: ProgressSnapshot
+        let history: PersonalVideo?
+    }
+    let base: UUID?
+    var entries: [String: Entry] = [:]
+    var removedHistory: Set<String> = []
+
+    mutating func record(_ id: String, progress: ProgressSnapshot, history: PersonalVideo?, removed: Set<String> = []) {
+        for key in removed {
+            removedHistory.insert(key)
+            if let old = entries[key] { entries[key] = Entry(position: old.position, progress: old.progress, history: nil) }
+        }
+        if history != nil { removedHistory.remove(id) }
+        entries[id] = Entry(position: progress.position, progress: progress, history: history)
+    }
+
+    func apply(to snapshot: inout LibrarySnapshot) {
+        guard snapshot.progressBase == base else { return }
+        for id in removedHistory { snapshot.personalVideos[id] = nil }
+        for (id, delta) in entries {
+            snapshot.positions[id] = delta.position
+            snapshot.progressSnapshots[id] = delta.progress
+            snapshot.personalVideos[id] = delta.history
+        }
+    }
+
+    static func store(for snapshot: URL) -> RecoverableStore<Self> {
+        RecoverableStore(file: snapshot.appendingPathExtension("playback"))
+    }
+}
+
+actor PlaybackChangeWriter {
+    private var newest: UInt64 = 0
+    func save(_ value: PlaybackChanges, for snapshot: URL, sequence: UInt64) throws {
+        guard sequence > newest else { return }
+        newest = sequence
+        try PlaybackChanges.store(for: snapshot).save(value)
     }
 }

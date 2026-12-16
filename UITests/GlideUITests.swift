@@ -192,14 +192,53 @@ extension GlideUITests {
         XCTAssertGreaterThanOrEqual(play.frame.height,44)
         workspaceShot("15 Movie Detail",app)
     }
+    @MainActor func testServerCleanupRequiresConfirmation() async throws {
+        guard ProcessInfo.processInfo.environment["GLIDE_WORKSPACE_FIXTURE"] == "1" else { throw XCTSkip("Loopback cleanup fixture only") }
+        continueAfterFailure = false
+        var reset = URLRequest(url: URL(string: "http://127.0.0.1:8768/debug/reset-cleanup")!)
+        reset.httpMethod = "POST"
+        let (_, response) = try await URLSession.shared.data(for: reset)
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 204)
+        let app = XCUIApplication()
+        app.launchArguments = ["--glide-jellyfin-fixture", "--glide-ui-audit", "-appAppearance", "light"]
+        openServerTasks(app)
+        let shortcut = app.buttons["workspace.cleanup"]
+        XCTAssertTrue(shortcut.waitForExistence(timeout: 8))
+        shortcut.tap()
+        let select = app.buttons["cleanup.all.rotation"]
+        XCTAssertTrue(select.waitForExistence(timeout: 12), app.debugDescription)
+        let review = app.buttons["cleanup.review"]
+        XCTAssertFalse(review.isEnabled)
+        workspaceShot("13 Storage Overview", app)
+        select.tap()
+        XCTAssertTrue(review.isEnabled)
+        review.tap()
+        XCTAssertTrue(app.alerts.buttons["取消"].waitForExistence(timeout: 5))
+        workspaceShot("14 Cleanup Confirmation", app)
+        app.alerts.buttons["取消"].tap()
+        XCTAssertTrue(app.buttons["cleanup.item.backup1"].exists)
+        review.tap()
+        app.alerts.buttons["永久删除"].tap()
+        XCTAssertTrue(app.staticTexts["cleanup.result"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["cleanup.result"].label.contains("已清理 2 项"))
+        XCTAssertFalse(app.buttons["cleanup.item.backup1"].exists)
+        XCTAssertTrue(app.buttons["cleanup.item.trash1"].waitForExistence(timeout: 8))
+        XCTAssertFalse(review.isEnabled)
+        workspaceShot("15 Cleanup Result", app)
+        app.buttons["cleanup.item.trash1"].tap()
+        review.tap()
+        XCTAssertTrue(app.alerts.staticTexts["永久删除 2 个文件？"].waitForExistence(timeout: 5))
+        app.alerts.buttons["永久删除"].tap()
+        XCTAssertTrue(app.staticTexts["没有可清理的文件"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["cleanup.item.trash1"].exists)
+    }
+
     @MainActor func testWorkspaceV2RemoteTaskOverview() throws {
         guard ProcessInfo.processInfo.environment["GLIDE_WORKSPACE_FIXTURE"] == "1" else { throw XCTSkip("Authored localhost queue summaries only") }
         continueAfterFailure=false
         let app=XCUIApplication()
         app.launchArguments=["--glide-jellyfin-fixture","--glide-ui-audit","-appAppearance","system"]
-        app.launch()
-        XCTAssertTrue(app.tabBars.buttons["任务"].waitForExistence(timeout:20))
-        app.tabBars.buttons["任务"].tap()
+        openServerTasks(app)
         let active=app.buttons["workspace.rotation.00000000-0000-0000-0000-000000000001"]
         XCTAssertTrue(active.waitForExistence(timeout:20),app.debugDescription)
         XCTAssertTrue(active.label.contains("已保存 2 · 待处理 3 · 共 5 个"),active.label)
@@ -214,6 +253,14 @@ extension GlideUITests {
         XCTAssertTrue(app.navigationBars["旋转任务详情"].waitForExistence(timeout:10))
         XCTAssertFalse(app.buttons["重试未完成的视频"].exists,"Unverified commits must retain their existing safe recovery flow")
     }
+    @MainActor private func openServerTasks(_ app: XCUIApplication) {
+        app.launch()
+        // The adaptable iPad toolbar exposes its tabs as nested buttons.
+        let tasks = app.buttons.matching(identifier: "任务").firstMatch
+        XCTAssertTrue(tasks.waitForExistence(timeout: 20), app.debugDescription)
+        tasks.tap()
+    }
+
     @MainActor private func openV2Settings(_ app:XCUIApplication) {
         app.tabBars.buttons["观看"].tap()
         let gear=app.buttons["workspace.settings"]
@@ -4369,5 +4416,66 @@ extension GlideUITests {
         app.buttons["合集选项"].tap(); app.buttons["删除合集"].tap(); app.buttons["删除合集"].tap()
         XCTAssertTrue(app.buttons["clips.item.11400000-0000-0000-0000-000000000012"].waitForExistence(timeout: 10))
         XCTAssertFalse(collection.exists)
+    }
+}
+
+extension GlideUITests {
+    @MainActor func testFolderCoverTracksRotationAndRestore() async throws {
+        guard ProcessInfo.processInfo.environment["GLIDE_COVER_FIXTURE"] == "1" else { throw XCTSkip("Local cover fixture only") }
+        continueAfterFailure = false
+        func direction(_ state: String) async throws {
+            var request = URLRequest(url: URL(string: "http://127.0.0.1:8768/debug/cover")!)
+            request.httpMethod = "POST"
+            request.setValue("fixture-token", forHTTPHeaderField: "Authorization")
+            request.httpBody = try JSONEncoder().encode(["state": state])
+            let (_, response) = try await URLSession.shared.data(for: request)
+            XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 204)
+        }
+        try await direction("original")
+        let app = XCUIApplication()
+        app.launchArguments = ["--glide-jellyfin-fixture", "--glide-ui-audit", "-appAppearance", "light"]
+        app.launch()
+        let folder = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Fixture Library")).firstMatch
+        XCTAssertTrue(folder.waitForExistence(timeout: 20), app.debugDescription)
+        try await Task.sleep(for: .seconds(2))
+        let original = folder.screenshot().pngRepresentation
+        workspaceShot("Folder original", app)
+        try await direction("rotated")
+        let limit = Date().addingTimeInterval(48)
+        while Date() < limit, folder.screenshot().pngRepresentation == original {
+            try await Task.sleep(for: .seconds(1))
+        }
+        let rotated = folder.screenshot().pngRepresentation
+        XCTAssertNotEqual(original, rotated)
+        workspaceShot("Folder rotated", app)
+        try await direction("restored")
+        let end = Date().addingTimeInterval(48)
+        while Date() < end, folder.screenshot().pngRepresentation != original {
+            try await Task.sleep(for: .seconds(1))
+        }
+        XCTAssertEqual(folder.screenshot().pngRepresentation, original)
+        workspaceShot("Folder restored", app)
+        let (data, _) = try await URLSession.shared.data(from: URL(string: "http://127.0.0.1:8768/debug/metrics")!)
+        let metrics = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertGreaterThanOrEqual(metrics["/mock/jellyfin/GlideToolkit/Items/demo2/RotationPreview"] as? Int ?? 0, 2)
+    }
+}
+
+extension GlideUITests {
+    @MainActor func testNewLibraryConnectionShortcuts() throws {
+        guard ProcessInfo.processInfo.environment["GLIDE_FIRST_RUN_FIXTURE"] == "1" else { throw XCTSkip("Fresh QA bundle only") }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-appAppearance", "light"]
+        app.launch()
+        XCTAssertTrue(app.buttons["welcome.connect.jellyfin"].waitForExistence(timeout: 20), app.debugDescription)
+        for id in ["jellyfin", "emby", "smb", "webDAV"] {
+            XCTAssertTrue(app.buttons["welcome.connect." + id].isHittable)
+        }
+        workspaceShot("Connect first", app)
+        app.buttons["welcome.connect.smb"].tap()
+        XCTAssertTrue(app.textFields["sources.smbShare"].waitForExistence(timeout: 8), app.debugDescription)
+        app.buttons["取消"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["welcome.folder"].waitForExistence(timeout: 8))
     }
 }

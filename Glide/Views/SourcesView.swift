@@ -128,7 +128,11 @@ struct SourcesView: View {
 struct AddSourceView: View {
     var library: LibraryStore
     @Environment(\.dismiss) private var dismiss
-    @State private var kind = SourceKind.jellyfin
+    @State private var kind: SourceKind
+    init(library: LibraryStore, initialKind: SourceKind = .jellyfin) {
+        self.library = library
+        _kind = State(initialValue: initialKind)
+    }
     @State private var name = ""
     @State private var address = ""
     @State private var username = ""

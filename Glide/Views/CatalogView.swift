@@ -12,6 +12,7 @@ struct CatalogView: View {
     @State private var error: String?
     @State private var query = ""
     @State private var order = CatalogOrder()
+    @State private var sizeProgress: (read: Int, total: Int)?
     @State private var nextIndex = 0
     @State private var total = 0
     @State private var generation = UUID()
@@ -53,6 +54,20 @@ struct CatalogView: View {
                         }
                         .accessibilityLabel("排序：" + order.sort.title + (order.descending ? "，降序" : "，升序"))
                         .accessibilityIdentifier("catalog.sort")
+                    }
+                    if let progress = sizeProgress {
+                        HStack(spacing: 14) {
+                            ProgressView(value: Double(progress.read), total: Double(progress.total)) {
+                                Text("正在按文件大小排序 · \(progress.read) / \(progress.total)").font(.footnote)
+                            }
+                            Button("取消") {
+                                generation = UUID()
+                                loading = false
+                                sizeProgress = nil
+                                order = loadedRequestKey?.order ?? CatalogOrder()
+                                saveOrder()
+                            }
+                        }
                     }
                     if !loading && error == nil && items.isEmpty { ContentUnavailableView("没有匹配的作品", systemImage: "film") }
                     AdaptiveMediaGrid(minimum: horizontalSizeClass == .compact ? 104 : 140) {
@@ -115,7 +130,7 @@ struct CatalogView: View {
                         }
                     }
                     ToolbarItem(placement: .topBarTrailing) {
-                        NavigationLink { UnifiedLibraryView(library: library) } label: { Label("搜索全部片库", systemImage: "magnifyingglass") }
+                        NavigationLink { UnifiedLibraryView(library: library) } label: { Label("跨来源搜索", systemImage: "magnifyingglass") }
                     }
                     ToolbarItem(placement: .topBarLeading) { Button { Task { await library.jump(to: 0) } } label: { Label("媒体库", systemImage: "chevron.left") }.accessibilityIdentifier("catalog.back") }
                 }
@@ -146,13 +161,15 @@ struct CatalogView: View {
         let retainedCursor = refresh && loadedRequestKey == key ? min(nextIndex, 1200) : 0
         let retainedAnchor = visiblePosterID ?? retainedPosterID
         let start = reset ? 0 : nextIndex
-        defer { if generation == id { loading = false } }
+        sizeProgress = nil
+        defer { if generation == id { loading = false; sizeProgress = nil } }
         do {
             var page = try await MediaClient.shared.catalogPage(server: server, parentID: folder.id, type: shows ? "Series" : "Movie", start: start, order: requestedOrder, search: requestedSearch, refresh: refresh)
             try Task.checkCancellation(); guard id == generation && key == requestKey else { return }
             var cursor = start + page.Items.count
             while reset && (requestedOrder.sort == .size || cursor < retainedCursor) && cursor < page.TotalRecordCount {
                 try Task.checkCancellation()
+                if requestedOrder.sort == .size { sizeProgress = (cursor, page.TotalRecordCount) }
                 let extra = try await MediaClient.shared.catalogPage(server: server, parentID: folder.id, type: shows ? "Series" : "Movie", start: cursor, order: requestedOrder, search: requestedSearch, refresh: refresh)
                 guard id == generation && key == requestKey else { return }
                 guard !extra.Items.isEmpty else { throw MediaError.message("分页没有进展，请刷新重试。") }

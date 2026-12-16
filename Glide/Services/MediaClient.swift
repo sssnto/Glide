@@ -37,8 +37,9 @@ final class MediaClient {
             version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.7.0",
             token: token, userID: server?.userID)
     }
-    func request(_ url: URL, method: String = "GET", headers: [String: String] = [:], body: Data? = nil) async throws -> Data {
+    func request(_ url: URL, method: String = "GET", headers: [String: String] = [:], body: Data? = nil, timeout: TimeInterval? = nil) async throws -> Data {
         var request = URLRequest(url: url)
+        if let timeout { request.timeoutInterval = timeout }
         request.httpMethod = method
         request.httpBody = body
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
@@ -228,9 +229,9 @@ final class MediaClient {
         let videos = result.Items.filter { $0.IsFolder != true && ($0.MediaType == "Video" || ["Movie", "Episode", "Video", "MusicVideo"].contains($0.Type ?? "")) }.map { video($0, server: server) }
         return VideoPage(videos: videos, total: result.TotalRecordCount, nextIndex: start + result.Items.count)
     }
-    func folderPreview(server: MediaServer, folderID: String) async throws -> (id: String, tag: String?)? {
+    func folderPreview(server: MediaServer, folderID: String, refresh: Bool = false) async throws -> (id: String, tag: String?)? {
         guard let user = server.userID else { throw MediaError.message("请重新登录 \(server.kind.title)。") }
-        let page = try await cached(Result.self, server: server, path: "Items", query: DirectoryQuery.folderPreview(userID: user, parentID: folderID))
+        let page = try await cached(Result.self, server: server, path: "Items", query: DirectoryQuery.folderPreview(userID: user, parentID: folderID), refresh: refresh)
         guard let item = page.Items.first(where: { $0.ImageTags?["Primary"] != nil }) ?? page.Items.first else { return nil }
         return (item.Id, item.ImageTags?["Primary"])
     }
@@ -565,7 +566,7 @@ extension MediaClient {
     func freshProgress(video: Video, server: MediaServer) async throws -> CatalogItem.Progress? {
         guard let user = server.userID, let id = video.remoteID, let token = Credentials.read(server.id) else { return nil }
         struct ProgressOnly: Decodable { var UserData: CatalogItem.Progress? }
-        let data = try await request(ServerURL.endpoint(server.address, "Users/\(user)/Items/\(id)"), headers: ["Authorization": authorization(token, server: server)])
+        let data = try await request(ServerURL.endpoint(server.address, "Users/\(user)/Items/\(id)"), headers: ["Authorization": authorization(token, server: server)], timeout: 4)
         return try JSONDecoder().decode(ProgressOnly.self, from: data).UserData
     }
 }

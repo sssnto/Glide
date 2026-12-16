@@ -2,6 +2,18 @@ import XCTest
 @testable import GlideCore
 
 final class RotationQueueTests: XCTestCase {
+    func testFolderArtworkTracksCommittedPrimaryRevisionIncludingRestore() {
+        func image(_ version: String?, source: String = "ab01", restored: Bool = false) -> String? {
+            RotationItemState(itemId: "ab-01", mediaSourceId: "other", state: "completed", stage: "completed",
+                progress: 100, errorCode: nil, revision: version, restored: restored, jobId: nil,
+                previewMediaSourceId: source).previewRevision(for: "AB01")
+        }
+        XCTAssertNil(image(nil))
+        XCTAssertNil(image("rotated", source: "different"))
+        XCTAssertEqual(image("rotated"), "rotated")
+        XCTAssertEqual(image("restored", restored: true), "restored")
+    }
+
     func testBatchGatePreservesSingleSaveCompatibility() throws {
         let decoder = JSONDecoder()
         func capability(_ version: String) throws -> JellyfinRotationCapability {

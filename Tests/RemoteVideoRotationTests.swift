@@ -17,6 +17,44 @@ struct RemoteVideoRotationTests {
         return data
     }
 
+    @Test func cleanupPurgesOnlyTheSelectedOriginalBackup() async throws {
+        let (client,url,journal) = setup("lock")
+        defer { try? FileManager.default.removeItem(at: journal) }
+        let prepared = try await client.prepare(url)
+        defer { try? FileManager.default.removeItem(at: prepared.workspace) }
+        var receipt = try await client.save(prepared, turn: .clockwise)
+        let rotated = try await data(url)
+        let item = try #require(try await client.cleanupInventory().items.first)
+        #expect(item.title == "original.mp4" && item.bytes == prepared.version.size)
+        let store = RecoverableStore<VideoRotationReceipt>(file: journal.appendingPathComponent(receipt.id.uuidString + ".json"))
+        receipt.state = "needs-verification"
+        try store.save(receipt)
+        #expect(try await client.cleanupInventory().items.isEmpty)
+        await #expect(throws: RemoteRotationError.self) { try await client.purgeBackup(item) }
+        receipt.state = "saved"
+        receipt.backupETag = nil // Upgrade path for pre-cleanup journals.
+        try store.save(receipt)
+        try await client.purgeBackup(item)
+        #expect(try await data(url) == rotated)
+        #expect(try store.load() == nil)
+        #expect(try await client.cleanupInventory().items.isEmpty)
+        await #expect(throws: RemoteRotationError.self) { try await client.purgeBackup(item) }
+    }
+
+    @Test func cleanupRejectsChangedBackup() async throws {
+        let (client,url,journal) = setup("lock")
+        defer { try? FileManager.default.removeItem(at: journal) }
+        let prepared = try await client.prepare(url)
+        defer { try? FileManager.default.removeItem(at: prepared.workspace) }
+        let receipt = try await client.save(prepared, turn: .clockwise)
+        let item = try #require(try await client.cleanupInventory().items.first)
+        let changed = Data("replaced file".utf8)
+        _ = try await data(receipt.backup, method: "PUT", body: changed)
+        await #expect(throws: RemoteRotationError.self) { try await client.purgeBackup(item) }
+        #expect(try await data(receipt.backup) == changed)
+        #expect(try await client.cleanupInventory().skipped == 1)
+    }
+
     @Test func lockProtectedSaveAndExactBackupRestore() async throws {
         let (client,url,journal)=setup("lock")
         defer { try? FileManager.default.removeItem(at:journal) }
@@ -61,6 +99,7 @@ struct RemoteVideoRotationTests {
         let after=try await data(url)
         #expect(after == before)
     }
+    #if DEBUG
     @Test func abandonedValidationCleanupRequiresAuthoredNameAndExactBytes() async throws {
         let (client,url,journal)=setup("version")
         defer { try? FileManager.default.removeItem(at:journal) }
@@ -76,6 +115,7 @@ struct RemoteVideoRotationTests {
         let original=try await data(url),stillEdited=try await data(changed)
         #expect(original==before && stillEdited==edited)
     }
+    #endif
     @Test func serverIgnoringDestinationConditionsNeverTouchesOriginal() async throws {
         let (client,url,journal)=setup("unsafe")
         defer { try? FileManager.default.removeItem(at:journal) }

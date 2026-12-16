@@ -71,6 +71,17 @@ struct RotationItemState: Codable, Equatable, Sendable {
     let restored: Bool
     let jobId: UUID?
     let previewMediaSourceId: String?
+
+    // Only the primary version may supply a directory or grid thumbnail.
+    // An in-progress job may still expose the last committed revision.
+    func previewRevision(for id: String) -> String? {
+        func normalized(_ value: String) -> String {
+            value.replacingOccurrences(of: "-", with: "").lowercased()
+        }
+        guard let revision, !revision.isEmpty, normalized(itemId) == normalized(id),
+              normalized(previewMediaSourceId ?? mediaSourceId) == normalized(id) else { return nil }
+        return revision
+    }
     var title: String {
         switch state {
         case "queued": return "等待旋转"

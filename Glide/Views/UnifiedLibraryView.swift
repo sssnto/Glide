@@ -2,6 +2,8 @@ import SwiftUI
 
 struct UnifiedLibraryView: View {
     var library: LibraryStore
+    var openDirectory: ((MediaServer) -> Void)? = nil
+    @Environment(\.dismiss) private var dismiss
     @State private var session = UnifiedLibrarySession()
     @State private var query = ""
     @State private var filter = UnifiedFilter.all
@@ -16,6 +18,29 @@ struct UnifiedLibraryView: View {
     }
     var body: some View {
         List {
+            if library.servers.contains(where: { $0.kind == .smb || $0.kind == .webDAV }) {
+                Section {
+                    ForEach(library.servers.filter { $0.kind == .smb || $0.kind == .webDAV }) { server in
+                        Button {
+                            dismiss()
+                            if let openDirectory { openDirectory(server) }
+                            else {
+                                library.beginBrowsing(server.id)
+                                Task { await library.loadIfNeeded() }
+                            }
+                        } label: {
+                            HStack {
+                                Label(server.name, systemImage: "folder")
+                                Spacer()
+                                Text(server.kind.title).font(.caption).foregroundStyle(.secondary)
+                                Image(systemName: "chevron.right").font(.caption)
+                            }
+                        }
+                    }
+                } header: { Text("在网络目录中查找") } footer: {
+                    Text("跨来源搜索包括 Jellyfin、Emby、本机和下载内容。点选网络目录后可单独搜索。")
+                }
+            }
             Section {
                 HStack {
                     Menu {
@@ -106,7 +131,11 @@ private struct UnifiedArtwork: View {
             image = nil
             guard let record else { return }
             if record.offline {
-                if let data = DownloadStore.shared.entries.first(where: { $0.id == record.video.id })?.artworkData { image = try? await ArtworkCache.shared.image(data: data, pixels: Int(100 * scale)) }
+                if let entry = DownloadStore.shared.entries.first(where: { $0.id == record.video.id }),
+                   let data = await entry.coverData(),
+                   let decoded = try? await ArtworkCache.shared.image(data: data, pixels: Int(100 * scale)), !Task.isCancelled {
+                    image = decoded
+                }
             } else if let server = library.servers.first(where: { UnifiedSource.binding($0) == record.binding }) {
                 if server.kind.isCatalogSource, let id = record.video.remoteID {
                     image = try? await ArtworkCache.shared.image(server: server, url: ServerURL.endpoint(server.address, "Items/\(id)/Images/Primary"), pixels: Int(100 * scale))

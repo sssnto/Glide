@@ -59,3 +59,30 @@ struct WatchWorkspaceTests {
         #expect(all == [first,second])
     }
 }
+
+extension WatchWorkspaceTests {
+    @Test func playbackCheckpointSurvivesRelaunchAndCannotReviveRemovedHistory() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("library.json")
+        var library = LibrarySnapshot(servers: [], directoryPreferences: [:], folderSortPreferences: [:], bookmarks: [],
+            personalVideos: ["old": PersonalVideo(video: video("old"))], favorites: [], positions: [:],
+            progressSnapshots: [:], episodeCatalog: [:])
+        var update = PlaybackChanges(base: nil)
+        let progress = ProgressSnapshot(position: 37, updatedAt: Date(), pending: true)
+        update.record("v", progress: progress, history: PersonalVideo(video: video("v")), removed: ["old"])
+        let writer = PlaybackChangeWriter()
+        try await writer.save(update, for: file, sequence: 2)
+        try await writer.save(PlaybackChanges(base: nil), for: file, sequence: 1)
+        let loaded = try #require(PlaybackChanges.store(for: file).load()?.value)
+        loaded.apply(to: &library)
+        #expect(library.personalVideos["old"] == nil)
+        #expect(library.positions["v"] == 37)
+        #expect(library.progressSnapshots["v"]?.pending == true)
+        library.progressBase = UUID()
+        library.personalVideos["v"] = nil
+        library.positions["v"] = nil
+        loaded.apply(to: &library)
+        #expect(library.positions["v"] == nil && library.personalVideos["v"] == nil)
+    }
+}

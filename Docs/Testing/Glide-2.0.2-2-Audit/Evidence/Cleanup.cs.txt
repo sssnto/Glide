@@ -1,0 +1,60 @@
+using System.Text.Json;
+using Jellyfin.Plugin.GlideToolkit.Core;
+var root=Path.Combine(Path.GetTempPath(),"GlideScopeAudit-"+Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(root);
+try {
+    var source=Path.Combine(root,"repeat.mp4");
+    var old=new FileActionBatch {Request=new(Guid.NewGuid(),"trash",[]),State="completed", UpdatedAt=DateTime.UtcNow.AddDays(-8)};
+    var group=Path.Combine(root,".glide-trash",old.Id.ToString("N"),Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(group);
+    var target=Path.Combine(group,"repeat.mp4");
+    File.WriteAllText(target,"unrelated older movie");
+    var e=new FileActionEntry{State="completed",Root=root,Files=[new(){Source=source,Target=target,Version=ManagedMediaFiles.Version(target),State="moved"}]};
+    old.Entries.Add(e);
+    var backupFolder=Path.Combine(root,".glide-rotation");
+    Directory.CreateDirectory(backupFolder);
+    var job=new RotationJob{Id=Guid.NewGuid(),State="completed",Root=root,Path=source,CompletedAt=DateTime.UtcNow.AddDays(-3),PublicationMode=PublicationMode.Exchange};
+    job.BackupFile=Path.Combine(backupFolder,job.Id.ToString("N")+".bak");
+    job.StageFile=Path.Combine(backupFolder,job.Id.ToString("N")+".part");
+    File.WriteAllText(job.BackupFile,"unique backup new film");
+    job.OriginalDigest=await RotationFiles.DigestFile(job.BackupFile,default);
+    var audit=new SnapshotTest([old]);
+    Console.WriteLine($"Missing original, older recycled namesake. Listed before resave: {audit.Preview(job)!=null}");
+    new FileActionStore(Path.Combine(root,"jobs")).Save(old);
+    var result=audit.Preview(job);
+    Console.WriteLine($"Same files after journal-only save. Listed: {result!=null}");
+    if(result!=null){await result.Verify(new(result.Item.Id,result.Item.Version),default);Console.WriteLine("Digest passes. No purge attempted.");}
+    Console.WriteLine($"Prior to restore. In trash preview: {MediaCleanup.Trash(old,e)!=null}");
+    var restoration=new FileActionBatch{Request=new(Guid.NewGuid(),"restore",[],RestoreBatchId:old.Id),State="queued",Entries=[new FileActionEntry{State="queued"}]};
+    old.RestoredBy=restoration.Id; restoration.Change("cancel");
+    Console.WriteLine($"Restore cancelled before it ran. File exists: {File.Exists(target)}. Listed: {MediaCleanup.Trash(old,e)!=null}. Restorable: {JsonSerializer.SerializeToElement(old.Status()).GetProperty("canRestore")}. Restore state: {restoration.State}");
+    foreach(var n in new[]{5000,8000,10000}){
+        var items=Enumerable.Range(0,n).Select(i=>new CleanupItem($"rotation-{Guid.NewGuid():N}","rotation",$"video_{i:D5}.mp4",2,2147483648,new string('f',64),DateTime.UtcNow));
+        var size=JsonSerializer.SerializeToUtf8Bytes(new {items,skipped=0},new JsonSerializerOptions(JsonSerializerDefaults.Web)).Length;
+        Console.WriteLine($"{n} items: {size}B, client accepts: {size<2*1024*1024}");
+    }
+} finally {Directory.Delete(root,true);}
+internal class SnapshotTest(List<FileActionBatch> _batches) {
+    private readonly object _sync = new();
+    private bool Ready=>true;
+    private readonly dynamic rotations = new {Ready=true};
+    public MediaCleanup? Preview(RotationJob job){
+        var (_,moved)=CleanupSnapshot();
+        return MediaCleanup.Rotation(job,moved.GetValueOrDefault(job.Path)>=(job.CompletedAt??job.UpdatedAt));
+    }
+
+    private (FileActionBatch[] Batches, Dictionary<string, DateTime> Moved) CleanupSnapshot()
+    {
+        if (!Ready || !rotations.Ready) throw new RotationException("server_preparing");
+        lock (_sync)
+        {
+            var batches = _batches.Where(MediaCleanup.Terminal).ToArray();
+            var moved = new Dictionary<string, DateTime>(StringComparer.Ordinal);
+            foreach (var batch in batches.Where(b => b.Request.Operation is "trash" or "move"))
+                foreach (var e in batch.Entries.Where(e => e.State == "completed" && e.Files.Count > 0))
+                    if (!moved.TryGetValue(e.Files[0].Source, out var time) || time < batch.UpdatedAt)
+                        moved[e.Files[0].Source] = batch.UpdatedAt;
+            return (batches, moved);
+        }
+    }
+}

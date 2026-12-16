@@ -5,6 +5,7 @@ import Observation
 final class LibraryStore {
     let rotationQueue = RotationQueueStore()
     let fileActions = FileManagementStore()
+    let cleanup = CleanupModel()
     func refreshAfterFileManagement(_ server: MediaServer) async {
         snapshots = snapshots.filter { !$0.key.hasPrefix(server.id.uuidString + ":") }
         await MediaCache.shared.clear(server: server)
@@ -55,6 +56,10 @@ final class LibraryStore {
     }
     var error: String?
     private(set) var storageMessage: String?
+    @ObservationIgnored private var changes = PlaybackChanges(base: nil)
+    @ObservationIgnored private var checkpointSequence: UInt64 = 0
+    @ObservationIgnored private let changeWriter = PlaybackChangeWriter()
+    @ObservationIgnored private var checkpoint: Task<Void, Never>?
     private var storageBlocked = false
     private var storageWriteFailed = false
     var total = 0
@@ -119,7 +124,15 @@ final class LibraryStore {
         }
         do {
             if let saved = try snapshotStore.load() {
-                let value = saved.value
+                var value = saved.value
+                changes = PlaybackChanges(base: value.progressBase)
+                do {
+                    if let delta = try PlaybackChanges.store(for: snapshotStore.file).load(), delta.value.base == value.progressBase {
+                        changes = delta.value
+                        changes.apply(to: &value)
+                        if delta.recovered { storageMessage = "播放进度已从备份恢复。" }
+                    }
+                } catch { storageMessage = "最近的播放进度无法读取，已使用片库中上次保存的位置。" }
                 servers = value.servers; directoryPreferences = value.directoryPreferences
                 folderSortPreferences = value.folderSortPreferences; bookmarks = value.bookmarks
                 personalVideos = value.personalVideos; favorites = value.favorites; positions = value.positions
@@ -160,9 +173,12 @@ final class LibraryStore {
     @discardableResult func persist() -> Bool {
         guard !storageBlocked else { return false }
         do {
+            let base = changes.entries.isEmpty ? changes.base : UUID()
             try snapshotStore.save(LibrarySnapshot(servers: servers, directoryPreferences: directoryPreferences,
                 folderSortPreferences: folderSortPreferences, bookmarks: bookmarks, personalVideos: personalVideos,
-                favorites: favorites, positions: positions, progressSnapshots: progressSnapshots, episodeCatalog: episodeCatalog))
+                favorites: favorites, positions: positions, progressSnapshots: progressSnapshots, episodeCatalog: episodeCatalog, progressBase: base))
+            changes = PlaybackChanges(base: base)
+            checkpointSequence += 1
             if storageWriteFailed { storageMessage = nil; storageWriteFailed = false }
             return true
         } catch {
@@ -273,12 +289,10 @@ final class LibraryStore {
         snapshots = snapshots.filter { !$0.key.hasPrefix(server.id.uuidString + ":") }
         browserPositions = browserPositions.filter { !$0.key.hasPrefix(server.id.uuidString + ":") }
         episodeCatalog = episodeCatalog.filter { !$0.key.hasPrefix(server.id.uuidString + ":") }
-        persistEpisodes()
         Task { await MediaCache.shared.clear(server: server); await ArtworkCache.shared.clear() }
         bookmarks.removeAll { $0.sourceID == server.id }
         directoryPreferences = directoryPreferences.filter { !$0.key.hasPrefix(server.id.uuidString + ":") }
         folderSortPreferences = folderSortPreferences.filter { !$0.key.hasPrefix(server.id.uuidString + ":") }
-        persistDirectorySettings()
         Credentials.delete(server.id)
         do { try SubtitleSource.store.remove(sourceID: server.id) }
         catch { storageMessage = "来源已移除，但字幕记忆暂未清理，可稍后重试。" }
@@ -287,14 +301,16 @@ final class LibraryStore {
         UserDefaults.standard.removeObject(forKey: "jellyPath." + server.id.uuidString)
         UserDefaults.standard.removeObject(forKey: "davPath." + server.id.uuidString)
         UserDefaults.standard.removeObject(forKey: "localPath." + server.id.uuidString)
-        let removedIDs = Set(personalVideos.values.filter { $0.video.sourceID == server.id }.map(\.id))
+        var removedIDs = Set(personalVideos.values.filter { $0.video.sourceID == server.id }.map(\.id))
+        removedIDs.formUnion(positions.keys.filter { $0.hasPrefix(server.id.uuidString) })
+        removedIDs.formUnion(progressSnapshots.keys.filter { $0.hasPrefix(server.id.uuidString) })
         personalVideos = personalVideos.filter { !removedIDs.contains($0.key) }
         favorites.subtract(removedIDs)
         positions = positions.filter { !removedIDs.contains($0.key) }
-        progressSnapshots = progressSnapshots.filter { !removedIDs.contains($0.key) }; persistProgress()
+        progressSnapshots = progressSnapshots.filter { !removedIDs.contains($0.key) }
         UserDefaults.standard.set(Array(favorites), forKey: "favorites")
         UserDefaults.standard.set(positions, forKey: "positions")
-        persistPersonalVideos()
+        _ = prunePersonalVideos()
         servers.removeAll { $0.id == server.id }; persist()
         if selectedID == server.id { showDemo() }
     }
@@ -323,6 +339,14 @@ final class LibraryStore {
         if let server=selectedServer,server.kind == .webDAV { DirectoryRequestQA.record(event,sourceID:server.id,videos:videos.count) }
 #endif
     }
+    func refreshDirectory() async {
+        if let server = selectedServer, server.kind == .jellyfin {
+            rotationQueue.invalidateFolderCovers(server)
+            artworkRevision = UUID()
+        }
+        await reload()
+    }
+
     func reload(directory: URL? = nil) async {
         guard selectedServer?.kind == .webDAV else { await performReload(directory:directory);return }
         directoryScanTask?.cancel()
@@ -677,16 +701,19 @@ final class LibraryStore {
         persistPersonalVideos()
     }
     func savePosition(_ video: Video, time: Double) {
-        guard time.isFinite else { return }
+        guard time.isFinite, isAvailable(video) || video.offlineOnly == true else { return }
         positions[video.id] = max(0, time)
         progressSnapshots[video.id] = ProgressSnapshot(position: max(0, time), updatedAt: Date(), pending: video.remoteID != nil)
         var saved = PersonalVideo(video: video, lastPlayedAt: time > 1 ? Date() : personalVideos[video.id]?.lastPlayedAt)
         saved.video.resume = max(0, time)
+        let wasInHistory = personalVideos[video.id]?.lastPlayedAt != nil
         personalVideos[video.id] = saved
-        persistPersonalVideos()
+        let removed: Set<String> = wasInHistory ? [] : prunePersonalVideos()
+        checkpointProgress(video.id, removing: removed)
     }
     func resumePosition(_ video: Video) -> Double { positions[video.id] ?? video.resume }
     func rememberEpisodes(_ videos: [Video]) {
+        let before = episodeCatalog
         let groups = Dictionary(grouping: videos.filter { ContinuousWatching.seriesKey($0) != nil }) { ContinuousWatching.seriesKey($0)! }
         for (key, values) in groups {
             episodeCatalog[key] = ContinuousWatching.ordered(values).map { PersonalVideo(video: $0).video }
@@ -696,7 +723,7 @@ final class LibraryStore {
         var seen = Set<String>()
         let keys = Set(keep.filter { seen.insert($0).inserted }.prefix(30))
         episodeCatalog = episodeCatalog.filter { keys.contains($0.key) }
-        persistEpisodes()
+        if before != episodeCatalog { persistEpisodes() }
     }
     private func persistEpisodes() {
         persist()
@@ -710,16 +737,35 @@ final class LibraryStore {
         persistPersonalVideos()
     }
     func refreshContinueWatching(refresh: Bool = false) async {
+        // Refresh visible resume positions in parallel with the episode catalog.
+        // No network round trip is added to PlayerView.open or offline playback.
         let existing = continueWatching
+        async let positionsRefresh: Void = refreshVisiblePositions(Array(existing.prefix(8)))
+        var collected = [Video]()
+        defer { if !collected.isEmpty { rememberEpisodes(collected.filter { isAvailable($0) }) } }
         for entry in existing where entry.video.seriesID != nil {
             guard !Task.isCancelled, let server = servers.first(where: { $0.id == entry.video.sourceID }),
                   let series = entry.video.seriesID else { continue }
             if let items = try? await MediaClient.shared.catalogItems(server: server, parentID: series, type: "Episode", refresh: refresh) {
                 guard !Task.isCancelled, servers.contains(where: { $0.id == server.id }) else { return }
-                rememberEpisodes(items.map { $0.video(server: server) })
+                collected += items.map { $0.video(server: server) }
+            }
+        }
+        await positionsRefresh
+    }
+
+    private func refreshVisiblePositions(_ visible: [ContinueWatchingItem]) async {
+        await withTaskGroup(of: Void.self) { group in
+            for (index, item) in visible.enumerated() {
+                if index >= 3 { await group.next() }
+                let video = item.video
+                guard !Task.isCancelled, let server = servers.first(where: { $0.id == video.sourceID }),
+                      server.kind.isCatalogSource, video.remoteID != nil, video.offlineOnly != true else { continue }
+                group.addTask { await self.mergeRemoteProgress(video, server: server) }
             }
         }
     }
+
     var recentVideos: [Video] {
         personalVideos.values.filter {
             $0.lastPlayedAt != nil && isAvailable($0.video) && WatchProgress.canResume(position: resumePosition($0.video), duration: $0.video.duration)
@@ -765,43 +811,72 @@ final class LibraryStore {
         persistPersonalVideos()
     }
     private func persistPersonalVideos() {
-        // Most writes update an existing record inside the history budget.
+        _ = prunePersonalVideos()
+        persist()
+    }
+    private func prunePersonalVideos() -> Set<String> {
+        let oldIDs = Set(personalVideos.keys)
         if personalVideos.count <= 200 {
             personalVideos = personalVideos.filter { favorites.contains($0.key) || $0.value.lastPlayedAt != nil }
-            persist()
-            return
+            return oldIDs.subtracting(personalVideos.keys)
         }
         let recentIDs = Set(personalVideos.values.filter { $0.lastPlayedAt != nil }
             .sorted { ($0.lastPlayedAt ?? .distantPast) > ($1.lastPlayedAt ?? .distantPast) }.prefix(200).map(\.id))
         personalVideos = personalVideos.filter { favorites.contains($0.key) || recentIDs.contains($0.key) }
-        persist()
+        return oldIDs.subtracting(personalVideos.keys)
     }
 }
 
 
 extension LibraryStore {
+    private func checkpointProgress(_ id: String, removing: Set<String> = []) {
+        guard !storageBlocked, let progress = progressSnapshots[id] else { return }
+        changes.record(id, progress: progress, history: personalVideos[id], removed: removing)
+        checkpointSequence += 1
+        let sequence = checkpointSequence, value = changes, file = snapshotStore.file
+        checkpoint = Task { [weak self, changeWriter] in
+            guard self?.checkpointSequence == sequence else { return }
+            do { try await changeWriter.save(value, for: file, sequence: sequence) }
+            catch {
+                guard let self, self.checkpointSequence == sequence else { return }
+                self.storageWriteFailed = true
+                self.storageMessage = "最近的播放位置尚未保存，请检查设备存储空间。"
+            }
+        }
+    }
+
+    func flushProgress() async { await checkpoint?.value }
+
     func persistProgress() {
         persist()
     }
     func acknowledgeProgress(_ id: String, position: Double, capturedAt: Date) {
         guard var snapshot = progressSnapshots[id], snapshot.updatedAt <= capturedAt, abs(snapshot.position - position) < 1 else { return }
-        snapshot.pending = false; progressSnapshots[id] = snapshot; persistProgress()
+        guard snapshot.pending else { return }
+        snapshot.pending = false; progressSnapshots[id] = snapshot
+        checkpointProgress(id)
     }
-    func mergedResume(_ video: Video, server: MediaServer) async -> Double {
-        do {
-            guard let remote = try await MediaClient.shared.freshProgress(video: video, server: server) else { return resumePosition(video) }
-            try Task.checkCancellation()
-            let date = remote.LastPlayedDate.flatMap { value -> Date? in
-                let formatter = ISO8601DateFormatter(); formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-                return formatter.date(from: value) ?? ISO8601DateFormatter().date(from: value)
-            }
-            let position = remote.Played == true ? 0 : Double(remote.PlaybackPositionTicks ?? 0) / 10_000_000
-            let merged = progressSnapshots[video.id]?.resolved(serverPosition: position, serverLastPlayed: date) ?? position
-            positions[video.id] = merged
-            persist()
-            return merged
-        } catch { return resumePosition(video) }
+    private func mergeRemoteProgress(_ video: Video, server: MediaServer) async {
+        let before = progressSnapshots[video.id]
+        let previousPosition = positions[video.id]
+        guard let remote = try? await MediaClient.shared.freshProgress(video: video, server: server),
+              !Task.isCancelled, servers.contains(server), progressSnapshots[video.id] == before,
+              positions[video.id] == previousPosition, isAvailable(video),
+              remote.PlaybackPositionTicks != nil || remote.Played == true else { return }
+        let date = MediaTimestamp.parse(remote.LastPlayedDate)
+        let position = remote.Played == true ? max(0, video.duration) : Double(remote.PlaybackPositionTicks ?? 0) / 10_000_000
+        let merged = before?.resolved(serverPosition: position, serverLastPlayed: date) ?? position
+        guard merged >= 0, merged != previousPosition else { return }
+        positions[video.id] = merged
+        progressSnapshots[video.id] = ProgressSnapshot(position: merged, updatedAt: date ?? Date(), pending: false)
+        if var record = personalVideos[video.id] {
+            record.video.resume = merged
+            record.video.isWatched = remote.Played
+            personalVideos[video.id] = record
+        }
+        checkpointProgress(video.id)
     }
+
     func reconnect(_ original: MediaServer, name: String, address: String, password: String, remembersPlayback: Bool? = nil) async throws {
         var candidate = original
         if original.kind.isFileSource, let remembersPlayback { candidate.remembersPlayback = remembersPlayback }
@@ -820,10 +895,18 @@ extension LibraryStore {
             _ = try await MediaClient.shared.webDAV(server: candidate, password: password); secret = password
         }
         try Task.checkCancellation()
-        guard let index = servers.firstIndex(where: { $0.id == original.id }) else { throw CancellationError() }
+        await directoryCache.remove(sourceID: original.id)
+        try Task.checkCancellation()
+        guard let index = servers.firstIndex(of: original) else { throw CancellationError() }
+        let previous = Credentials.read(original.id)
         try Credentials.save(secret, for: original.id)
-        await directoryCache.remove(sourceID:original.id)
-        servers[index] = candidate; persist()
+        servers[index] = candidate
+        guard persist() else {
+            servers[index] = original
+            if let previous { try Credentials.save(previous, for: original.id) }
+            else { Credentials.delete(original.id) }
+            throw MediaError.message(storageMessage ?? "来源未能保存。")
+        }
         snapshots = snapshots.filter { !$0.key.hasPrefix(original.id.uuidString + ":") }
         browserPositions = browserPositions.filter { !$0.key.hasPrefix(original.id.uuidString + ":") }
         await MediaCache.shared.clear(server: original); await ArtworkCache.shared.clear()

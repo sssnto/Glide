@@ -13,7 +13,17 @@ struct OfflineDownload: Codable, Identifiable {
     var progress: Double = 0
     var message: String?
     var expectedBytes: Int64?
-    var artworkData: Data? = nil
+    var artworkData: Data? = nil // v2 manifests, migrated after verification
+    var coverRevision: UUID? = nil
+
+    func coverData() async -> Data? {
+        if let artworkData { return artworkData }
+        guard coverRevision != nil, OfflineMediaFiles.validFilename(filename) else { return nil }
+        let name = filename
+        return await Task.detached(priority: .utility) {
+            try? OfflineCompanions.read("cover.jpg", filename: name, limit: 1_000_000)
+        }.value
+    }
     var overview: String? = nil
     var source: CatalogItem.Source? = nil
     var accountBinding: String? = nil
@@ -74,7 +84,37 @@ final class DownloadStore: NSObject, URLSessionDownloadDelegate {
         config.waitsForConnectivity = true
         config.httpMaximumConnectionsPerHost = 2
         session = URLSession(configuration: config, delegate: self, delegateQueue: .main)
-        Task { await reconcile() }
+        Task { await reconcile(); await migrateCovers() }
+    }
+
+    private func migrateCovers() async {
+        guard canPersist else { return }
+        var changed = false
+        for entry in entries {
+            guard let data = entry.artworkData, !data.isEmpty else { continue }
+            if await saveCover(data, filename: entry.filename) { changed = true }
+        }
+        if changed { persist() }
+    }
+
+    @discardableResult private func saveCover(_ data: Data, filename: String) async -> Bool {
+        guard let entry = entries.first(where: { $0.filename == filename }),
+              OfflineMediaFiles.validFilename(filename), data.count <= 1_000_000 else { return false }
+        let success = await Task.detached(priority: .utility) {
+            do {
+                try OfflineCompanions.write(data, name: "cover.jpg", filename: filename)
+                return try OfflineCompanions.read("cover.jpg", filename: filename, limit: 1_000_000) == data
+            } catch { return false }
+        }.value
+        guard let index = entries.firstIndex(where: { $0.filename == filename }) else {
+            OfflineCompanions.remove(filename)
+            return false
+        }
+        guard success, entries[index].coverRevision == entry.coverRevision else { return false }
+        entries[index].coverRevision = UUID()
+        entries[index].artworkData = nil
+        entries[index].companionBytes = OfflineCompanions.bytes(filename)
+        return true
     }
     func enqueue(item: CatalogItem, server: MediaServer, sourceID: String?, maximumBytes: Int64? = nil) async throws {
         guard storageError == nil else { throw MediaError.message(storageError!) }
@@ -100,6 +140,7 @@ final class DownloadStore: NSObject, URLSessionDownloadDelegate {
         if let previous = entries.first(where: { $0.id == video.id }) {
             validations[previous.filename]?.cancel()
             Self.files.remove(previous.filename)
+            OfflineCompanions.remove(previous.filename)
         }
         entries.removeAll { $0.id == video.id }
         var safeSource = source; safeSource.Path = nil
@@ -126,8 +167,8 @@ final class DownloadStore: NSObject, URLSessionDownloadDelegate {
         Task {
             if let url = video.artwork, let image = try? await ArtworkCache.shared.image(server: server, url: url, pixels: 320),
                let data = image.jpegData(compressionQuality: 0.8), data.count < 1_000_000,
-               let index = self.entries.firstIndex(where: { $0.filename == filename }) {
-                self.entries[index].artworkData = data; self.persist()
+               await self.saveCover(data, filename: filename) {
+                self.persist()
             }
         }
         scheduleMaintenance()
@@ -436,8 +477,9 @@ final class DownloadStore: NSObject, URLSessionDownloadDelegate {
         entries[index].providerIDs = item.ProviderIds; entries[index].productionYear = item.ProductionYear
         if let url = entry.video.artwork ?? item.video(server: server).artwork,
            let image = try? await ArtworkCache.shared.image(server: server, url: url, pixels: 320),
-           let data = image.jpegData(compressionQuality: 0.8), data.count < 1_000_000,
-           let current = entries.firstIndex(where: { $0.filename == entry.filename }) { entries[current].artworkData = data }
+           let data = image.jpegData(compressionQuality: 0.8), data.count < 1_000_000 {
+            await saveCover(data, filename: entry.filename)
+        }
         persist()
     }
     /// Local videos are copied once into owned durable storage. Never remove the original.

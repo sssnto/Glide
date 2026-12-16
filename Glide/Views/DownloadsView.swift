@@ -62,7 +62,7 @@ struct DownloadsView: View {
     }
     private func downloadRow(_ entry: OfflineDownload) -> some View {
         HStack(alignment: .top, spacing: 14) {
-            OfflineDownloadArtwork(video: entry.video, data: entry.artworkData)
+            OfflineDownloadArtwork(entry: entry)
                 .frame(width: 60, height: 84).clipShape(RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 6) {
                 Text(entry.video.title).font(GlideTheme.Typography.itemTitle).lineLimit(2)
@@ -103,8 +103,7 @@ struct DownloadsView: View {
 }
 
 private struct OfflineDownloadArtwork: View {
-    let video: Video
-    let data: Data?
+    let entry: OfflineDownload
     @State private var image: UIImage?
     @Environment(\.displayScale) private var displayScale
     var body: some View {
@@ -112,9 +111,9 @@ private struct OfflineDownloadArtwork: View {
             GlideTheme.background
             if let image { Image(uiImage: image).resizable().scaledToFit() }
             else { Image(systemName: "film").foregroundStyle(.secondary) }
-        }.task(id: data) {
+        }.task(id: entry.filename + (entry.coverRevision?.uuidString ?? "")) {
             image = nil
-            guard let data else { return }
+            guard let data = await entry.coverData() else { return }
             let decoded = try? await ArtworkCache.shared.image(data: data, pixels: Int(84 * displayScale))
             guard !Task.isCancelled else { return }
             image = decoded

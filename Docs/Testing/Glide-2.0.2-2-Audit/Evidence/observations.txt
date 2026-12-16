@@ -1,0 +1,21 @@
+progress=20 episodes=0 B=11741 medianWriteMs=3.12 medianReadMs=0.40
+progress=200 episodes=0 B=116846 medianWriteMs=7.71 medianReadMs=2.38
+progress=200 episodes=1500 B=610244 medianWriteMs=29.23 medianReadMs=12.61
+progress=2000 episodes=1500 B=914435 medianWriteMs=49.64 medianReadMs=17.47
+cleanupItems=200 medianListPreparationMs=0.03 check=4400
+cleanupItems=2000 medianListPreparationMs=0.27 check=44000
+cleanupItems=8000 medianListPreparationMs=1.08 check=176000
+entries=100 bytesPerArtwork=0 B=7625 medianWriteMs=2.57
+entries=20 bytesPerArtwork=32768 B=875725 medianWriteMs=7.52
+entries=100 bytesPerArtwork=32768 B=4389447 medianWriteMs=31.87
+Missing original, older recycled namesake. Listed before resave: False
+Same files after journal-only save. Listed: True
+Digest passes. No purge attempted.
+Prior to restore. In trash preview: True
+Restore cancelled before it ran. File exists: True. Listed: False. Restorable: False. Restore state: cancelled
+5000 items: 1234465B, client accepts: True
+8000 items: 1975131B, client accepts: True
+10000 items: 2468912B, client accepts: False
+✔ Test run with 318 tests in 28 suites passed after 0.732 seconds.
+Tests/RemoteVideoRotationTests.swift:108:36: error: value of type 'RemoteVideoRotation' has no member 'installValidationFixture'
+Tests/RemoteVideoRotationTests.swift:112:36: error: value of type 'RemoteVideoRotation' has no member 'cleanAbandonedValidationFixtures'
