@@ -31,7 +31,6 @@ enum GlideTheme {
     static let outline = Color(uiColor: .separator).opacity(0.45)
     static let accent = adaptive(0x006D60, 0x69E2C5, contrast: .label)
     static let onAccent = adaptive(0xFFFFFF, 0x062322, contrast: .systemBackground)
-    static let playbackControl = Color.white
 
     enum Typography {
         static let pageTitle: Font = .system(.title2, design: .default, weight: .bold)
@@ -242,6 +241,7 @@ struct RoundControl: View {
     var label: String
     var prominent = false
     var compact = false
+    var bare = false
     var action: () -> Void
     var body: some View {
         Button(action: action) {
@@ -249,7 +249,7 @@ struct RoundControl: View {
                 .frame(width: prominent && !compact ? 60 : GlideTheme.Layout.touchTarget,
                        height: prominent && !compact ? 60 : GlideTheme.Layout.touchTarget)
                 .foregroundStyle(prominent ? GlideTheme.ink : .white)
-                .background(prominent ? GlideTheme.playbackControl : .white.opacity(0.15), in: Circle())
+                .background(prominent ? GlideTheme.mint : (bare ? Color.clear : .black.opacity(0.36)), in: Circle())
                 .contentShape(Circle())
         }.accessibilityLabel(label).buttonStyle(.plain)
     }

@@ -943,6 +943,7 @@ final class GlideUITests: XCTestCase {
             let rotate = app.buttons["player.rotate"]
             let previousLabel = rotate.label
             rotate.tap()
+            clipShot("Player rotation request \(turn)", app: app)
             // AX reports physical-display coordinates; the rectangle may keep
             // its dimensions while the interface rotates within that display.
             XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != %@", previousLabel), object: rotate)], timeout: 15), .completed)
@@ -4577,5 +4578,165 @@ extension GlideUITests {
         XCTAssertTrue(retry.waitForNonExistence(timeout: 12))
         XCTAssertTrue(active.exists)
         workspaceShot("Source recovered 204", app)
+    }
+}
+
+extension GlideUITests {
+    @MainActor private func openDemoPlayer() throws -> XCUIApplication {
+        guard ProcessInfo.processInfo.environment["GLIDE_V2_FIXTURE"] == "1" else { throw XCTSkip("Demo bundle only") }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--glide-v2-preview", "--glide-v3-timing", "-appAppearance", "light", "-controlsDelay", "120",
+                               "-preferredAudioLanguage", "", "-preferredSubtitleLanguage", "", "-forcedSubtitlesOnly", "NO", "-localPlaybackEngine", "avPlayer"]
+        app.launch()
+        let resume = app.buttons["workspace.resume.demo-0"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 20))
+        resume.tap()
+        return app
+    }
+
+    @MainActor private func waitForDemo(_ index: Int, opens: Int, in app: XCUIApplication) {
+        let canvas = app.otherElements["player.canvas"].firstMatch
+        let title = ["静谧山野", "落日海岸", "蓝色时分"][index]
+        let ready = NSPredicate(format: "label CONTAINS %@ AND label CONTAINS '已显示画面' AND value CONTAINS %@ AND NOT (value CONTAINS 'firstMS=-1')", title, ";opens=\(opens);")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: ready, object: canvas)], timeout: 12), .completed, canvas.label + " " + (canvas.value as? String ?? ""))
+        print("GLIDE_V3_TIMING \(index) \(canvas.value as? String ?? "")")
+    }
+
+    @MainActor func testV3SwitchTiming() throws {
+        let app = try openDemoPlayer()
+        var last = 0
+        for (step, video) in [0, 1, 2, 1, 0, 1, 2, 1, 0].enumerated() {
+            if step > 0 { app.buttons[video > last ? "下一个视频" : "上一个视频"].firstMatch.tap() }
+            waitForDemo(video, opens: step + 1, in: app)
+            if step == 1 { workspaceShot("V3 Playback", app) }
+            last = video
+        }
+    }
+}
+
+extension GlideUITests {
+    @MainActor func testV3QueueJumpAndReturn() throws {
+        let app = try openDemoPlayer()
+        waitForDemo(0, opens: 1, in: app)
+        let toggle = app.buttons["player.toggle"].firstMatch
+        toggle.tap()
+        let queue = app.buttons["player.queue"].firstMatch
+        XCTAssertTrue(queue.isHittable)
+        queue.tap()
+        let current = app.buttons["player.queue.demo-0"].firstMatch
+        XCTAssertTrue(current.waitForExistence(timeout: 5))
+        XCTAssertTrue(current.isSelected)
+        workspaceShot("V3 Queue", app)
+        current.tap()
+        waitForDemo(0, opens: 1, in: app)
+        XCTAssertTrue(toggle.wait(for: \.label, toEqual: "播放", timeout: 4))
+        queue.tap()
+        let target = app.buttons["player.queue.demo-2"].firstMatch
+        XCTAssertTrue(target.waitForExistence(timeout: 5))
+        target.tap()
+        waitForDemo(2, opens: 2, in: app)
+        XCTAssertFalse(app.buttons["下一个视频"].firstMatch.isEnabled)
+        app.buttons["上一个视频"].firstMatch.tap()
+        waitForDemo(1, opens: 3, in: app)
+        XCTAssertTrue(app.buttons["返回观看"].firstMatch.isHittable)
+        app.buttons["返回观看"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["workspace.resume.demo-0"].waitForExistence(timeout: 8))
+    }
+
+    @MainActor func testV3SwipeLockAndRotate() throws {
+        let app = try openDemoPlayer()
+        defer { XCUIDevice.shared.orientation = .portrait }
+        waitForDemo(0, opens: 1, in: app)
+        let canvas = app.otherElements["player.canvas"].firstMatch
+        func swipe() {
+            let center = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            center.press(forDuration: 0.05, thenDragTo: center.withOffset(CGVector(dx: 3, dy: -146)))
+        }
+        app.buttons["player.toggle"].firstMatch.tap()
+        app.buttons["锁定触控"].firstMatch.tap()
+        swipe()
+        waitForDemo(0, opens: 1, in: app)
+        app.buttons["解锁触控"].firstMatch.tap()
+        swipe()
+        waitForDemo(1, opens: 2, in: app)
+        app.buttons["player.toggle"].firstMatch.tap()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        waitForDemo(1, opens: 2, in: app)
+        let wide = NSPredicate { _, _ in app.frame.width > app.frame.height }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: wide, object: app)], timeout: 8), .completed)
+        let screen = XCUIScreen.main.screenshot()
+        XCTAssertGreaterThan(screen.image.size.width, screen.image.size.height)
+        let attachment = XCTAttachment(screenshot: screen)
+        attachment.name = "V3 Wide"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        XCTAssertTrue(app.buttons["player.queue"].firstMatch.isHittable)
+        XCTAssertTrue(app.buttons["播放设置"].firstMatch.isHittable)
+    }
+}
+
+extension GlideUITests {
+    @MainActor func testV3AutoAdvance() throws {
+        let app = try openDemoPlayer()
+        waitForDemo(0, opens: 1, in: app)
+        // The first demo starts at four seconds and ends at twelve.
+        waitForDemo(1, opens: 2, in: app)
+        let toggle = app.buttons["player.toggle"].firstMatch
+        toggle.tap()
+        app.buttons["player.queue"].firstMatch.tap()
+        let mode = app.buttons["player.queue.mode"].firstMatch
+        XCTAssertTrue(mode.waitForExistence(timeout: 4))
+        mode.tap()
+        XCTAssertTrue(mode.wait(for: \.label, toEqual: "随机播放", timeout: 4))
+        mode.tap()
+        XCTAssertTrue(mode.wait(for: \.label, toEqual: "顺序播放", timeout: 4))
+        XCTAssertTrue(app.buttons["player.queue.demo-1"].firstMatch.isSelected)
+        app.buttons["player.queue.close"].firstMatch.tap()
+        waitForDemo(1, opens: 2, in: app)
+        XCTAssertEqual(toggle.label, "播放")
+    }
+}
+
+extension GlideUITests {
+    @MainActor func testV3RetryAndSearch() throws {
+        guard ProcessInfo.processInfo.environment["GLIDE_V2_FIXTURE"] == "1" else { throw XCTSkip("Demo bundle only") }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--glide-v3-queue-fixture", "--glide-v3-timing", "-controlsDelay", "120"]
+        app.launch()
+        waitForDemo(0, opens: 1, in: app)
+        app.buttons["player.toggle"].firstMatch.tap()
+        let retry = app.buttons["player.retryQueue"].firstMatch
+        XCTAssertTrue(retry.waitForExistence(timeout: 5))
+        XCTAssertGreaterThanOrEqual(retry.frame.height, 44)
+        workspaceShot("V3 Retry", app)
+        retry.tap()
+        let queue = app.buttons["player.queue"].firstMatch
+        let expanded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1 / 30"), object: queue)
+        XCTAssertEqual(XCTWaiter.wait(for: [expanded], timeout: 5), .completed, app.otherElements["player.canvas"].firstMatch.value as? String ?? "")
+        queue.tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("29")
+        let result = app.buttons["player.queue.fixture-29"].firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 6))
+        result.tap()
+        clipWaitLabel(app.otherElements["player.canvas"].firstMatch, contains: "演示视频 29，已显示画面")
+        XCTAssertEqual(queue.value as? String, "29 / 30")
+    }
+
+    @MainActor func testV3StartupAndSegmentReuse() throws {
+        guard ProcessInfo.processInfo.environment["GLIDE_FEED_FIXTURE"] == "1" else { throw XCTSkip("Authored loopback fixture only") }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--glide-feed-warmup-probe", "-preferredAudioLanguage", "", "-preferredSubtitleLanguage", "",
+                               "-forcedSubtitlesOnly", "NO", "-localPlaybackEngine", "avPlayer"]
+        app.launch()
+        let status = app.staticTexts["feed.probe.status"].firstMatch
+        let finished = NSPredicate(format: "label CONTAINS '验证通过' OR label CONTAINS '验证失败'")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: finished, object: status)], timeout: 100), .completed)
+        XCTAssertEqual(status.label, "相邻视频预加载验证通过")
     }
 }

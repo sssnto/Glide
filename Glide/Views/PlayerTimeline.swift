@@ -85,6 +85,9 @@ private final class BufferedSeekControl: UIControl {
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
+        // While paused the time does not change. Redraw the thumb when rotating
+        // or resizing an iPad window instead of stretching the last bitmap.
+        contentMode = .redraw
         isAccessibilityElement = true
         accessibilityTraits = .adjustable
         accessibilityLabel = "播放进度"

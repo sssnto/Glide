@@ -30,6 +30,7 @@ struct VideoSurface: UIViewRepresentable {
     var interactionState: VideoInteractionState? = nil
     var evidenceContext = ""
     var quarterTurn = VideoQuarterTurn.original
+    var swipePreview: ((Int) -> String?)? = nil
     func makeUIView(context: Context) -> GestureVideoView { let view = GestureVideoView(); updateUIView(view, context: context); return view }
     func updateUIView(_ view: GestureVideoView, context: Context) {
         if let interactionState { view.useInteraction(interactionState) }
@@ -44,6 +45,7 @@ struct VideoSurface: UIViewRepresentable {
             onLayer(nil)
         }
         view.accessibilityLabel = "视频画面，" + title + (frameReady ? "，已显示画面" : "，正在准备画面")
+        view.swipePreview = swipePreview
         view.onSwipe = onSwipe; view.onToggle = onToggle; view.onSeek = onSeek
         view.onSpeedPreset = onSpeedPreset; view.onHUD = onHUD
         view.locked = locked; view.evidenceContext = evidenceContext; view.updateAccessibleActions()
@@ -73,8 +75,9 @@ final class GestureVideoView: UIView, UIGestureRecognizerDelegate {
     }
     var subtitleSourceSize = CGSize(width: 1920, height: 1080)
     private var customView: UIView?
-    var identity = ""
-    var locked = false
+    var identity = "" { didSet { if identity != oldValue { cancelSwipe() } } }
+    var locked = false { didSet { if locked { cancelSwipe() } } }
+    var swipePreview: ((Int) -> String?)?
     var onSwipe: ((Int) -> Void)?
     var onToggle: (() -> Void)?
     var onSeek: ((Double) -> Void)?
@@ -87,7 +90,8 @@ final class GestureVideoView: UIView, UIGestureRecognizerDelegate {
     private var originZoom: CGFloat = 1
     private var offset: CGPoint { get { interaction.offset } set { interaction.offset = newValue } }
     private var originOffset = CGPoint.zero
-    private var axis: Int = 0
+    private var swipe: PlaybackSwipe?
+    private var swipeIndicator: UILabel?
     private var panningZoomedContent = false
     private var twoPanLastTranslation = CGPoint.zero
     private var zoomIndicator: UILabel?
@@ -133,7 +137,7 @@ final class GestureVideoView: UIView, UIGestureRecognizerDelegate {
                 for gesture in gestureRecognizers ?? [] where gesture.state == .began || gesture.state == .changed {
                     gesture.isEnabled = false; gesture.isEnabled = true
                 }
-                axis = 0; panningZoomedContent = false; originOffset = offset; originZoom = zoom; twoPanLastTranslation = .zero
+                cancelSwipe(); panningZoomedContent = false; originOffset = offset; originZoom = zoom; twoPanLastTranslation = .zero
             }
             viewportSize = bounds.size
         }
@@ -290,11 +294,16 @@ final class GestureVideoView: UIView, UIGestureRecognizerDelegate {
         onHUD?(seconds > 0 ? "快进 \(Int(interval)) 秒" : "快退 \(Int(interval)) 秒")
     }
     @objc private func panned(_ gesture: UIPanGestureRecognizer) {
-        guard !locked else { return }
+        guard !locked, gesture.state != .cancelled, gesture.state != .failed else {
+            panningZoomedContent = false
+            cancelSwipe()
+            return
+        }
         let translation = gesture.translation(in: self)
         if gesture.state == .began {
-            axis = 0
+            cancelSwipe()
             panningZoomedContent = zoom > 1
+            if !panningZoomedContent { swipe = PlaybackSwipe(itemID: identity) }
             if panningZoomedContent { originOffset = offset }
         }
         if panningZoomedContent {
@@ -307,15 +316,51 @@ final class GestureVideoView: UIView, UIGestureRecognizerDelegate {
             }
             return
         }
-        guard zoom <= 1 else { return }
-        if axis == 0 && max(abs(translation.x), abs(translation.y)) > 12 { axis = abs(translation.x) > abs(translation.y) * 1.2 ? 1 : 2 }
-        if gesture.state == .ended {
-            if axis == 2, abs(translation.y) > 65 { onSwipe?(translation.y < 0 ? 1 : -1) }
-            if axis == 1, abs(translation.x) > 65 {
-                let speed: Float = translation.x > 0 ? 2 : 1
-                onSpeedPreset?(speed); onHUD?(speed == 1 ? "正常速度" : "2× 播放")
+        guard zoom <= 1 else { cancelSwipe(); return }
+        let ended = gesture.state == .ended
+        let action = swipe?.update(x: translation.x, y: translation.y,
+                                   velocityY: ended ? gesture.velocity(in: self).y : 0, currentID: identity)
+        if ended {
+            cancelSwipe()
+            switch action {
+            case .move(let step): onSwipe?(step)
+            case .speed(let speed):
+                onSpeedPreset?(speed)
+                onHUD?(speed == 1 ? "正常速度" : "2× 播放")
+            case nil: break
             }
+        } else if case .move(let step) = action, let title = swipePreview?(step) {
+            previewSwipe(step: step, title: title)
+        } else {
+            swipeIndicator?.isHidden = true
         }
+    }
+    private func cancelSwipe() {
+        swipe = nil
+        swipeIndicator?.isHidden = true
+    }
+    private func previewSwipe(step: Int, title: String) {
+        let text = (step > 0 ? "↑" : "↓") + "  松手切换  ·  " + title
+        if swipeIndicator?.text == text, swipeIndicator?.isHidden == false { return }
+        let label = swipeIndicator ?? UILabel()
+        if swipeIndicator == nil {
+            label.font = .preferredFont(forTextStyle: .subheadline)
+            label.adjustsFontForContentSizeCategory = true
+            label.textColor = .white
+            label.textAlignment = .center
+            label.backgroundColor = .black.withAlphaComponent(0.78)
+            label.layer.cornerRadius = 18
+            label.clipsToBounds = true
+            label.isAccessibilityElement = false
+            label.isUserInteractionEnabled = false
+            addSubview(label)
+            swipeIndicator = label
+        }
+        label.text = text
+        let width = min(label.intrinsicContentSize.width + 36, max(0, bounds.width - 48))
+        label.bounds = CGRect(x: 0, y: 0, width: width, height: max(44, label.font.lineHeight + 18))
+        label.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        label.isHidden = false
     }
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
         (gestureRecognizer is UIPinchGestureRecognizer && (otherGestureRecognizer as? UIPanGestureRecognizer)?.minimumNumberOfTouches == 2) || (otherGestureRecognizer is UIPinchGestureRecognizer && (gestureRecognizer as? UIPanGestureRecognizer)?.minimumNumberOfTouches == 2)

@@ -131,6 +131,7 @@ final class PlaybackController {
 
     var current: Video?
     var isPlaying = false
+    private(set) var lastCompletedID: String?
     var completedCount = 0
     var loading = false
     var error: String?
@@ -411,7 +412,11 @@ final class PlaybackController {
             startReadyItem(); markFirstFrameIfReady()
         case .frameReady: markFirstFrameIfReady()
         case .ended:
-            if !handleClipBoundary(ended: true) && !handleLoopBoundary(ended: true) { pause(); completedCount += 1 }
+            if !handleClipBoundary(ended: true) && !handleLoopBoundary(ended: true) {
+                lastCompletedID = current?.id
+                pause()
+                completedCount += 1
+            }
         case .failed(let failure):
             diagnostic.event("item_failed"); diagnosticError(failure)
             recoverOrFail(engine.descriptor.id == .vlc ? failure.localizedDescription : "当前文件无法播放，请检查网络、媒体格式或服务器转码状态。")
@@ -483,6 +488,9 @@ final class PlaybackController {
         updateBufferTarget()
         let now = Date(), elapsed = now.timeIntervalSince(attemptStarted)
         diagnostic.firstFrameSeconds = elapsed
+#if DEBUG
+        debugFrameMS = Int((ProcessInfo.processInfo.systemUptime - debugOpenedAt) * 1000)
+#endif
         diagnostic.playerReadySeconds = diagnostic.playerReadySeconds ?? elapsed
         diagnostic.totalFirstFrameSeconds = now.timeIntervalSince(sessionStarted)
         diagnostic.attemptSeconds.append(elapsed)
@@ -652,10 +660,14 @@ final class PlaybackController {
     }
 #if DEBUG
     private(set) var openAttemptCount = 0
+    private var debugOpenedAt = 0.0
+    private(set) var debugFrameMS = -1
 #endif
     func open(_ video: Video, library: LibraryStore, resumeAt: Double? = nil, autoplay: Bool = true, recovering: Bool = false, recordsProgress: Bool = true) {
 #if DEBUG
         openAttemptCount += 1
+        debugOpenedAt = ProcessInfo.processInfo.systemUptime
+        debugFrameMS = -1
 #endif
         let sameVideo = recovering && current?.id == video.id
         let retainedLoop = sameVideo ? loop : nil, retainedStart = sameVideo ? loopStart : nil

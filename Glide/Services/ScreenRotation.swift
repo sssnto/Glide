@@ -10,11 +10,8 @@ import UIKit
     }
     static func request(_ orientation: UIInterfaceOrientationMask, onError: @escaping (String) -> Void) {
         guard let scene = activeScene else { onError("当前窗口暂时不能旋转。"); return }
-        let root = scene.windows.first(where: \.isKeyWindow)?.rootViewController
-        root?.setNeedsUpdateOfSupportedInterfaceOrientations()
-        var presented = root
-        while let next = presented?.presentedViewController { presented = next }
-        presented?.setNeedsUpdateOfSupportedInterfaceOrientations()
+        // Glide supports both orientations throughout playback. Invalidating the
+        // controller's mask here can restore the device orientation over this request.
         scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) { _ in
             Task { @MainActor in onError("当前窗口不支持此方向，请尝试全屏显示后旋转。") }
         }

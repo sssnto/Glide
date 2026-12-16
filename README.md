@@ -2,9 +2,9 @@
 
 Glide 是 iPhone 与 iPad 上的 SwiftUI 私人媒体播放器，连接本地视频、Jellyfin、Emby、SMB 和 WebDAV，提供系统与兼容播放、统一搜索、离线行程、精彩片段和方向整理。
 
-当前工程版本为 **2.0.4（4）**。工作区重构沿用 iOS 17 起的兼容范围和原有数据格式，保留双内核、来源、离线与服务器整理能力。版本号对应本地工程，实际上架状态以商店为准。
+当前开发版本为 **3.0.0 Beta 1（5）**。播放页可以查看队列、跳转到任意一条，长队列支持搜索。上下滑动时可预览切换目标。最低系统仍为 iOS 17，保留原有数据格式、双内核、媒体来源、离线与服务器整理功能。这里记录本地工程版本，实际上架状态以商店为准。
 
-[2.0.4 观看、目录和任务实测](Docs/Testing/Glide-2.0.4-Watch/README.md) · [2.0.3 重构与封面回归验证](Docs/Testing/Glide-2.0.3-Refactor/README.md) · [iPhone 首次连接](Docs/Testing/Glide-2.0.3-Refactor/phone_final.jpg) · [iPad 布局](Docs/Testing/Glide-2.0.3-Refactor/pad_final.jpg)
+[3.0.0 Beta 1 播放器与队列实测](Docs/Testing/Glide-3.0.0-Beta1/README.md) · [2.0.4 观看、目录和任务实测](Docs/Testing/Glide-2.0.4-Watch/README.md) · [2.0.3 重构与封面回归验证](Docs/Testing/Glide-2.0.3-Refactor/README.md) · [iPhone 首次连接](Docs/Testing/Glide-2.0.3-Refactor/phone_final.jpg) · [iPad 布局](Docs/Testing/Glide-2.0.3-Refactor/pad_final.jpg)
 
 [官网](https://glide.sssnto.cn/) · [支持](https://glide.sssnto.cn/support.html) · [隐私政策](https://glide.sssnto.cn/privacy.html) · [App Store](https://apps.apple.com/app/id6814679647)
 

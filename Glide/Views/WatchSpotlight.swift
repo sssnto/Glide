@@ -211,6 +211,7 @@ struct WatchQueueRow: View {
     let video: Video
     let library: LibraryStore
     let current: Bool
+    var identifierPrefix = "watch.queue."
     let select: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -240,7 +241,7 @@ struct WatchQueueRow: View {
             .padding(.vertical, 6).frame(minHeight: 48)
             .contentShape(.rect)
         }
-        .buttonStyle(.plain).accessibilityIdentifier("watch.queue." + video.id)
+        .buttonStyle(.plain).accessibilityIdentifier(identifierPrefix + video.id)
     }
 }
 

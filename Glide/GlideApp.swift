@@ -63,7 +63,9 @@ struct GlideApp: App {
     }
     @ViewBuilder private var root: some View {
 #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("--glide-grid-layout-fixture"), Bundle.main.bundleIdentifier == "com.songpeng.glide.compatibilityqa" {
+        if ProcessInfo.processInfo.arguments.contains("--glide-v3-queue-fixture"), Bundle.main.bundleIdentifier == "com.songpeng.glide.v2preview" {
+            QueueExpansionFixture(library: library)
+        } else if ProcessInfo.processInfo.arguments.contains("--glide-grid-layout-fixture"), Bundle.main.bundleIdentifier == "com.songpeng.glide.compatibilityqa" {
             if #available(iOS 18, *) { GridLayoutQAView() }
         } else if ProcessInfo.processInfo.arguments.contains("--glide-login-investigation"), Bundle.main.bundleIdentifier == "com.songpeng.glide.compatibilityqa" {
             JellyfinLoginQAView(library: library)
@@ -210,6 +212,34 @@ extension LibraryStore {
             if error.localizedDescription == "混合导入未被拒绝。" { throw error }
         }
         try await mountLocalDirectory(root)
+    }
+}
+#endif
+
+#if DEBUG
+/// Only available to the demo bundle. Use packaged clips for both the
+/// directory preview and the full response, with a repeatable first failure.
+private struct QueueExpansionFixture: View {
+    let library: LibraryStore
+    @State private var failedOnce = false
+
+    var body: some View {
+        if let first = library.videos.first, first.demoIndex == 0 {
+            PlayerView(library: library, queue: PlaybackQueue(videos: [first], mode: .sequential), loadFullQueue: {
+                guard failedOnce else {
+                    failedOnce = true
+                    throw MediaError.message("演示目录首次载入失败")
+                }
+                return [first] + (2...30).map { index in
+                    var item = first
+                    item.id = "fixture-\(index)"
+                    item.title = "演示视频 \(index)"
+                    return item
+                }
+            })
+        } else {
+            ProgressView().task { library.showDemo() }
+        }
     }
 }
 #endif

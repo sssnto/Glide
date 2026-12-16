@@ -13,6 +13,11 @@ struct PlaybackQueue {
     private(set) var ordered: [Video]
     private(set) var index: Int = 0
     private(set) var mode: PlaybackMode
+    private(set) var direction = 1
+    var neighbours: [Video] {
+        PlaybackWarmupPolicy.indices(current: index, count: ordered.count, direction: direction)
+            .map { ordered[$0] }.filter { $0.offlineOnly != true }
+    }
     var current: Video? { ordered.indices.contains(index) ? ordered[index] : nil }
     var canGoBack: Bool { index > 0 }
     var canGoForward: Bool { index + 1 < ordered.count }
@@ -28,13 +33,15 @@ struct PlaybackQueue {
         index = startID.flatMap { id in ordered.firstIndex { $0.id == id } } ?? 0
     }
     @discardableResult mutating func move(_ delta: Int) -> Bool {
-        let next = index + delta
-        guard ordered.indices.contains(next) else { return false }
+        let (next, overflow) = index.addingReportingOverflow(delta)
+        guard !overflow, ordered.indices.contains(next) else { return false }
+        if next != index { direction = next < index ? -1 : 1 }
         index = next
         return true
     }
     @discardableResult mutating func select(_ videoID: String) -> Bool {
         guard let selected = ordered.firstIndex(where: { $0.id == videoID }) else { return false }
+        if selected != index { direction = selected < index ? -1 : 1 }
         index = selected
         return true
     }
@@ -42,6 +49,7 @@ struct PlaybackQueue {
         guard self.mode != mode else { return }
         let selected = current
         self.mode = mode
+        direction = 1
         if mode == .random {
             ordered = selected.map { [$0] } ?? []
             ordered += shuffle(source.filter { $0.id != selected?.id })

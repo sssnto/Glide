@@ -118,19 +118,17 @@ struct PlayerView: View {
     @AppStorage("externalSubtitleBottom") private var subtitleBottom = 12.0
     @State private var initialOrientation: UIInterfaceOrientation?
     @State private var manuallyRotated = false
-    @State private var queueLoading = false
-    @State private var queueLoadError = false
-    @State private var queueExpansionComplete = false
-    @State private var queueReload = 0
-    @State private var pendingAutomaticAdvance = false
+    @State private var expansion = QueueExpansion()
+    @State private var queueOpen = false
     @State private var scrubTarget: Double?
     private var current: Video { queue.current! } // Presented only after collecting a nonempty queue.
-    @State private var warmupDirection = 1
-    private var warmupVideos: [Video] {
-        PlaybackWarmupPolicy.indices(current: queue.index, count: queue.ordered.count, direction: warmupDirection).map { queue.ordered[$0] }
-    }
-    private var warmupKey: String {
-        current.id + ":" + warmupVideos.map(\.id).joined(separator: ",") + ":\(playback.frameReady):\(playback.loading):\(playback.isPlaying):\(playback.rate):\(scenePhase == .active):\(playback.externalPlaybackActive):\(playback.pictureInPicture.active)"
+    private var queueLoading: Bool { expansion.pending }
+    private var queueLoadError: Bool { expansion.phase == .failed }
+    private var warmupPlan: AdjacentPlaybackPlan {
+        .make(queue: queue, enabled: clip == nil && scenePhase == .active && playback.rate == 1 &&
+              !playback.externalPlaybackActive && !playback.pictureInPicture.keepsPlaybackInBackground &&
+              playback.error == nil && !rotationSave.busy,
+              stable: playback.frameReady && playback.isPlaying && !playback.loading && !playback.isSeeking)
     }
     private var selectedMediaSource: CatalogItem.Source? {
         if let id = playback.resource?.mediaSourceID ?? playback.tracks.mediaSourceID { return videoDetail?.MediaSources?.first { $0.Id == id } }
@@ -138,11 +136,14 @@ struct PlayerView: View {
     }
     private var duoAccessibilityContext: String {
 #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--glide-v3-timing") {
+            return ";opens=\(playback.openAttemptCount);firstMS=\(playback.debugFrameMS);phase=\(expansion.phase);warm=\(playback.diagnostic.events.contains("warmup_hit"));"
+        }
         if ProcessInfo.processInfo.arguments.contains("--glide-webdav-presentation-fixture") {
             return ";opens=\(playback.openAttemptCount);layer=\(ObjectIdentifier(interaction.videoLayer));time=\(Int(playback.time));"
         }
         if ProcessInfo.processInfo.arguments.contains("--glide-duo-fixture") {
-            return ";session=\(duoSession.uuidString);layer=\(ObjectIdentifier(interaction.videoLayer));opens=\(playback.openAttemptCount);time=\(Int(playback.time));rate=\(playback.rate);audio=\(playback.selectedAudio?.id ?? "none");requested=\(playback.isPlaybackRequested);wide=\(supportsControlPanel);panel=\(expandedPlayer);controls=\(controls);pip=\(playback.pictureInPicture.active);pipStarting=\(playback.pictureInPicture.starting);pipPossible=\(playback.pictureInPicture.possible);pipSupported=\(playback.pictureInPicture.supported);"
+            return ";session=\(duoSession.uuidString);layer=\(ObjectIdentifier(interaction.videoLayer));opens=\(playback.openAttemptCount);time=\(Int(playback.time));rate=\(playback.rate);audio=\(playback.selectedAudio?.id ?? "none");requested=\(playback.isPlaybackRequested);manual=\(manuallyRotated);orientation=\(interfaceOrientation.rawValue);wide=\(supportsControlPanel);panel=\(expandedPlayer);controls=\(controls);pip=\(playback.pictureInPicture.active);pipStarting=\(playback.pictureInPicture.starting);pipPossible=\(playback.pictureInPicture.possible);pipSupported=\(playback.pictureInPicture.supported);"
         }
 #endif
         return ""
@@ -161,15 +162,16 @@ struct PlayerView: View {
                 playerCanvas(geometry, landscape: geometry.size.width > geometry.size.height)
             }
         } controls: {
-            expandedControlPanel
+            if expandedPlayer { expandedControlPanel }
         }
         .onChange(of: playback.pictureInPicture.keepsPlaybackInBackground) { _, keepPlaying in
             if !keepPlaying, scenePhase == .background, playback.pauseForBackgroundIfNeeded() { controls = true }
         }
         .onChange(of: playback.pictureInPicture.message) { _, message in if let message { showHUD(message) } }
     }
-    var body: some View {
-        NavigationStack {
+    private var playerSession: some View {
+        let plan = warmupPlan
+        return NavigationStack {
             VStack(spacing: 0) {
                 adaptivePlayer.frame(maxWidth: .infinity, maxHeight: .infinity).disabled(rotationSave.busy && !rotationSave.isServerJob)
                 rotationPanel
@@ -180,7 +182,7 @@ struct PlayerView: View {
         }
 #if DEBUG
         .onGeometryChange(for: CGSize.self) { $0.size } action: { value in duoDisplaySize = value; recordDuoEvidence() }
-        .onChange(of: Int(playback.time)) { _, _ in recordDuoEvidence() }
+        .onChange(of: ProcessInfo.processInfo.arguments.contains("--glide-duo-fixture") ? Int(playback.time) : 0) { _, _ in recordDuoEvidence() }
         .onChange(of: playback.isPlaybackRequested) { _, _ in recordDuoEvidence() }
         .onChange(of: playback.rate) { _, _ in recordDuoEvidence() }
         .onChange(of: playback.selectedAudio) { _, _ in recordDuoEvidence() }
@@ -209,7 +211,9 @@ struct PlayerView: View {
                 autoplay = !UserDefaults.standard.bool(forKey: "glideQAStartPaused")
             }
 #endif
-            playback.open(current, library: library, resumeAt: initialResumeAt, autoplay: autoplay, recordsProgress: recordsProgress); scheduleHide()
+            playback.open(current, library: library, resumeAt: initialResumeAt, autoplay: autoplay, recordsProgress: recordsProgress)
+            requestExpansion()
+            scheduleHide()
         }
         .onDisappear {
             if rotationSave.isServerJob { rotationTask?.cancel();rotationContext=nil }
@@ -224,15 +228,23 @@ struct PlayerView: View {
             UIApplication.shared.isIdleTimerDisabled = false
             if manuallyRotated, let initialOrientation { ScreenRotation.request(ScreenRotation.mask(for: initialOrientation)) { _ in } }
         }
-        .task(id: queueReload) { await expandQueue() }
-        .task(id: warmupKey) {
-            guard clip == nil, scenePhase == .active, !playback.externalPlaybackActive, !playback.pictureInPicture.active,
-                  playback.rate == 1, !warmupVideos.isEmpty else { playback.cancelWarmup(); return }
-            guard playback.frameReady, !playback.loading, playback.isPlaying else { playback.suspendWarmup(); return }
-            try? await Task.sleep(for: .milliseconds(350))
-            guard !Task.isCancelled else { return }
-            playback.prepareAdjacent(warmupVideos, library: library)
+        .task(id: expansion.phase) {
+            if expansion.phase == .loading { await expandQueue() }
         }
+        .task(id: plan) {
+            switch plan {
+            case .cancel: playback.cancelWarmup()
+            case .suspend: playback.suspendWarmup()
+            case let .prepare(_, _, delay):
+                do { try await Task.sleep(for: delay) } catch { return }
+                guard !Task.isCancelled, plan == warmupPlan else { return }
+                playback.prepareAdjacent(queue.neighbours, library: library)
+            }
+        }
+    }
+
+    private var playerWithSheets: some View {
+        playerSession
         .fileImporter(isPresented: $importingSubtitle, allowedContentTypes: subtitleFileTypes, allowsMultipleSelection: false,
                       onCompletion: handleSubtitleImport, onCancellation: finishSubtitleImport)
         .onChange(of: current.id) { _, _ in
@@ -275,10 +287,19 @@ struct PlayerView: View {
         }) {
             SubtitleControlsView(playback: playback) { lane in pendingSubtitleLane = lane }
         }
+        .sheet(isPresented: $queueOpen, onDismiss: { scheduleHideAfterInteraction() }) {
+            PlayerQueueSheet(queue: queue, library: library, expansion: expansion, allowsShuffle: canShuffle,
+                             onRetry: requestExpansion, onMode: changeMode) { id in
+                queueOpen = false
+                selectVideo(id)
+            }
+            .presentationDetents(queue.ordered.count > 12 ? [.large] : [.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
         .sheet(isPresented: $episodesOpen, onDismiss: { scheduleHide() }) {
             EpisodePickerView(videos: queue.source.filter { $0.mediaType == "Episode" }, currentID: current.id,
                               loading: queueLoading, failed: queueLoadError,
-                              onRetry: { queueReload += 1 }, onSelect: selectEpisode)
+                              onRetry: { requestExpansion() }, onSelect: selectVideo)
         }
         .task(id: videoInfoOpen ? current.id : "") {
             pathCopied = false
@@ -289,6 +310,10 @@ struct PlayerView: View {
             guard !Task.isCancelled, current.remoteID == id else { return }
             videoDetail = detail
         }
+    }
+
+    var body: some View {
+        playerWithSheets
         .onChange(of: settingsOpen) { _, open in if open { controls = true; hideTask?.cancel() } else { scheduleHide() } }
         .onChange(of: episodesOpen) { _, open in if open { hideTask?.cancel() } else { scheduleHide() } }
         .onChange(of: scenePhase) { _, phase in handleScenePhase(phase) }
@@ -299,10 +324,17 @@ struct PlayerView: View {
         .alert("无法收藏片段", isPresented: Binding(get: { clipError != nil }, set: { if !$0 { clipError = nil } })) {
             Button("好") { clipError = nil }
         } message: { Text(clipError ?? "") }
-        .onChange(of: Int(playback.time / 2)) { _, _ in if clip != nil { onClipProgress?(playback.time) } }
+        .onChange(of: clip == nil ? 0 : Int(playback.time / 2)) { _, _ in if clip != nil { onClipProgress?(playback.time) } }
         .onChange(of: playback.clipCompletedCount) { _, _ in if clip != nil { onClipCompleted?() } }
-        .onChange(of: playback.completedCount) { _, _ in if scenePhase == .active { advance(1, automatic: true) } }
+        .onChange(of: playback.completedCount) { _, _ in
+            guard scenePhase == .active, playback.lastCompletedID == current.id, !playback.isPlaybackRequested else { return }
+            advance(1, automatic: true)
+        }
+        .onChange(of: playback.isPlaybackRequested) { _, playing in
+            if playing { expansion.cancelAdvance() }
+        }
         .onChange(of: playback.frameReady) { _, ready in
+            if ready { expansion.frameDisplayed() }
             if ready,let context=rotationTrackResume,context.video.id==current.id {
                 if let id=context.audioID,let option=playback.audioOptions.first(where:{ $0.id==id }) { playback.selectAudio(option) }
                 playback.selectSubtitle(context.subtitleID.flatMap { id in playback.subtitleOptions.first { $0.id==id } })
@@ -324,7 +356,7 @@ struct PlayerView: View {
 #if DEBUG
             if (ProcessInfo.processInfo.arguments.contains("--glide-discovery-probe") || ProcessInfo.processInfo.arguments.contains("--glide-map-probe") || ProcessInfo.processInfo.arguments.contains("--glide-map-fixture") || ProcessInfo.processInfo.arguments.contains("--glide-duo-fixture")), case .native(let player) = playback.presentation { player.isMuted = true }
 #endif
-            if ready, notifiedStarts.insert(current.id).inserted { onFirstFrame?(current) }
+            if ready, let onFirstFrame, notifiedStarts.insert(current.id).inserted { onFirstFrame(current) }
         }
         .onChange(of: playback.playbackNotice) { _, notice in
             if notice != nil { controls = true; scheduleHide() }
@@ -351,14 +383,15 @@ struct PlayerView: View {
                 Color.black.ignoresSafeArea()
                 VideoSurface(presentation: playback.presentation, onLayer: { playback.attachLayer($0) }, identity: current.id, title: current.title,
                     frameReady: playback.frameReady, locked: locked || rotationSave.busy, filled: filled,
-                    onSwipe: { if clip != nil || channelMode || !isCinema || isEpisode { move($0) } },
+                    onSwipe: { if canSwipe { move($0) } },
                     onToggle: { playback.toggle(); scheduleHideAfterInteraction() }, onSeek: {
                         // SpatialTapGesture can also complete when a long press is released.
                         suppressTapUntil = Date().addingTimeInterval(0.5)
                         playback.seek(playback.time + $0); scheduleHideAfterInteraction()
                     },
                     onSpeedPreset: { playback.setRate($0); scheduleHideAfterInteraction() }, onHUD: showHUD, subtitleSession: subtitles, secondarySubtitleSession: playback.secondarySubtitles,
-                    subtitleClock: { playback.subtitleRenderTime }, subtitleVideoMatrix: playback.subtitleVideoMatrix, subtitleSourceSize: playback.subtitleVideoSize, interactionState: interaction, evidenceContext: duoAccessibilityContext, quarterTurn: rotationTurn)
+                    subtitleClock: { playback.subtitleRenderTime }, subtitleVideoMatrix: playback.subtitleVideoMatrix, subtitleSourceSize: playback.subtitleVideoSize, interactionState: interaction, evidenceContext: duoAccessibilityContext, quarterTurn: rotationTurn,
+                    swipePreview: swipePreview)
                     .ignoresSafeArea(.container, edges: expandedPlayer ? [] : .all)
                 if !playback.frameReady && playback.error == nil {
                     if current.offlineOnly != true, let server = library.servers.first(where: { $0.id == current.sourceID }), server.kind.isCatalogSource, let id = current.remoteID {
@@ -366,7 +399,7 @@ struct PlayerView: View {
                     } else { VideoArtwork(video: current, contentMode: .fit).opacity(0.45).allowsHitTesting(false) }
                 }
                 if controls {
-                    LinearGradient(stops: [.init(color: .black.opacity(0.65), location: 0), .init(color: .clear, location: 0.3), .init(color: .clear, location: 0.55), .init(color: .black.opacity(0.85), location: 1)], startPoint: .top, endPoint: .bottom).ignoresSafeArea().allowsHitTesting(false)
+                    LinearGradient(stops: [.init(color: .black.opacity(0.64), location: 0), .init(color: .clear, location: 0.26), .init(color: .clear, location: 0.48), .init(color: .black.opacity(0.78), location: 0.82), .init(color: .black.opacity(0.98), location: 1)], startPoint: .top, endPoint: .bottom).ignoresSafeArea().allowsHitTesting(false)
                 }
                 PlayerPGSOverlay(session: subtitles, filled: filled).ignoresSafeArea(.container, edges: expandedPlayer ? [] : .all)
                 PlayerSubtitleOverlay(playback: playback, cues: subtitles.overlayCues, delay: subtitles.delay,
@@ -375,12 +408,12 @@ struct PlayerView: View {
                     let insets = PlayerChromeInsets.read(geometry, headerHeight: max(44, topControlsHeight))
                     VStack {
                         if locked { HStack { Spacer(); RoundControl(symbol: "lock.fill", label: "解锁触控") { locked = false; scheduleHideAfterInteraction() } } }
-                        else { topBar.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topControlsHeight = $0 } }
+                        else { topBar(compact: landscape).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topControlsHeight = $0 } }
                         Spacer()
-                        if !locked { bottomControls(compact: landscape) }
+                        if !locked { bottomControls(compact: landscape).frame(maxWidth: landscape ? 900 : 640) }
                     }.padding(.horizontal, landscape ? 28 : 20)
                         .padding(.leading, insets.leading).padding(.trailing, insets.trailing)
-                        .padding(.top, max(4, insets.top)).padding(.bottom, 8)
+                        .padding(.top, max(landscape ? 4 : 12, insets.top)).padding(.bottom, 8)
                     .transition(.opacity).disabled(rotationSave.busy)
                 }
                 PlayerSkipControls(playback: playback, locked: locked, controls: controls && !expandedPlayer, landscape: landscape) {
@@ -388,8 +421,7 @@ struct PlayerView: View {
                     scheduleHideAfterInteraction()
                 }
                 if playback.loading && !playback.frameReady && playback.error == nil {
-                    VStack(spacing: 12) { ProgressView().tint(GlideTheme.accent).scaleEffect(1.2); Text("正在准备画面…").font(.caption).foregroundStyle(.white.opacity(0.7)) }
-                        .padding(22).background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 20)).allowsHitTesting(false)
+                    PlayerLoadingIndicator().id(current.id)
                 }
                 if let hud {
                     Text(hud).font(.system(size: 15, weight: .semibold, design: .rounded)).padding(.horizontal, 22).padding(.vertical, 15).background(.ultraThinMaterial, in: Capsule()).allowsHitTesting(false)
@@ -428,7 +460,7 @@ struct PlayerView: View {
                 // Keep the tap above the video renderer, including after the
                 // controls fade away. Buttons retain their own touch targets.
                 guard !expandedPlayer, !settingsOpen, !rotationOpen, !subtitleControlsOpen, !diagnosticOpen, !videoInfoOpen,
-                      !episodesOpen, navigationSelection == nil, clipDraft == nil, Date() >= suppressTapUntil else { return }
+                      !episodesOpen, !queueOpen, navigationSelection == nil, clipDraft == nil, Date() >= suppressTapUntil else { return }
                 if !locked, playback.activeSkip != nil {
                     let inset = PlayerSkipControls.bottomInset(controls: controls, landscape: landscape)
                     // Ignore the skip controls' band regardless of gesture callback order.
@@ -447,7 +479,7 @@ struct PlayerView: View {
                 if locked {
                     HStack { Text("已锁定触控").font(.headline); Spacer(); RoundControl(symbol: "lock.fill", label: "解锁触控") { locked = false } }
                 } else {
-                    topBar
+                    topBar(compact: true)
                     Button("全屏观看", systemImage: "arrow.up.left.and.arrow.down.right") {
                         controlPanelRequested = false
                     }.frame(minHeight: 44).accessibilityIdentifier("player.layout.fullscreen")
@@ -458,8 +490,7 @@ struct PlayerView: View {
                         Text(isEpisode ? "选集" : "播放队列").font(.subheadline.weight(.semibold))
                         ForEach(queue.ordered) { video in
                             Button {
-                                guard video.id != current.id, queue.select(video.id) else { return }
-                                playCurrent(automatic: false)
+                                selectVideo(video.id)
                             } label: {
                                 HStack(spacing: 10) {
                                     Image(systemName: video.id == current.id ? "speaker.wave.2.fill" : "play.circle")
@@ -474,17 +505,64 @@ struct PlayerView: View {
             }.padding(16)
         }.background(GlideTheme.panel).environment(\.colorScheme, .dark).disabled(rotationSave.busy).accessibilityIdentifier("player.controlPanel")
     }
-    private var topBar: some View {
+    private var canSwipe: Bool { clip != nil || channelMode || !isCinema || isEpisode }
+    private func swipePreview(_ delta: Int) -> String? {
+        guard canSwipe else { return nil }
+        if clip != nil {
+            if delta > 0 { return clipCanGoForward ? "下一个片段" : nil }
+            return clipCanGoBack ? "上一个片段" : nil
+        }
+        let target = queue.index + delta
+        guard queue.ordered.indices.contains(target) else { return nil }
+        let item = RecommendationMediaIdentity(queue.ordered[target])
+        return item.episode ?? item.title
+    }
+    private var canShuffle: Bool { clip == nil && !isCinema && !channelMode && showsQueueTransport }
+    private var canOpenQueue: Bool { clip == nil && showsQueueTransport && !expandedPlayer }
+    private func openQueue() {
+        guard canOpenQueue, !locked, !rotationSave.busy else { return }
+        quickMenuHolding = false
+        hideTask?.cancel()
+        queueOpen = true
+    }
+
+    private func topBar(compact: Bool) -> some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 8) {
-                exitAndTitle.frame(minWidth: 125, idealWidth: 125, maxWidth: .infinity)
+                if compact || clip != nil {
+                    exitAndTitle.frame(minWidth: 125, idealWidth: 125, maxWidth: .infinity)
+                } else {
+                    RoundControl(symbol: "chevron.down", label: returnLabel) { exitPlayer() }
+                }
+                if canOpenQueue { queueButton(compact: compact) }
+                Spacer(minLength: 0)
                 headerActions
             }
             VStack(alignment: .leading, spacing: 4) {
-                exitAndTitle
+                HStack {
+                    if compact || clip != nil { exitAndTitle }
+                    else { RoundControl(symbol: "chevron.down", label: returnLabel) { exitPlayer() } }
+                    if canOpenQueue { queueButton(compact: true) }
+                }
                 headerActions.frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
+    }
+
+    private func queueButton(compact: Bool) -> some View {
+        Button(action: openQueue) {
+            HStack(spacing: 7) {
+                Image(systemName: "list.bullet").font(.body.weight(.semibold)).foregroundStyle(GlideTheme.mint)
+                if !compact && !dynamicTypeSize.isAccessibilitySize {
+                    Text("\(queue.index + 1) / \(queue.ordered.count)")
+                        .lineLimit(1).font(.subheadline.weight(.semibold)).monospacedDigit()
+                }
+            }
+            .padding(.horizontal, 12).frame(minWidth: 44, minHeight: 44)
+            .background(.black.opacity(0.4), in: Capsule())
+        }
+        .foregroundStyle(.white).buttonStyle(.plain)
+        .accessibilityIdentifier("player.queue").accessibilityLabel("播放队列").accessibilityValue(playerIdentityDetail)
     }
 
     private var exitAndTitle: some View {
@@ -502,23 +580,25 @@ struct PlayerView: View {
     }
 
     private var headerActions: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 0) {
             if playback.engineDescriptor.capabilities.contains(.pictureInPicture) {
-                RoundControl(symbol: playback.pictureInPicture.active ? "pip.exit" : "pip.enter", label: playback.pictureInPicture.active ? "收起画中画" : "画中画播放") {
+                RoundControl(symbol: playback.pictureInPicture.active ? "pip.exit" : "pip.enter", label: playback.pictureInPicture.active ? "收起画中画" : "画中画播放", bare: true) {
                     playback.pictureInPicture.toggle(); scheduleHideAfterInteraction()
                 }
                 .disabled(!playback.pictureInPicture.possible || playback.pictureInPicture.starting || rotationTurn != .original)
                 .accessibilityIdentifier("player.quick.pip")
                 .accessibilityHint("切换到其他 App 后继续观看；在 Duo 上可将画中画固定到屏幕顶部。")
             }
-            RoundControl(symbol: "rectangle.split.3x3", label: "画面与时刻") { presentNavigation() }
+            RoundControl(symbol: "rectangle.split.3x3", label: "画面与时刻", bare: true) { presentNavigation() }
                 .disabled(playback.navigationPosition == nil)
                 .accessibilityIdentifier("player.navigation")
-            RoundControl(symbol: "lock.open", label: "锁定触控") { locked = true; showHUD("已锁定触控"); scheduleHideAfterInteraction() }
-            RoundControl(symbol: "ellipsis", label: "播放设置") {
+            RoundControl(symbol: "lock.open", label: "锁定触控", bare: true) { locked = true; showHUD("已锁定触控"); scheduleHideAfterInteraction() }
+            RoundControl(symbol: "ellipsis", label: "播放设置", bare: true) {
                 quickMenuHolding = false; hideTask?.cancel(); settingsOpen = true
             }
         }
+        .padding(.horizontal, 3)
+        .background(.black.opacity(0.4), in: Capsule())
     }
     private func exitPlayer() {
         guard !rotationSave.busy || rotationSave.isServerJob else { return }
@@ -973,6 +1053,23 @@ struct PlayerView: View {
             if let clip {
                 Text("片段 " + clip.moment.position.mediaTime + "–" + clip.end.mediaTime).font(.caption).monospacedDigit().foregroundStyle(.white.opacity(0.75)).accessibilityIdentifier("clip.range")
             }
+            if !compact && clip == nil {
+                PlayerNowPlaying(video: current, episodeDetail: isEpisode ? playerIdentityDetail : nil,
+                                 next: queue.canGoForward ? queue.ordered[queue.index + 1] : nil,
+                                 openQueue: openQueue)
+            }
+            if queueLoadError {
+                Button(action: requestExpansion) {
+                    Label(isEpisode ? "剧集列表加载失败，重试" : "剩余视频加载失败，重试", systemImage: "arrow.clockwise")
+                        .font(.subheadline.weight(.medium)).foregroundStyle(.orange)
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 44)
+                        .background(.black.opacity(0.60), in: .capsule)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("player.retryQueue")
+            }
             PlayerLoopStatus(playback: playback)
             PlayerTimeline(playback: playback, identity: current.id, scrubTarget: $scrubTarget,
                            onScrubStart: { quickMenuHolding = false; hideTask?.cancel() }, onScrubEnd: scheduleHideAfterInteraction)
@@ -995,30 +1092,17 @@ struct PlayerView: View {
             }
             if let notice = playback.playbackNotice { Text(notice).font(.caption2).foregroundStyle(GlideTheme.accent).lineLimit(2) }
             if let warning = playback.syncError { Text(warning).font(.caption2).foregroundStyle(.orange).lineLimit(2) }
-            if queueLoadError {
-                Button(isEpisode ? "剧集列表加载失败，重试" : "剩余视频加载失败，重试") { queueReload += 1 }
-                    .font(.caption2).foregroundStyle(.orange).frame(minHeight: 44)
-            }
         }.background {
             GeometryReader { proxy in Color.clear.preference(key: PlayerControlsHeightKey.self, value: proxy.size.height) }
                 .allowsHitTesting(false)
         }
     }
+    private func requestExpansion() {
+        guard clip == nil, current.offlineOnly != true, !channelMode,
+              loadFullQueue != nil || (isEpisode && queue.source.count == 1) else { return }
+        expansion.request(frameReady: playback.frameReady)
+    }
     private func expandQueue() async {
-        guard clip == nil else { queueExpansionComplete = true; return }
-        if current.offlineOnly == true { queueExpansionComplete = true; return }
-        if channelMode { queueExpansionComplete = true; return }
-        guard !queueExpansionComplete else { return }
-        let expandsEpisodes = isEpisode && queue.source.count == 1 && loadFullQueue == nil
-        guard loadFullQueue != nil || expandsEpisodes else { return }
-        queueLoading = true; queueLoadError = false
-        defer { queueLoading = false }
-        // Directory enumeration must not compete with the media request for the first frame.
-        while playback.diagnostic.firstFrameSeconds == nil {
-            guard !Task.isCancelled else { return }
-            guard playback.error == nil else { queueLoadError = true; return }
-            try? await Task.sleep(for: .milliseconds(250))
-        }
         do {
             let complete: [Video]
             if let loadFullQueue { complete = try await loadFullQueue() }
@@ -1038,13 +1122,12 @@ struct PlayerView: View {
             let regular = isEpisode ? complete.filter { current.seasonNumber == 0 ? $0.seasonNumber == 0 : $0.seasonNumber != 0 } : complete
             queue.replaceVideos(regular)
             library.remember(complete)
-            queueExpansionComplete = true
-            if pendingAutomaticAdvance {
-                pendingAutomaticAdvance = false
+            if expansion.finish(currentID: current.id), !playback.isPlaybackRequested {
                 advance(1, automatic: true)
             }
-        } catch is CancellationError { }
-        catch { queueLoadError = true }
+        } catch {
+            if !Task.isCancelled { expansion.fail() }
+        }
     }
     private var playerIdentityDetail:String {
         if clip != nil { return clipPosition }
@@ -1061,14 +1144,14 @@ struct PlayerView: View {
     private func transportControls(compact: Bool) -> some View {
         let interval = PlaybackPreferences.seekInterval
         let seconds = [5.0, 10, 15, 30].contains(interval) ? ".\(Int(interval))" : ""
-        return HStack(spacing: compact ? 4 : 10) {
-            if showsQueueTransport { RoundControl(symbol: "backward.end.fill", label: clip != nil ? "上一个片段" : !channelMode && isEpisode ? "上一集" : "上一个视频") { move(-1) }
+        return HStack(spacing: compact ? 4 : 12) {
+            if showsQueueTransport { RoundControl(symbol: "backward.end.fill", label: clip != nil ? "上一个片段" : !channelMode && isEpisode ? "上一集" : "上一个视频", bare: true) { move(-1) }
                 .disabled(clip != nil ? !clipCanGoBack : !queue.canGoBack).opacity((clip != nil ? clipCanGoBack : queue.canGoBack) ? 1 : 0.3) }
-            RoundControl(symbol: "gobackward" + seconds, label: "快退 \(Int(PlaybackPreferences.seekInterval)) 秒") { playback.seek(playback.time - PlaybackPreferences.seekInterval); scheduleHideAfterInteraction() }
+            RoundControl(symbol: "gobackward" + seconds, label: "快退 \(Int(PlaybackPreferences.seekInterval)) 秒", bare: true) { playback.seek(playback.time - PlaybackPreferences.seekInterval); scheduleHideAfterInteraction() }
             RoundControl(symbol: playback.isPlaybackRequested ? "pause.fill" : "play.fill", label: playback.isPlaybackRequested ? "暂停" : "播放", prominent: true, compact: compact) { playback.toggle(); scheduleHideAfterInteraction() }
                 .accessibilityIdentifier(clip != nil ? "clip.toggle" : "player.toggle")
-            RoundControl(symbol: "goforward" + seconds, label: "快进 \(Int(PlaybackPreferences.seekInterval)) 秒") { playback.seek(playback.time + PlaybackPreferences.seekInterval); scheduleHideAfterInteraction() }
-            if showsQueueTransport { RoundControl(symbol: "forward.end.fill", label: clip != nil ? "下一个片段" : !channelMode && isEpisode ? "下一集" : "下一个视频") { move(1) }
+            RoundControl(symbol: "goforward" + seconds, label: "快进 \(Int(PlaybackPreferences.seekInterval)) 秒", bare: true) { playback.seek(playback.time + PlaybackPreferences.seekInterval); scheduleHideAfterInteraction() }
+            if showsQueueTransport { RoundControl(symbol: "forward.end.fill", label: clip != nil ? "下一个片段" : !channelMode && isEpisode ? "下一集" : "下一个视频", bare: true) { move(1) }
                 .disabled(clip != nil ? !clipCanGoForward : !queue.canGoForward).opacity((clip != nil ? clipCanGoForward : queue.canGoForward) ? 1 : 0.3) }
         }
     }
@@ -1082,7 +1165,7 @@ struct PlayerView: View {
                 Button { quickMenuHolding = false; hideTask?.cancel(); episodesOpen = true } label: {
                     PlayerQuickActionLabel(title: "选集", symbol: "list.bullet.rectangle")
                 }.accessibilityIdentifier("player.episodes")
-            } else if !isCinema && !channelMode && showsQueueTransport {
+            } else if canShuffle {
                 Button { changeMode(queue.mode == .sequential ? .random : .sequential) } label: {
                     PlayerQuickActionLabel(title: queue.mode == .random ? "随机" : "顺序", symbol: queue.mode.symbol)
                 }.accessibilityLabel(queue.mode.title).accessibilityIdentifier("player.mode")
@@ -1113,11 +1196,12 @@ struct PlayerView: View {
         .buttonStyle(.plain)
         .padding(.vertical, compact ? 0 : 5)
         .padding(.horizontal, compact ? 0 : 6)
-        .background(.white.opacity(compact ? 0 : 0.09), in: .rect(cornerRadius: 18))
+        .background(.white.opacity(compact ? 0 : 0.10), in: .capsule)
         .foregroundStyle(.white)
     }
     private func changeMode(_ mode: PlaybackMode) {
         guard !channelMode else { return }
+        expansion.cancelAdvance()
         queue.setMode(mode); preferredMode = mode
         showHUD(mode.title); scheduleHideAfterInteraction()
     }
@@ -1126,20 +1210,25 @@ struct PlayerView: View {
         [current.seasonNumber.map { $0 == 0 ? "特别篇" : "第 \($0) 季" }, current.episodeNumber.map { "第 \($0) 集" }]
             .compactMap { $0 }.joined(separator: " · ")
     }
-    private func selectEpisode(_ id: String) {
-        guard !locked, id != current.id, queue.select(id) else { return }
-        pendingAutomaticAdvance = false
+    private func selectVideo(_ id: String) {
+        guard !locked, !rotationSave.busy, id != current.id, queue.select(id) else { return }
+        expansion.cancelAdvance()
         playCurrent(automatic: false)
     }
     private func advance(_ delta: Int, automatic: Bool) {
         guard !rotationSave.busy else { return }
         guard automatic || !locked else { return }
         if clip != nil { if automatic { onClipCompleted?() } else { onClipMove?(delta) }; return }
-        if !automatic { pendingAutomaticAdvance = false }
+        if !automatic { expansion.cancelAdvance() }
         guard queue.move(delta) else {
             if automatic && channelMode { onQueueFinished?() }
-            if delta > 0 && !queueExpansionComplete && (loadFullQueue != nil || isEpisode && queue.source.count == 1) {
-                if automatic { pendingAutomaticAdvance = true }
+            if delta > 0 && queueLoadError {
+                controls = true
+                showHUD("队列加载失败，请重试")
+                return
+            }
+            if delta > 0 && queueLoading {
+                if automatic { expansion.reachedEnd(of: current.id) }
                 showHUD(isEpisode ? "正在加载下一集…" : "正在加载下一部…")
                 return
             }
@@ -1147,7 +1236,6 @@ struct PlayerView: View {
             showHUD(delta > 0 ? (channelMode ? "频道本次已播完" : isEpisode ? "已经是最后一集" : isCinema ? "已播放完毕" : "本目录已刷完") : (channelMode ? "已经是频道第一条" : isEpisode ? "已经是第一集" : "已经是第一部"))
             return
         }
-        warmupDirection = delta < 0 ? -1 : 1
         playCurrent(automatic: automatic)
     }
     private func playCurrent(automatic: Bool) {
@@ -1155,7 +1243,10 @@ struct PlayerView: View {
         playback.tracks = TrackSelection()
         playback.open(current, library: library, recordsProgress: recordsProgress)
         if !automatic { UISelectionFeedbackGenerator().selectionChanged() }
-        showHUD((isEpisode && !episodePosition.isEmpty ? episodePosition : "\(queue.index + 1) / \(queue.ordered.count)") + " · \(current.title)"); scheduleHide()
+        hudTask?.cancel()
+        hud = nil
+        if !controls { showHUD((isEpisode && !episodePosition.isEmpty ? episodePosition : "\(queue.index + 1) / \(queue.ordered.count)") + " · \(current.title)") }
+        scheduleHide()
     }
     private func showHUD(_ text: String) {
         hudTask?.cancel(); hud = text
@@ -1186,10 +1277,10 @@ struct PlayerView: View {
     }
     private func scheduleHide() {
         hideTask?.cancel()
-        guard !expandedPlayer, !voiceOverEnabled, !quickMenuHolding, controls, scrubTarget == nil, !settingsOpen, !rotationOpen, !subtitleControlsOpen, !diagnosticOpen, !episodesOpen, !videoInfoOpen, navigationSelection == nil, clipDraft == nil, !clipPreparing else { return }
+        guard !expandedPlayer, !voiceOverEnabled, !quickMenuHolding, controls, scrubTarget == nil, !settingsOpen, !rotationOpen, !subtitleControlsOpen, !diagnosticOpen, !episodesOpen, !queueOpen, !videoInfoOpen, navigationSelection == nil, clipDraft == nil, !clipPreparing else { return }
         hideTask = Task {
             try? await Task.sleep(for: .seconds(PlaybackPreferences.controlsDelay))
-            guard !Task.isCancelled, !voiceOverEnabled, !quickMenuHolding, scrubTarget == nil, !settingsOpen, !rotationOpen, !subtitleControlsOpen, !diagnosticOpen, !episodesOpen, !videoInfoOpen, navigationSelection == nil, clipDraft == nil, !clipPreparing, playback.error == nil, playback.isPlaying else { return }
+            guard !Task.isCancelled, !voiceOverEnabled, !quickMenuHolding, scrubTarget == nil, !settingsOpen, !rotationOpen, !subtitleControlsOpen, !diagnosticOpen, !episodesOpen, !queueOpen, !videoInfoOpen, navigationSelection == nil, clipDraft == nil, !clipPreparing, playback.error == nil, playback.isPlaying else { return }
             withAnimation { controls = false }
         }
     }

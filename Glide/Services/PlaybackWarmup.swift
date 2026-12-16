@@ -7,7 +7,6 @@ import UIKit
     struct Target { let video: Video; let server: MediaServer? }
     struct Prepared: PlaybackPreload {
         var engineID: PlaybackEngineID { .avPlayer }
-        let key: String
         let resource: PlaybackResource
         let asset: AVURLAsset
         let loader: AuthenticatedAsset?
@@ -27,16 +26,16 @@ import UIKit
     }
     private let monitor = NWPathMonitor()
     private var networkAllowed = false
-    private var desired: [Target] = []
-    private var prepared: [String: Prepared] = [:]
-    private var attempted = Set<String>()
+    private var desired: [Candidate] = []
+    private var prepared: [Key: Prepared] = [:]
+    private var attempted = Set<Key>()
     private var work: Task<Void, Never>?
     private var deadline: Task<Void, Never>?
     private var expiryTask: Task<Void, Never>?
-    private var workingKey: String?
+    private var workingKey: Key?
     private var token = UUID()
     private var suspended = false
-    private var primaryKey: String?
+    private var primaryKey: Key?
     private var memoryObserver: NSObjectProtocol?
     private var powerObserver: NSObjectProtocol?
     init() {
@@ -57,13 +56,33 @@ import UIKit
             Task { @MainActor in if ProcessInfo.processInfo.isLowPowerModeEnabled { self?.cancel() } }
         }
     }
-    private func key(_ video: Video, _ server: MediaServer?) -> String {
-        // Memory only. Authentication or preference changes cannot reuse a former account's stream.
-        [video.id, server?.address.absoluteString ?? "local", server?.userID ?? "",
-         server.map { Credentials.read($0.id) ?? "" } ?? "", PlaybackPreferences.audioLanguage,
-         PlaybackPreferences.subtitleLanguage, String(PlaybackPreferences.forcedOnly), String(PlaybackPreferences.cellularPlayback)].joined(separator: "\u{1f}")
+    /// Memory only. Compare all fields again at handoff, even if no queue event
+    /// was emitted when the user changed accounts or language preferences.
+    private struct Key: Hashable {
+        let id: String
+        let url: URL?
+        let source: UUID?
+        let address: URL?
+        let user: String?
+        let credential: String?
+        let audio, subtitle: String
+        let forced, cellular: Bool
+    }
+    private struct Candidate {
+        let target: Target
+        let key: Key
+    }
+    private func key(_ video: Video, _ server: MediaServer?, credential: String?) -> Key {
+        Key(id: video.id, url: video.url, source: video.sourceID, address: server?.address,
+            user: server?.userID, credential: credential, audio: PlaybackPreferences.audioLanguage,
+            subtitle: PlaybackPreferences.subtitleLanguage, forced: PlaybackPreferences.forcedOnly,
+            cellular: PlaybackPreferences.cellularPlayback)
+    }
+    private func key(_ video: Video, _ server: MediaServer?) -> Key {
+        key(video, server, credential: server.flatMap { Credentials.read($0.id) })
     }
     func take(_ video: Video, server: MediaServer?) -> Prepared? {
+        guard video.offlineOnly != true, !prepared.isEmpty else { return nil }
         let identity = key(video, server)
         guard let ready = prepared.removeValue(forKey: identity) else { return nil }
         guard ready.expires > Date(), ready.lease?.failed != true else { ready.loader?.cancel(); ready.lease?.dispose(); return nil }
@@ -73,18 +92,32 @@ import UIKit
     }
     func prepare(_ video: Video, server: MediaServer?) async { update([Target(video: video, server: server)]) }
     func update(_ targets: [Target]) {
-        let targets = Array(targets.prefix(PlaybackWarmupPolicy.maximumItems))
-        let keys = Set(targets.map { key($0.video, $0.server) })
-        let primary = targets.first.map { key($0.video, $0.server) }
+        // Build the window once. Scanning it or reacting to NWPath changes
+        // must not repeatedly hit the keychain on the main thread.
+        var credentials: [UUID: String?] = [:]
+        let candidates = targets.prefix(PlaybackWarmupPolicy.maximumItems).map { target in
+            let credential = target.server.flatMap { server -> String? in
+                if let cached = credentials[server.id] { return cached }
+                let value = Credentials.read(server.id)
+                credentials.updateValue(value, forKey: server.id)
+                return value
+            }
+            return Candidate(target: target, key: key(target.video, target.server, credential: credential))
+        }
+        let keys = Set(candidates.map(\.key))
+        let primary = candidates.first?.key
         if primary != primaryKey, let primary { attempted.remove(primary) }
         primaryKey = primary
-        if let workingKey, workingKey != primary { cancelWork() }
+        if let workingKey, workingKey != primary, primary != desired.first?.key {
+            attempted.remove(workingKey)
+            cancelWork()
+        }
         for (identity, entry) in prepared where identity != primary {
             entry.loader?.trimStartupHead(to: PlaybackWarmupPolicy.secondaryHeadBytes)
             if let lease = entry.lease {
                 lease.dispose()
                 if let direct = entry.originalResource {
-                    prepared[identity] = Prepared(key: identity, resource: direct, asset: AVURLAsset(url: direct.url), loader: nil, expires: entry.expires)
+                    prepared[identity] = Prepared(resource: direct, asset: AVURLAsset(url: direct.url), loader: nil, expires: entry.expires)
                 } else { prepared.removeValue(forKey: identity); attempted.remove(identity) }
             }
         }
@@ -93,7 +126,7 @@ import UIKit
             entry.loader?.cancel(); entry.lease?.dispose(); prepared.removeValue(forKey: identity); attempted.remove(identity)
         }
         if let workingKey, !keys.contains(workingKey) { cancelWork() }
-        desired = targets; attempted.formIntersection(keys); suspended = false
+        desired = candidates; attempted.formIntersection(keys); suspended = false
         startNext(); scheduleExpiry()
     }
     private func scheduleExpiry() {
@@ -102,7 +135,7 @@ import UIKit
         expiryTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(max(0.1, expiry.timeIntervalSinceNow)))
             guard !Task.isCancelled, let self else { return }
-            update(desired)
+            update(desired.map(\.target))
         }
     }
     /// Buffering the current video takes precedence; retain completed neighbour bytes.
@@ -114,7 +147,7 @@ import UIKit
             guard let lease = entry.lease else { continue }
             lease.dispose()
             if let direct = entry.originalResource {
-                prepared[identity] = Prepared(key: identity, resource: direct, asset: AVURLAsset(url: direct.url), loader: nil, expires: entry.expires)
+                prepared[identity] = Prepared(resource: direct, asset: AVURLAsset(url: direct.url), loader: nil, expires: entry.expires)
             } else { prepared.removeValue(forKey: identity) }
             attempted.remove(identity)
         }
@@ -143,15 +176,16 @@ import UIKit
     }
 #endif
     private func startNext() {
-        guard !suspended, work == nil, let target = desired.first(where: {
-            let identity = key($0.video, $0.server)
-            let isPrimary = identity == desired.first.map { key($0.video, $0.server) }
+        guard !suspended, work == nil, let candidate = desired.first(where: {
+            let identity = $0.key
+            let isPrimary = identity == primaryKey
             let growth = prepared[identity]?.loader?.startupInfo.map { $0.headBytes < min(PlaybackWarmupPolicy.headBytes, Int(clamping: $0.length)) } ?? false
             let needsBuffer = isPrimary && (prepared[identity]?.resource.prefersSegmentedTransport == true || growth)
-            return eligible($0) && (prepared[identity] == nil || needsBuffer) && !attempted.contains(identity)
+            return !attempted.contains(identity) && (prepared[identity] == nil || needsBuffer) && eligible($0.target)
         }) else { return }
-        let identity = key(target.video, target.server), request = UUID()
-        let primary = desired.first.map { key($0.video, $0.server) } == identity
+        let target = candidate.target, identity = candidate.key, request = UUID()
+        guard identity == key(target.video, target.server) else { cancel(); return }
+        let primary = primaryKey == identity
         let seed = prepared[identity]
         token = request; workingKey = identity; attempted.insert(identity)
         work = Task { [weak self] in
@@ -172,7 +206,7 @@ import UIKit
                       ((PlaybackPreferences.subtitleLanguage.isEmpty && !PlaybackPreferences.forcedOnly) || resource.serverSubtitleStreams.isEmpty) else { return }
                 if resource.prefersSegmentedTransport || resolvedLease != nil {
                     guard primary, let server = target.server, server.kind == .jellyfin else {
-                        prepared[identity] = Prepared(key: identity, resource: resource, asset: AVURLAsset(url: resource.url), loader: nil, expires: Date().addingTimeInterval(PlaybackWarmupPolicy.lifetime))
+                        prepared[identity] = Prepared(resource: resource, asset: AVURLAsset(url: resource.url), loader: nil, expires: Date().addingTimeInterval(PlaybackWarmupPolicy.lifetime))
                         return
                     }
                     let copy: PlaybackResource
@@ -184,7 +218,7 @@ import UIKit
                     let item = AVPlayerItem(asset: asset)
                     item.preferredForwardBufferDuration = PlaybackWarmupPolicy.segmentedSeconds(bitrate: copy.sourceBitrate)
                     lease.player.replaceCurrentItem(with: item)
-                    prepared[identity] = Prepared(key: identity, resource: copy, asset: item.asset as? AVURLAsset ?? asset, loader: nil,
+                    prepared[identity] = Prepared(resource: copy, asset: item.asset as? AVURLAsset ?? asset, loader: nil,
                         expires: Date().addingTimeInterval(PlaybackWarmupPolicy.lifetime), lease: lease, originalResource: resource.isTranscoding ? nil : resource)
                     try await withTaskCancellationHandler {
                         while lease.player.status == .unknown && item.status != .failed {
@@ -198,7 +232,7 @@ import UIKit
                 } else if resource.url.isFileURL {
                     let asset = AVURLAsset(url: resource.url)
                     guard try await asset.load(.isPlayable), !Task.isCancelled, token == request else { return }
-                    prepared[identity] = Prepared(key: identity, resource: resource, asset: asset, loader: nil, expires: Date().addingTimeInterval(PlaybackWarmupPolicy.lifetime))
+                    prepared[identity] = Prepared(resource: resource, asset: asset, loader: nil, expires: Date().addingTimeInterval(PlaybackWarmupPolicy.lifetime))
                 } else if let seed, let loader = seed.loader, let info = loader.startupInfo {
                     let budget = primary ? PlaybackWarmupPolicy.headBytes : PlaybackWarmupPolicy.secondaryHeadBytes
                     var offset = Int64(info.headBytes)
@@ -216,7 +250,7 @@ import UIKit
                     try Task.checkCancellation()
                     guard token == request, let bytes = PlaybackStartupBytes(head: head.data, length: head.length, validator: head.validator, mimeType: head.mimeType) else { return }
                     let loader = AuthenticatedAsset(url: resource.url, headers: resource.headers, allowsCellular: false, startup: bytes)
-                    prepared[identity] = Prepared(key: identity, resource: resource, asset: loader.asset, loader: loader, expires: Date().addingTimeInterval(PlaybackWarmupPolicy.lifetime))
+                    prepared[identity] = Prepared(resource: resource, asset: loader.asset, loader: loader, expires: Date().addingTimeInterval(PlaybackWarmupPolicy.lifetime))
                     let offset = max(Int64(head.data.count), head.length - Int64(PlaybackWarmupPolicy.tailBytes))
                     if offset < head.length {
                         let tail = try await StartupRangeRead.fetch(url: resource.url, headers: resource.headers, offset: offset, count: Int(head.length - offset), validator: head.validator)
@@ -262,11 +296,14 @@ import UIKit
         token = UUID(); work?.cancel(); work = nil; workingKey = nil; deadline?.cancel(); deadline = nil
     }
     private func discardRemote() {
-        for target in desired where !networkPermits(target) && localURL(target) == nil && target.server?.kind != .local {
-            attempted.remove(key(target.video, target.server))
+        for candidate in desired {
+            let target = candidate.target
+            guard !networkPermits(target), localURL(target) == nil, target.server?.kind != .local else { continue }
+            attempted.remove(candidate.key)
+            if workingKey == candidate.key { cancelWork() }
         }
-        if let workingKey, desired.contains(where: { key($0.video, $0.server) == workingKey && localURL($0) == nil && $0.server?.kind != .local && !networkPermits($0) }) { cancelWork() }
-        for (identity, value) in prepared where !value.resource.url.isFileURL && !desired.contains(where: { key($0.video, $0.server) == identity && networkPermits($0) }) {
+        for (identity, value) in prepared where !value.resource.url.isFileURL &&
+            !desired.contains(where: { $0.key == identity && networkPermits($0.target) }) {
             value.loader?.cancel(); value.lease?.dispose(); prepared.removeValue(forKey: identity); attempted.remove(identity)
         }
     }
