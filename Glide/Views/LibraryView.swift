@@ -25,7 +25,8 @@ struct LibraryView: View {
     @State private var selection: PlaySelection?
     @State private var search = ""
     @FocusState private var searchFocused: Bool
-    @State private var favoritesOnly = false
+    @State private var quickFilter: LibraryFilter = .all
+    private var favoritesOnly: Bool { quickFilter == .favorites }
     @AppStorage("library.listView") private var prefersList = false
     private var list: Bool { prefersList || dynamicTypeSize.isAccessibilitySize }
     @AppStorage("playbackMode") private var playbackMode: PlaybackMode = .sequential
@@ -53,15 +54,16 @@ struct LibraryView: View {
     private var folderPresentationKey: String {
         library.scopeKey + ":" + library.contentRevision.uuidString + ":" + library.folderSort.rawValue + ":\(library.folders.count):\(library.directories.count)"
     }
-    private var positionKey: String { library.scopeKey + ":" + homeBrowseView.rawValue + ":" + term + ":" + String(favoritesOnly) }
+    private var positionKey: String { library.scopeKey + ":" + homeBrowseView.rawValue + ":" + term + ":" + quickFilter.rawValue }
     private func restorePosition() { visibleID = library.browserPositions[positionKey] }
 
     private var term: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var usesFilters: Bool { !term.isEmpty || favoritesOnly }
+    private var usesFilters: Bool { !term.isEmpty || quickFilter != .all }
     private var showsDirectories: Bool { library.selectedID != nil && (isLibraryRoot || homeBrowseView == .directories) }
     private var showsVideos: Bool { library.selectedID == nil || (!isLibraryRoot && homeBrowseView == .videos) }
     private var resultScope: LibraryQuery {
-        LibraryQuery(scope: library.scopeKey, term: term, favorites: favoritesOnly ? library.favorites : nil)
+        LibraryQuery(scope: library.scopeKey, term: term, favorites: favoritesOnly ? library.favorites : nil,
+                     positions: quickFilter == .inProgress ? library.positions : nil)
     }
     private var filterKey: LibraryQuery.Request {
         .init(query: resultScope, revision: library.contentRevision, loading: library.loading,
@@ -83,7 +85,7 @@ struct LibraryView: View {
         .onChange(of: library.locationKey) { _, _ in
             rotationInline.end()
             homeBrowseView = .videos
-            search = ""; favoritesOnly = false; restorePosition()
+            search = ""; quickFilter = .all; restorePosition()
         }
         #if DEBUG
         .onAppear {
@@ -142,7 +144,7 @@ struct LibraryView: View {
         GeometryReader { geometry in
             VStack(spacing: 0) {
                 if library.selectedID != nil && !isLibraryRoot {
-                    directoryNavigation.padding(.horizontal, geometry.size.width > 600 ? 32 : 16)
+                    LibraryTrail(library: library).padding(.horizontal, geometry.size.width > 600 ? 32 : 16)
                         .padding(.vertical, 2)
                     Picker("浏览方式", selection: $homeBrowseView) {
                         Text("媒体").tag(HomeBrowseView.videos)
@@ -151,11 +153,16 @@ struct LibraryView: View {
                         .padding(.horizontal, geometry.size.width > 600 ? 32 : 16)
                         .padding(.vertical, 6)
                 }
-                if showsVideos && library.selectedID != nil {
-                    searchBox.padding(.horizontal, geometry.size.width > 600 ? 32 : 16).padding(.vertical, 6)
-                }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
+                        if showsVideos {
+                            let layout = geometry.size.width >= 760 && dynamicTypeSize < .xxLarge
+                                ? AnyLayout(HStackLayout(spacing: 22)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                            layout {
+                                searchBox
+                                LibraryFilters(selection: $quickFilter)
+                            }
+                        }
                         pinnedSection
                         if showsDirectories { folderSection(width: geometry.size.width) }
                         if let error = library.error {
@@ -187,12 +194,6 @@ struct LibraryView: View {
                         }
                         if showsVideos {
                             videoHeading
-                            if rotationInline.active {
-                                Text("点选缩略图勾选视频，长按可预览方向。")
-                                    .font(.caption).foregroundStyle(.secondary).frame(maxWidth:.infinity,minHeight:44,alignment:.leading)
-                            }
-                        }
-                        if showsVideos {
                             if filtering && filtered.isEmpty {
                                 ProgressView("正在搜索当前范围…已读取 \(searchedCount) 个视频")
                                     .font(.caption).frame(maxWidth: .infinity).padding(24).accessibilityIdentifier("search.loading")
@@ -204,20 +205,20 @@ struct LibraryView: View {
                             } else if library.loading && filtered.isEmpty { ProgressView(library.browseOptions.sort.isFileSize ? "正在按文件大小排序 · 已读取 \(library.scannedVideoCount) 个" : "正在读取媒体库…").frame(maxWidth: .infinity).padding(30) }
                             else if filtered.isEmpty && library.error == nil {
                                 ContentUnavailableView {
-                                    Label(favoritesOnly ? "此范围还没有收藏" : term.isEmpty ? "这里还没有视频" : "没有匹配的视频",
+                                    Label(!term.isEmpty ? "没有匹配的视频" : quickFilter.emptyTitle,
                                           systemImage: favoritesOnly ? "heart" : "film")
                                 } description: {
                                     Text(usesFilters ? "试试其他关键词，或清除当前筛选。" : "检查媒体库权限，或换一个文件夹。")
                                 } actions: {
                                     if usesFilters {
-                                        Button("清除筛选") { favoritesOnly = false; search = "" }
+                                        Button("清除筛选") { quickFilter = .all; search = "" }
                                             .accessibilityIdentifier("library.clearFilters")
                                     } else {
                                         Button("管理媒体来源") { sheet = .sources }
                                     }
                                 }
                             } else {
-                                AdaptiveMediaGrid(minimum: geometry.size.width > 600 ? 160 : library.selectedID == nil ? 136 : 100,
+                                AdaptiveMediaGrid(minimum: geometry.size.width > 600 ? 185 : 136,
                                                   rowSpacing: list ? 10 : 20, singleColumn: list) {
                                     ForEach(filtered) { video in
                                         videoCard(video).id("video:" + video.id)
@@ -279,8 +280,12 @@ struct LibraryView: View {
         }
         .onChange(of: library.scopeKey) { _, _ in cancelPreparation(); queueError = nil }
         .onChange(of: library.browseOptions) { _, _ in visibleID = nil }
-        .onChange(of: search) { _, _ in visibleID = nil }
-        .onChange(of: favoritesOnly) { _, _ in visibleID = nil }
+        .onChange(of: resultScope) { _, _ in
+            cancelPreparation()
+            queueError = nil
+            visibleID = nil
+        }
+        .onChange(of: quickFilter) { _, _ in searchFocused = false }
         .onDisappear { cancelPreparation() }
         .overlay { preparationOverlay }
         .alert("无法准备播放队列", isPresented: Binding(get: { queueError != nil }, set: { if !$0 { queueError = nil } })) { Button("知道了") { queueError = nil } } message: { Text(queueError ?? "") }
@@ -335,7 +340,7 @@ struct LibraryView: View {
     private var searchBox: some View {
         HStack {
             Image(systemName: "magnifyingglass").foregroundStyle(GlideTheme.muted)
-            TextField(library.browseOptions.includesDescendants ? "搜索当前目录及子目录" : "搜索当前层的视频", text: $search)
+            TextField(library.selectedID == nil ? "搜索演示短片" : library.browseOptions.includesDescendants ? "搜索当前目录及子目录" : "搜索当前层的视频", text: $search)
                 .textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.search)
                 .focused($searchFocused).onSubmit { searchFocused = false }.accessibilityIdentifier("library.search")
             if !search.isEmpty { Button { search = "" } label: { Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44).contentShape(Rectangle()) }.accessibilityLabel("清除搜索") }
@@ -347,8 +352,8 @@ struct LibraryView: View {
         guard showsVideos, usesFilters, !isLibraryRoot, !library.loading, resultKey != key else { return }
         searchedCount = 0; searchError = nil
         do {
-            try await Task.sleep(for: .milliseconds(300))
-            let all = try await library.collectPlaybackVideos(search: query) { count in
+            if !query.isEmpty { try await Task.sleep(for: .milliseconds(250)) }
+            let all = try await library.searchCandidates(for: query) { count in
                 if key == filterKey { searchedCount = count }
             }
             let matches = try await key.query.matches(all)
@@ -387,7 +392,7 @@ struct LibraryView: View {
     private func startPlayback(selected: Video? = nil, useFilters: Bool = false) {
         cancelPreparation()
         let id = UUID(), scope = library.scopeKey, name = library.currentDirectoryName, mode = playbackMode
-        let query = useFilters ? term : "", favorites = useFilters && favoritesOnly ? library.favorites : nil
+        let filter = useFilters ? resultScope : LibraryQuery(scope: scope, term: "", favorites: nil)
         if useFilters && usesFilters && resultKey == filterKey {
             guard !resultVideos.isEmpty else { return }
             selection = PlaySelection(queue: PlaybackQueue(videos: resultVideos, mode: mode, startID: selected?.id), scopeName: name)
@@ -409,12 +414,11 @@ struct LibraryView: View {
         preparationTask = Task {
             defer { if preparationID == id { preparing = false; preparationTask = nil; preparationID = nil } }
             do {
-                var videos = try await library.collectPlaybackVideos(search: query) { count in
+                var videos = try await library.collectPlaybackVideos(search: filter.term) { count in
                     if preparationID == id { preparedCount = count }
                 }
                 try Task.checkCancellation()
                 guard preparationID == id, scope == library.scopeKey else { return }
-                let filter = LibraryQuery(scope: scope, term: query, favorites: favorites)
                 if filter.enabled { videos = try await filter.matches(videos) }
                 guard !Task.isCancelled, preparationID == id, scope == library.scopeKey else { return }
                 guard !videos.isEmpty else { throw MediaError.message("当前范围中没有符合条件的视频。") }
@@ -422,29 +426,6 @@ struct LibraryView: View {
             } catch {
                 if !Task.isCancelled, preparationID == id { queueError = error.localizedDescription }
             }
-        }
-    }
-    @ViewBuilder private var directoryNavigation: some View {
-        if library.hasParent {
-            HStack(spacing:8) {
-                Button { Task { await library.back() } } label: {
-                    Image(systemName:"arrow.turn.up.left").frame(width:44,height:44)
-                }.accessibilityLabel("返回上一级目录").accessibilityIdentifier("directory.back")
-                if library.selectedServer?.kind.isCatalogSource == true {
-                    ScrollView(.horizontal,showsIndicators:false) {
-                        HStack(spacing:6) {
-                            Button("媒体库") { Task { await library.jump(to:0) } }.frame(minHeight:44)
-                            ForEach(Array(library.jellyPath.enumerated()),id:\.element.id) { depth,folder in
-                                Image(systemName:"chevron.right").font(.system(size:8))
-                                Button(folder.name) { Task { await library.jump(to:depth+1) } }.lineLimit(1).frame(minHeight:44)
-                            }
-                        }
-                    }
-                } else {
-                    Text(library.path.map(\.lastPathComponent).joined(separator:" / ")).lineLimit(1).truncationMode(.middle)
-                }
-                Spacer(minLength:0)
-            }.font(.caption).foregroundStyle(.secondary)
         }
     }
     @ViewBuilder private func folderSection(width: CGFloat) -> some View {
@@ -490,12 +471,19 @@ struct LibraryView: View {
         }
         if library.hasMoreFolders { Button("加载更多目录") { Task { await library.moreFolders() } }.font(.subheadline) }
     }
+    private var headingDetail: String {
+        if rotationInline.active {
+            return rotationInline.selected.isEmpty ? "点选视频，长按可预览" : "点下方已选清单可复核"
+        }
+        if usesFilters { return "\(filtered.count) 个结果" }
+        return library.selectedID == nil ? "原创演示 · 可离线播放" : "\(library.total) 个视频 · \(library.browseOptions.scopeTitle)"
+    }
     private var videoHeading: some View {
         let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 4))
         return layout {
             VStack(alignment:.leading,spacing:4) {
-                Text(favoritesOnly ? "收藏视频":term.isEmpty ? "全部视频":"搜索结果").font(GlideTheme.Typography.sectionTitle)
-                Text(usesFilters ? "\(filtered.count) 个结果":library.selectedID == nil ? "原创演示 · 可离线播放":"\(library.total) 个视频 · \(library.browseOptions.scopeTitle)")
+                Text(term.isEmpty ? quickFilter.heading : "搜索结果").font(GlideTheme.Typography.sectionTitle)
+                Text(headingDetail)
                     .font(.caption).foregroundStyle(.secondary).lineLimit(2)
             }.frame(maxWidth:.infinity,alignment:.leading).accessibilityIdentifier("videos.heading")
             HStack(spacing: dynamicTypeSize.isAccessibilitySize ? 20 : 2) {
@@ -532,7 +520,7 @@ struct LibraryView: View {
                     Task { await library.setBrowseOptions(options) }
                 })) { ForEach(VideoSort.allCases) { sort in Label(sort.title,systemImage:sort.symbol).tag(sort) } }.accessibilityIdentifier("library.videoSort")
             }
-            Toggle("只看收藏",isOn:$favoritesOnly)
+            Toggle("只看收藏", isOn: Binding(get: { favoritesOnly }, set: { quickFilter = $0 ? .favorites : .all }))
             Picker("播放顺序",selection:$playbackMode) {
                 ForEach(PlaybackMode.allCases) { mode in Label(mode.title,systemImage:mode.symbol).tag(mode) }
             }.accessibilityIdentifier("queue.mode")

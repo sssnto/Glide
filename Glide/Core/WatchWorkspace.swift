@@ -29,7 +29,9 @@ struct LibraryQuery: Equatable {
     let term: String
     let favorites: Set<String>?
 
-    var enabled: Bool { !term.isEmpty || favorites != nil }
+    var positions: [String: Double]? = nil
+
+    var enabled: Bool { !term.isEmpty || favorites != nil || positions != nil }
 
     struct Request: Equatable {
         let query: LibraryQuery
@@ -44,6 +46,7 @@ struct LibraryQuery: Equatable {
         for (index, video) in videos.enumerated() {
             if index.isMultiple(of: 128) { try Task.checkCancellation() }
             if let favorites, !favorites.contains(video.id) { continue }
+            if let positions, !WatchProgress.canResume(position: positions[video.id] ?? video.resume, duration: video.duration) { continue }
             if term.isEmpty || video.title.localizedCaseInsensitiveContains(term) { result.append(video) }
         }
         return result
@@ -84,6 +87,20 @@ struct WatchLineup {
     let videos: [Video]
     let index: Int
     var following: ArraySlice<Video> { videos.dropFirst(index + 1) }
+
+    // Never build preview views for an entire remote directory.
+    var previewIndices: Range<Int> { index..<min(index + 5, videos.count) }
+
+    func focusing(_ offset: Int) -> Self {
+        guard videos.indices.contains(offset) else { return self }
+        return Self(scope: scope, videos: videos, index: offset)
+    }
+
+    private init(scope: Scope, videos: [Video], index: Int) {
+        self.scope = scope
+        self.videos = videos
+        self.index = index
+    }
 
     init(lead: Video, directory: [Video], episodes: [String: [Video]]) {
         if let key = ContinuousWatching.seriesKey(lead) {

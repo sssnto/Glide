@@ -97,6 +97,7 @@
 		88EB11E1C3A3A2E1EBE23B15 /* Glide/Services/PlaybackPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1CD7D3E610F1423AA6DF331 /* Glide/Services/PlaybackPreferences.swift */; };
 		89A001E7E8964E5E80A2B05C /* Glide/Views/CatalogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84E64E4554E3A4F3B9BCE64D /* Glide/Views/CatalogView.swift */; };
 		89CE92216022821CF74E8761 /* Glide/Core/WatchWorkspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EF650CCB1E182D47C59FF26 /* Glide/Core/WatchWorkspace.swift */; };
+		91CFBAD1BA8FA689843C8EF8 /* Glide/Core/MediaBatchSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55F5DCAA64B88963C4D50011 /* Glide/Core/MediaBatchSelection.swift */; };
 		8AD3D208A88B5D1E6AE3CFCC /* MobileVLCKit.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 56644A1673F13999A040DC55 /* MobileVLCKit.xcframework */; };
 		8D2A4797B46F415993B48790 /* Glide/Services/Compatibility/WebDAVPlaybackBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 621891529D5048E69DB43717 /* Glide/Services/Compatibility/WebDAVPlaybackBridge.swift */; };
 		8E486767F2CFA5E821D7ECF8 /* Glide/Core/SubtitleMemoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 036FDFF7F7DE0B692A6D5596 /* Glide/Core/SubtitleMemoryStore.swift */; };
@@ -117,6 +118,7 @@
 		A12EFED512AAB7388CC21001 /* Glide/Core/PlaybackWarmupPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A12EFED512AAB7388CC21002 /* Glide/Core/PlaybackWarmupPolicy.swift */; };
 		A1A62AD09712495696945EE7 /* Glide/Services/JellyfinRotationQAView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A74BA1D3702443C9AAFA643 /* Glide/Services/JellyfinRotationQAView.swift */; };
 		A3CB12EF25359B59043B8CD5 /* Glide/Views/RotationQueueView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E77FBC3AE2F6F2E8FBA6F27 /* Glide/Views/RotationQueueView.swift */; };
+		71A950410F49FED5DC56A70B /* Glide/Views/MediaSelectionBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8382522E286C28302D137650 /* Glide/Views/MediaSelectionBar.swift */; };
 		A52D5E31B3DB2CD112FCB292 /* Glide/Services/DuoQAView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31700EA42FD20545C4C05F47 /* Glide/Services/DuoQAView.swift */; };
 		A5E685A2AB26968D8022BB16 /* AudioToolbox.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D03BEAE5ACD60F6CFADAAA6A /* AudioToolbox.framework */; };
 		A6A9A259AE67C00AA9FE5991 /* Glide/Views/SourcesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3D6FB927E870567722BA7C0 /* Glide/Views/SourcesView.swift */; };
@@ -137,6 +139,7 @@
 		BC785C9D37473F02CD258FD2 /* Glide/Views/TimelinePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7AC315EF2D2E4F80B3E4E25 /* Glide/Views/TimelinePreview.swift */; };
 		BEC22994B25EAE002C91E353 /* Glide/Views/DownloadsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 523D1112864C447E05FDE029 /* Glide/Views/DownloadsView.swift */; };
 		BEC9895E7CD59401433424F9 /* Glide/Views/LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD1615754FB7D1A905E5BFAA /* Glide/Views/LibraryView.swift */; };
+		C9F6941646377A7FE009CDE8 /* Glide/Views/LibraryNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 072FDB076CB85525326A7205 /* Glide/Views/LibraryNavigation.swift */; };
 		C06FA6D1EF7B50D89D4ECC20 /* Glide/Services/AuthenticatedAsset.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2582C0EE99F293CECA7AB18C /* Glide/Services/AuthenticatedAsset.swift */; };
 		C12EE787B7B145F5DBDC36FC /* Glide/Views/UnifiedLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44DBE171A00E58D4DA7A211E /* Glide/Views/UnifiedLibraryView.swift */; };
 		C174BDBD887C5BE98CFFF6F7 /* Glide/Services/ASSSubtitle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E4F059F310EC257E0166B46 /* Glide/Services/ASSSubtitle.swift */; };
@@ -281,7 +284,9 @@
 		4DFFD94745173472A3ADFAE9 /* Glide/Resources/PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = Glide/Resources/PrivacyInfo.xcprivacy; sourceTree = SOURCE_ROOT; };
 		4E67B0ED50C6C6EFE99670AF /* Glide/Views/ClipLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Views/ClipLibraryView.swift; sourceTree = SOURCE_ROOT; };
 		4E77FBC3AE2F6F2E8FBA6F27 /* Glide/Views/RotationQueueView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Views/RotationQueueView.swift; sourceTree = "<group>"; };
+		8382522E286C28302D137650 /* Glide/Views/MediaSelectionBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Views/MediaSelectionBar.swift; sourceTree = "<group>"; };
 		4EF650CCB1E182D47C59FF26 /* Glide/Core/WatchWorkspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Core/WatchWorkspace.swift; sourceTree = SOURCE_ROOT; };
+		55F5DCAA64B88963C4D50011 /* Glide/Core/MediaBatchSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Core/MediaBatchSelection.swift; sourceTree = SOURCE_ROOT; };
 		50AAA6B7AFDF8585C360BE6B /* Glide/Core/UnifiedLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Core/UnifiedLibrary.swift; sourceTree = SOURCE_ROOT; };
 		517A35591EA2533C52569E87 /* Glide/Core/ViewingDiscovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Core/ViewingDiscovery.swift; sourceTree = "<group>"; };
 		51AD4671C03D4B839392999D /* Glide/Services/Compatibility/GlideVLCFrameExtractor.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Glide/Services/Compatibility/GlideVLCFrameExtractor.h; sourceTree = SOURCE_ROOT; };
@@ -374,6 +379,7 @@
 		CB33A96D716C68716F195046 /* Glide/Services/DualSubtitleQAProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Services/DualSubtitleQAProbe.swift; sourceTree = SOURCE_ROOT; };
 		CBE9D86841EC3708EE367AEB /* Glide/Core/PGSSubtitle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Core/PGSSubtitle.swift; sourceTree = SOURCE_ROOT; };
 		CD1615754FB7D1A905E5BFAA /* Glide/Views/LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Views/LibraryView.swift; sourceTree = SOURCE_ROOT; };
+		072FDB076CB85525326A7205 /* Glide/Views/LibraryNavigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Views/LibraryNavigation.swift; sourceTree = SOURCE_ROOT; };
 		CD1996DD533565EC6FE82F1C /* Glide/Core/PlaybackSkip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Core/PlaybackSkip.swift; sourceTree = SOURCE_ROOT; };
 		CE4EBC183219CC1C98AD64EE /* Glide/Services/VideoNavigationQAProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Services/VideoNavigationQAProbe.swift; sourceTree = SOURCE_ROOT; };
 		CF2BF7B4770C434DAED6EC41 /* Glide/Services/Compatibility/GlideVLCFrameExtractor.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = Glide/Services/Compatibility/GlideVLCFrameExtractor.m; sourceTree = SOURCE_ROOT; };
@@ -453,6 +459,7 @@
 				9A74BA1D3702443C9AAFA643 /* Glide/Services/JellyfinRotationQAView.swift */,
 				655EFEA55B504D3FBDF1C8E6 /* Glide/Services/JellyfinRotationClient.swift */,
 				4E77FBC3AE2F6F2E8FBA6F27 /* Glide/Views/RotationQueueView.swift */,
+				8382522E286C28302D137650 /* Glide/Views/MediaSelectionBar.swift */,
 				4029843D367E8EFDE151107F /* Glide/Services/RotationQueueStore.swift */,
 				491FACEF65C26159CBC56260 /* Glide/Core/RotationQueue.swift */,
 				0AF111FD51C9444FBAAB281E /* Glide/Core/JellyfinRotation.swift */,
@@ -554,9 +561,11 @@
 				75F24394A9DFC4FE6381222B /* Glide/Views/PlayerTimeline.swift */,
 				D4665A6C84E41B7B11425724 /* Glide/Views/WatchSpotlight.swift */,
 				4EF650CCB1E182D47C59FF26 /* Glide/Core/WatchWorkspace.swift */,
+				55F5DCAA64B88963C4D50011 /* Glide/Core/MediaBatchSelection.swift */,
 				84E64E4554E3A4F3B9BCE64D /* Glide/Views/CatalogView.swift */,
 				523D1112864C447E05FDE029 /* Glide/Views/DownloadsView.swift */,
 				CD1615754FB7D1A905E5BFAA /* Glide/Views/LibraryView.swift */,
+				072FDB076CB85525326A7205 /* Glide/Views/LibraryNavigation.swift */,
 				5B0FF3A2D2ECA8A545CF0E78 /* Glide/Views/PersonMediaView.swift */,
 				39B02A04C19ABBC7B4524A72 /* Glide/Views/PersonalLibraryView.swift */,
 				84BC83AB31913AAE638DBED4 /* Glide/Views/PinnedDirectoriesView.swift */,
@@ -799,6 +808,7 @@
 				A1A62AD09712495696945EE7 /* Glide/Services/JellyfinRotationQAView.swift in Sources */,
 				77FD8FE7135D49AA8B7B7680 /* Glide/Services/JellyfinRotationClient.swift in Sources */,
 				A3CB12EF25359B59043B8CD5 /* Glide/Views/RotationQueueView.swift in Sources */,
+				71A950410F49FED5DC56A70B /* Glide/Views/MediaSelectionBar.swift in Sources */,
 				C31DE7FFCD81A1D4368C8059 /* Glide/Services/RotationQueueStore.swift in Sources */,
 				07ACE4D271FA55E16A5ADEE6 /* Glide/Core/RotationQueue.swift in Sources */,
 				468FE1FD4E4C44068DD1B60C /* Glide/Core/JellyfinRotation.swift in Sources */,
@@ -907,9 +917,11 @@
 				416CE722C80FFA9C31815B10 /* Glide/Views/PlayerTimeline.swift in Sources */,
 				20328AA89B39FFC8F0905A2B /* Glide/Views/WatchSpotlight.swift in Sources */,
 				89CE92216022821CF74E8761 /* Glide/Core/WatchWorkspace.swift in Sources */,
+				91CFBAD1BA8FA689843C8EF8 /* Glide/Core/MediaBatchSelection.swift in Sources */,
 				89A001E7E8964E5E80A2B05C /* Glide/Views/CatalogView.swift in Sources */,
 				BEC22994B25EAE002C91E353 /* Glide/Views/DownloadsView.swift in Sources */,
 				BEC9895E7CD59401433424F9 /* Glide/Views/LibraryView.swift in Sources */,
+				C9F6941646377A7FE009CDE8 /* Glide/Views/LibraryNavigation.swift in Sources */,
 				D15E48D90E27B54FBE6564D4 /* Glide/Views/PersonMediaView.swift in Sources */,
 				CD63F28388C5702BE490BA12 /* Glide/Views/PersonalLibraryView.swift in Sources */,
 				288928410B66C925BB65B3CC /* Glide/Views/PinnedDirectoriesView.swift in Sources */,
@@ -990,7 +1002,7 @@
 				CLANG_ENABLE_OBJC_ARC = YES;
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				DEVELOPMENT_TEAM = FR9RTRV9BC;
 				GENERATE_INFOPLIST_FILE = NO;
 				GLIDE_DISPLAY_NAME = "Glide 兼容验证";
@@ -1045,7 +1057,7 @@
 				CLANG_ENABLE_OBJC_ARC = YES;
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				DEVELOPMENT_TEAM = FR9RTRV9BC;
 				GENERATE_INFOPLIST_FILE = NO;
 				GLIDE_DISPLAY_NAME = Glide;
@@ -1085,7 +1097,7 @@
 				CLANG_ENABLE_OBJC_ARC = YES;
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				DEVELOPMENT_TEAM = FR9RTRV9BC;
 				GENERATE_INFOPLIST_FILE = NO;
 				GLIDE_DISPLAY_NAME = Glide;

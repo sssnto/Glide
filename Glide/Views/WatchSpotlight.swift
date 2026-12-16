@@ -11,14 +11,135 @@ struct GlideWordmark: View {
     }
 }
 
-struct WatchSpotlight: View {
+struct WatchStage: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let lineup: WatchLineup
+    let lead: Video
+    let resume: ContinueWatchingItem?
+    let library: LibraryStore
+    let wide: Bool
+    let showQueue: (WatchLineup) -> Void
+    let play: (Video, WatchLineup, Double) -> Void
+
+    @State private var focus: String?
+
+    private var current: Int {
+        lineup.previewIndices.first { lineup.videos[$0].id == focus } ?? lineup.index
+    }
+
+    private func preview(_ index: Int) -> Video {
+        index == lineup.index ? lead : library.watchVideo(lineup.videos[index])
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if lineup.previewIndices.count > 1 {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 0) {
+                        ForEach(lineup.previewIndices, id: \.self) { index in
+                            spotlight(index).containerRelativeFrame(.horizontal)
+                                .accessibilityHidden(current != index).id(lineup.videos[index].id)
+                        }
+                    }.scrollTargetLayout()
+                }
+                .scrollIndicators(.hidden)
+                .scrollTargetBehavior(.paging)
+                .scrollPosition(id: $focus)
+                .clipShape(.rect(cornerRadius: 25))
+            } else {
+                spotlight(lineup.index)
+            }
+            if lineup.videos.count > 1 { previews }
+        }
+    }
+
+    private func spotlight(_ index: Int) -> some View {
+        let item = preview(index)
+        let group = lineup.focusing(index)
+        return WatchSpotlight(video: item, resume: index == lineup.index ? resume : nil, library: library,
+                              wide: wide, loadCover: abs(index - current) <= 1,
+                              showQueue: lineup.videos.count > 1 ? { showQueue(group) } : nil,
+                              play: { play(item, group, $0) })
+    }
+
+    private var previews: some View {
+        VStack(spacing: 9) {
+            HStack {
+                Text(lineup.scope == .series ? "选集" : "队列预览").font(.headline)
+                Text("\(current + 1) / \(lineup.videos.count)").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                Spacer()
+                Button { showQueue(lineup.focusing(current)) } label: {
+                    Label("播放队列", systemImage: "list.bullet").font(.subheadline.weight(.semibold))
+                        .frame(minHeight: 44).contentShape(.rect)
+                }.accessibilityLabel("播放队列")
+            }
+            if lineup.previewIndices.count > 1 {
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal) {
+                        HStack(alignment: .top, spacing: 11) {
+                            ForEach(lineup.previewIndices, id: \.self) { index in
+                                let video = preview(index)
+                                WatchPreviewTile(video: video, library: library, selected: current == index) {
+                                    withAnimation(reduceMotion ? nil : .snappy) { focus = video.id }
+                                }.id(video.id)
+                            }
+                        }
+                    }
+                    .scrollIndicators(.hidden)
+                    .onChange(of: focus) { _, id in
+                        if let id { withAnimation(reduceMotion ? nil : .snappy) { proxy.scrollTo(id) } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct WatchPreviewTile: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let video: Video
+    let library: LibraryStore
+    let selected: Bool
+    let select: () -> Void
+
+    var body: some View {
+        let identity = RecommendationMediaIdentity(video)
+        Button(action: select) {
+            VStack(alignment: .leading, spacing: 6) {
+                VideoArtwork(video: video, server: library.servers.first { $0.id == video.sourceID })
+                    .aspectRatio(1.75, contentMode: .fit)
+                    .clipShape(.rect(cornerRadius: 10))
+                    .overlay(alignment: .bottomTrailing) {
+                        if video.duration > 0, video.duration.isFinite {
+                            Text(video.duration.mediaTime).font(.caption2.monospacedDigit().bold()).foregroundStyle(.white)
+                                .padding(.horizontal, 5).padding(.vertical, 3)
+                                .background(.black.opacity(0.65), in: .rect(cornerRadius: 5)).padding(5)
+                        }
+                    }
+                    .padding(4)
+                    .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(selected ? GlideTheme.accent : .clear, lineWidth: 2.5) }
+                Text(identity.episode ?? identity.title).lineLimit(2).font(.subheadline.weight(.semibold))
+                    .foregroundStyle(selected ? GlideTheme.accent : .primary).padding(.horizontal, 4)
+            }
+            .containerRelativeFrame(.horizontal) { width, _ in
+                typeSize.isAccessibilitySize ? width * 0.68 : min(210, max(112, (width - 22) / 3))
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain).accessibilityLabel("预览，" + (identity.episode ?? identity.title))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("watch.preview." + video.id)
+    }
+}
+
+private struct WatchSpotlight: View {
     let video: Video
     let resume: ContinueWatchingItem?
     let library: LibraryStore
     let wide: Bool
+    let loadCover: Bool
     let showQueue: (() -> Void)?
-    let restart: () -> Void
-    let action: () -> Void
+    let play: (Double) -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
     private var server: MediaServer? { library.servers.first { $0.id == video.sourceID } }
@@ -59,8 +180,8 @@ struct WatchSpotlight: View {
                 .accessibilityIdentifier("watch.favorite")
             }
             Spacer(minLength: wide ? 74 : 45)
-            Button(action: action) {
-                VStack(alignment: .leading, spacing: 8) {
+            Button { play(position) } label: {
+                VStack(alignment: .leading, spacing: 10) {
                     Text(identity.title)
                         .font(.system(wide ? .largeTitle : .title, design: .rounded, weight: .bold))
                         .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
@@ -91,10 +212,15 @@ struct WatchSpotlight: View {
         }
         .buttonStyle(.plain).foregroundStyle(.white)
         .padding(wide ? 24 : 18)
-        .frame(minHeight: wide ? 310 : 258)
+        .frame(minHeight: wide ? 350 : 294)
         .fixedSize(horizontal: false, vertical: true)
         .background {
-            VideoArtwork(video: video, server: server).accessibilityHidden(true)
+            // Keep the layout stable while limiting large artwork requests to adjacent pages.
+            Group {
+                if loadCover { VideoArtwork(video: video, server: server) }
+                else { GlideTheme.ink }
+            }
+                .accessibilityHidden(true)
                 .overlay {
                     LinearGradient(stops: [
                         .init(color: .black.opacity(0.10), location: 0),
@@ -103,11 +229,11 @@ struct WatchSpotlight: View {
                         .init(color: GlideTheme.ink.opacity(0.98), location: 1)
                     ], startPoint: .top, endPoint: .bottom)
                 }
-                .contentShape(.rect).onTapGesture(perform: action)
+                .contentShape(.rect).onTapGesture { play(position) }
         }
         .clipShape(.rect(cornerRadius: 25))
         .contextMenu {
-            if position > 0 { Button("从头播放", systemImage: "gobackward", action: restart) }
+            if position > 0 { Button("从头播放", systemImage: "gobackward") { play(0) } }
             if let showQueue { Button("查看播放队列", systemImage: "list.bullet", action: showQueue) }
             Button(isFavorite ? "取消收藏" : "收藏视频", systemImage: "heart") { library.toggleFavorite(video) }
             if let resume {
@@ -186,23 +312,6 @@ struct WatchShelf: View {
                     }
                 }.scrollTargetLayout()
             }.scrollTargetBehavior(.viewAligned)
-        }
-    }
-}
-
-struct WatchNext: View {
-    let lineup: WatchLineup
-    let library: LibraryStore
-    let showAll: () -> Void
-    let pick: (Video) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            WorkspaceHeading(title: lineup.scope == .series ? "下一集" : "接下来",
-                             actionTitle: "播放队列", action: showAll)
-            ForEach(lineup.following.prefix(3)) { video in
-                WatchQueueRow(video: library.watchVideo(video), library: library, current: false) { pick(video) }
-            }
         }
     }
 }

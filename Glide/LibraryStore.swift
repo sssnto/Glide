@@ -520,7 +520,15 @@ final class LibraryStore {
         saveLocation(); restoreBrowseOptions(); clearContents(); await restoreOrReload()
     }
     func jump(to depth: Int) async {
-        retainContents(); jellyPath = Array(jellyPath.prefix(depth)); saveLocation(); restoreBrowseOptions(); clearContents(); await restoreOrReload()
+        guard let server = selectedServer, depth >= 0,
+              depth < (server.kind.isFileSource ? path.count : jellyPath.count) else { return }
+        retainContents()
+        if server.kind.isFileSource { path = Array(path.prefix(depth)) }
+        else { jellyPath = Array(jellyPath.prefix(depth)) }
+        saveLocation()
+        restoreBrowseOptions()
+        clearContents()
+        await restoreOrReload()
     }
     private func saveLocation() {
         guard let id = selectedID else { return }
@@ -612,6 +620,15 @@ final class LibraryStore {
         } catch { if generation == loadID { self.error = error.localizedDescription } }
     }
     /// Collect the complete playback queue independently of preview pagination.
+    func searchCandidates(for term: String, progress: (Int) -> Void) async throws -> [Video] {
+        // A complete scan already represents this exact directory, recursion and sort.
+        if selectedServer?.kind.isFileSource == true, contentsKey == snapshotKey,
+           !loading, !scanStopped, error == nil, !hasMore {
+            return videos
+        }
+        return try await collectPlaybackVideos(search: term, progress: progress)
+    }
+
     func collectPlaybackVideos(search: String = "", progress: (Int) -> Void) async throws -> [Video] {
         guard let server = selectedServer else { return videos }
         let options = browseOptions

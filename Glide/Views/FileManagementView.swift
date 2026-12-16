@@ -14,6 +14,7 @@ struct FileOperationComposer: View {
     let server: MediaServer
     let operation: FileOperation
     let videos: [Video]
+    var onSubmitted: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
     @State private var inspection: [FileActionInspection] = []
     @State private var destination: FileDestination?
@@ -29,7 +30,7 @@ struct FileOperationComposer: View {
             && (operation != .move || destination != nil)
     }
     var body: some View {
-        let lookup = Dictionary(inspection.map { ($0.itemId, $0) }, uniquingKeysWith: { first, _ in first })
+        let lookup = Dictionary(inspection.map { ($0.itemId.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
         NavigationStack {
             List {
                 Section {
@@ -50,7 +51,7 @@ struct FileOperationComposer: View {
                         HStack(alignment: .top, spacing: 12) {
                             VideoPreviewArtwork(video: video, server: server).frame(width: 48, height: 68).clipShape(.rect(cornerRadius: 7))
                             VStack(alignment: .leading, spacing: 5) {
-                                let check = video.remoteID.flatMap { lookup[$0] }
+                                let check = video.remoteID.flatMap { lookup[$0.lowercased()] }
                                 Text(check?.title.isEmpty == false ? check!.title : video.title).font(.subheadline).lineLimit(3)
                                 if let code = check?.errorCode { Text(FileManagementFailure.message(code)).font(.caption).foregroundStyle(.orange) }
                                 else if let check { Text("视频文件 · \(check.relatedFiles) 个外挂字幕").font(.caption).foregroundStyle(.secondary) }
@@ -65,7 +66,7 @@ struct FileOperationComposer: View {
                     }
                 }
             }.navigationTitle(operation.title).navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.disabled(submitting) } }
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.disabled(submitting).accessibilityIdentifier("files.cancel") } }
                 .safeAreaInset(edge: .bottom) {
                     Button(submitting ? "正在提交…" : operation == .move ? "移动到此目录" : "删除到回收目录", role: operation == .trash ? .destructive : nil) { confirming = true }
                         .buttonStyle(.borderedProminent).frame(maxWidth: .infinity, minHeight: 44).padding().background(.bar)
@@ -73,6 +74,7 @@ struct FileOperationComposer: View {
                 }
         }.interactiveDismissDisabled(submitting)
             .task { await prepare() }
+            .onChange(of: destination?.id) { _, _ in requestID = UUID() }
             .sheet(isPresented: $choosingFolder) { FileDestinationPicker(server: server, selection: $destination) }
             .confirmationDialog(operation == .move ? "移动这 \(videos.count) 个视频？" : "删除这 \(videos.count) 个原视频？", isPresented: $confirming, titleVisibility: .visible) {
                 Button(operation == .move ? "在服务器移动" : "删除到服务器回收目录", role: .destructive) { Task { await submit() } }
@@ -88,7 +90,8 @@ struct FileOperationComposer: View {
         defer { loading = false }
         do {
             _ = try await FileManagementClient(server: server).capability()
-            inspection = try await FileManagementClient(server: server).inspect(videos)
+            let checks = try await FileManagementClient(server: server).inspect(videos)
+            inspection = try FileActionInspection.ordered(checks, for: videos)
         } catch { self.error = error.localizedDescription }
     }
     private func submit() async {
@@ -98,6 +101,7 @@ struct FileOperationComposer: View {
             let request = FileActionRequest(requestId: requestID, operation: operation, items: inspection.map(\.item), destinationId: destination?.id)
             let batch = try await library.fileActions.submit(request, server: server)
             receipt = FileBatchReceipt(batch: batch)
+            onSubmitted()
         } catch { self.error = error.localizedDescription }
     }
 }

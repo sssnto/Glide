@@ -16,6 +16,32 @@ struct WatchWorkspaceTests {
         #expect(feed.shelf.map(\.id) == ["3","4"])
     }
 
+    @Test func previewWindowNeverReordersOrExpandsTheQueue() {
+        let clips = (0..<100).map { video(String($0)) }
+        let lineup = WatchLineup(lead: clips[7], directory: clips, episodes: [:])
+        #expect(Array(lineup.previewIndices) == [7,8,9,10,11])
+        let picked = lineup.focusing(9)
+        #expect(picked.index == 9)
+        #expect(picked.videos == clips)
+        #expect(picked.following.first?.id == "10")
+        #expect(lineup.focusing(-1).index == 7)
+        #expect(lineup.focusing(100).index == 7)
+        #expect(lineup.focusing(99).previewIndices.count == 1)
+        let lone = WatchLineup(lead: video("other"), directory: clips, episodes: [:])
+        #expect(lone.previewIndices == 0..<1)
+    }
+
+    @Test func unfinishedUsesLocalPositionOverRemoteProgressAndCombinesWithSearch() async throws {
+        var values = ["a","b","c","d","e"].map(video)
+        for i in values.indices { values[i].duration = 100; values[i].resume = 12 }
+        values[4].title = "Other"
+        let filter = LibraryQuery(scope: "test", term: "clip", favorites: nil,
+                                  positions: ["a": 0, "b": 96, "c": 5])
+        #expect(filter.enabled)
+        let filtered = try await filter.matches(values)
+        #expect(filtered.map(\.id) == ["c","d"])
+    }
+
     @Test func emptyAndFirstLaunchRemainPlayable() {
         #expect(WatchWorkspace(history: [], current: []).lead == nil)
         let feed = WatchWorkspace(history: [], current: (0..<20).map { video(String($0)) })

@@ -144,18 +144,13 @@ struct DiscoveryHomeView: View {
                 }
                 if let video = feed.lead {
                     let queue = library.lineup(for: video)
-                    let start = feed.resume?.finished == true ? 0 : startPosition(video)
-                    WatchSpotlight(video: video, resume: feed.resume, library: library, wide: wide,
-                        showQueue: queue.videos.count > 1 ? { sheet = .lineup(queue) } : nil,
-                        restart: { playing = selection(video, queue: queue, start: 0) },
-                        action: { playing = selection(video, queue: queue, start: start) })
+                    WatchStage(lineup: queue, lead: video, resume: feed.resume, library: library, wide: wide,
+                               showQueue: { sheet = .lineup($0) }) { item, lineup, start in
+                        playing = selection(item, queue: lineup, start: start)
+                    }.id(video.id)
                     if !wide { WatchShortcuts(library: library, store: store, wide: false) }
                     if library.error != nil { offline }
-                    if !queue.following.isEmpty {
-                        WatchNext(lineup: queue, library: library, showAll: { sheet = .lineup(queue) }) { next in
-                            playing = selection(next, queue: queue, start: startPosition(next))
-                        }
-                    } else if !feed.shelf.isEmpty {
+                    if queue.following.isEmpty, !feed.shelf.isEmpty {
                         WatchShelf(title: library.selectedID == nil ? "演示短片" : library.currentDirectoryName,
                                    videos: feed.shelf, library: library, actionTitle: "查看片库", open: openLibrary, play: play)
                     }

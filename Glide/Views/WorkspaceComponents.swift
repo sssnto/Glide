@@ -45,22 +45,22 @@ struct WatchShortcuts: View {
         let layout = stacked ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
         layout {
             NavigationLink { TimePickView(library: library, store: store) } label: {
-                ShortcutLabel(symbol: "timer", title: "按时间选片", detail: "按剩余时间挑一部", stacked: stacked)
+                ShortcutLabel(tint: .indigo, symbol: "timer", title: "按时间选片", detail: "按剩余时间挑一部", stacked: stacked)
             }.accessibilityIdentifier("discovery.time.open")
             NavigationLink { WorkspaceChannelsView(library: library, store: store) } label: {
-                ShortcutLabel(symbol: "play.rectangle.on.rectangle", title: "我的频道",
+                ShortcutLabel(tint: GlideTheme.accent, symbol: "play.rectangle.on.rectangle", title: "我的频道",
                               detail: store.channels.isEmpty ? "编排连续播放" : "\(store.channels.count) 个频道", stacked: stacked)
             }.accessibilityIdentifier("workspace.channels")
             NavigationLink { StreamLinksView(library: library) } label: {
-                ShortcutLabel(symbol: "link", title: "链接播放", detail: "网址或 STRM 文件", stacked: stacked)
+                ShortcutLabel(tint: .orange, symbol: "link", title: "链接播放", detail: "网址或 STRM 文件", stacked: stacked)
             }.accessibilityIdentifier("workspace.links")
         }
         .buttonStyle(.plain)
-        .background(stacked ? Color.clear : GlideTheme.panel, in: .rect(cornerRadius: 18))
     }
 }
 
 private struct ShortcutLabel: View {
+    let tint: Color
     let symbol: String
     let title: String
     let detail: String
@@ -70,7 +70,8 @@ private struct ShortcutLabel: View {
         let layout = stacked ? AnyLayout(HStackLayout(spacing: 14)) : AnyLayout(VStackLayout(spacing: 8))
         layout {
             Image(systemName: symbol).font(.title3.weight(.medium))
-                .foregroundStyle(GlideTheme.accent).dynamicTypeSize(...DynamicTypeSize.xxxLarge).frame(width: 32, height: 26)
+                .foregroundStyle(tint).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .frame(width: 40, height: 40).background(tint.opacity(0.12), in: .circle)
             VStack(alignment: stacked ? .leading : .center, spacing: 5) {
                 Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                 if stacked { Text(detail).font(.caption).foregroundStyle(.secondary) }
@@ -82,7 +83,7 @@ private struct ShortcutLabel: View {
         }
         .padding(.horizontal, stacked ? 14 : 4).padding(.vertical, 12)
         .frame(maxWidth: .infinity, minHeight: stacked ? 70 : 64)
-        .background(stacked ? GlideTheme.panel : Color.clear, in: .rect(cornerRadius: 17))
+        .background(GlideTheme.panel, in: .rect(cornerRadius: 17))
         .contentShape(.rect).accessibilityElement(children: .combine)
     }
 }
@@ -165,11 +166,11 @@ struct WatchWelcome: View {
                     Text("本机与外接存储").font(GlideTheme.Typography.sectionTitle)
                     VStack(spacing: 0) {
                         Button { mounting = true } label: {
-                            ShortcutLabel(symbol: "folder.badge.plus", title: "添加文件夹", detail: "从原位置播放，不复制视频", stacked: true)
+                            ShortcutLabel(tint: GlideTheme.accent, symbol: "folder.badge.plus", title: "添加文件夹", detail: "从原位置播放，不复制视频", stacked: true)
                         }.accessibilityIdentifier("welcome.folder")
                         Divider().padding(.leading, 60)
                         Button { importing = true } label: {
-                            ShortcutLabel(symbol: "square.and.arrow.down", title: "导入视频", detail: "将所选文件复制到 Glide", stacked: true)
+                            ShortcutLabel(tint: GlideTheme.accent, symbol: "square.and.arrow.down", title: "导入视频", detail: "将所选文件复制到 Glide", stacked: true)
                         }.accessibilityIdentifier("welcome.import")
                     }
                     .background(GlideTheme.panel, in: .rect(cornerRadius: 17)).buttonStyle(.plain)

@@ -4740,3 +4740,164 @@ extension GlideUITests {
         XCTAssertEqual(status.label, "相邻视频预加载验证通过")
     }
 }
+
+extension GlideUITests {
+    @MainActor private func beta2Demo() throws -> XCUIApplication {
+        guard ProcessInfo.processInfo.environment["GLIDE_V2_FIXTURE"] == "1" else { throw XCTSkip("Demo bundle only") }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--glide-v2-preview", "-appAppearance", "light", "-controlsDelay", "120"]
+        app.launch()
+        XCTAssertTrue(app.buttons["workspace.resume.demo-0"].waitForExistence(timeout: 18))
+        return app
+    }
+
+    @MainActor func testV3PreviewAndPlay() throws {
+        let app = try beta2Demo()
+        let first = app.buttons["workspace.resume.demo-0"]
+        let second = app.buttons["workspace.featured.demo-1"]
+        workspaceShot("Beta2 Home", app)
+        first.swipeLeft()
+        XCTAssertTrue(second.waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["watch.preview.demo-1"].isSelected)
+        XCTAssertFalse(app.otherElements["player.canvas"].exists)
+        app.buttons["watch.preview.demo-0"].tap()
+        XCTAssertTrue(first.waitForExistence(timeout: 6))
+        XCTAssertTrue(first.label.contains("00:04"))
+        app.buttons["watch.preview.demo-1"].tap()
+        XCTAssertTrue(second.waitForExistence(timeout: 6))
+        workspaceShot("Beta2 Preview", app)
+        second.tap()
+        let canvas = app.otherElements["player.canvas"].firstMatch
+        clipWaitLabel(canvas, contains: "已显示画面", seconds: 18)
+        XCTAssertTrue(canvas.label.contains("落日海岸"))
+        XCTAssertTrue(app.buttons["上一个视频"].exists && app.buttons["下一个视频"].exists)
+        app.buttons["返回观看"].tap()
+        XCTAssertTrue(app.buttons["watch.favorite"].waitForExistence(timeout: 7))
+    }
+
+    @MainActor func testV3LibraryFiltersAndPlayback() throws {
+        let app = try beta2Demo()
+        let unfinished = app.buttons["library.filter.inProgress"]
+        workspaceOpen(app.buttons.matching(identifier: "片库").firstMatch, until: unfinished)
+        let a = app.buttons["video.demo-0"], b = app.buttons["video.demo-1"]
+        XCTAssertTrue(a.waitForExistence(timeout: 6))
+        workspaceShot("Beta2 Library", app)
+        unfinished.tap()
+        XCTAssertTrue(b.waitForNonExistence(timeout: 6))
+        XCTAssertTrue(a.waitForExistence(timeout: 6))
+        app.buttons["library.filter.favorites"].tap()
+        XCTAssertTrue(b.waitForExistence(timeout: 6))
+        XCTAssertFalse(a.exists)
+        let search = app.textFields["library.search"]
+        search.tap()
+        search.typeText("no-match\n")
+        XCTAssertTrue(app.buttons["library.clearFilters"].waitForExistence(timeout: 8))
+        XCTAssertFalse(b.exists)
+        app.buttons["清除搜索"].tap()
+        XCTAssertTrue(b.waitForExistence(timeout: 8))
+        XCTAssertFalse(a.exists)
+        workspaceShot("Beta2 Favorites", app)
+        app.buttons["demo.play"].tap()
+        let canvas = app.otherElements["player.canvas"].firstMatch
+        clipWaitLabel(canvas, contains: "已显示画面", seconds: 18)
+        XCTAssertTrue(canvas.label.contains("落日海岸"))
+        XCTAssertFalse(app.buttons["下一个视频"].exists && app.buttons["下一个视频"].isEnabled)
+    }
+
+    @MainActor func testV3DirectoryAndBatchReview() throws {
+        guard ProcessInfo.processInfo.environment["GLIDE_WORKSPACE_FIXTURE"] == "1" else { throw XCTSkip("Loopback only") }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--glide-jellyfin-fixture", "--glide-ui-audit", "-appAppearance", "light"]
+        app.launch()
+        let root = app.buttons["folder.fixture-library"]
+        let jump = app.buttons["directory.jump.0"]
+        if !root.waitForExistence(timeout: 5) {
+            if app.buttons["catalog.back"].exists { app.buttons["catalog.back"].tap() }
+            else if jump.waitForExistence(timeout: 6) { jump.tap() }
+        }
+        XCTAssertTrue(root.waitForExistence(timeout: 10))
+        root.tap()
+        let a = app.buttons["video.demo0"], b = app.buttons["video.demo1"]
+        XCTAssertTrue(a.waitForExistence(timeout: 10))
+        let directories = app.segmentedControls["library.contentView"].buttons["目录"]
+        directories.tap()
+        let nested = app.buttons["folder.fixture-parent"]
+        XCTAssertTrue(nested.waitForExistence(timeout: 7))
+        nested.tap()
+        XCTAssertTrue(app.buttons["directory.jump.1"].waitForExistence(timeout: 8))
+        workspaceShot("Beta2 Breadcrumb", app)
+        jump.tap()
+        XCTAssertTrue(root.waitForExistence(timeout: 8))
+        root.tap()
+        XCTAssertTrue(a.waitForExistence(timeout: 10))
+        app.buttons["rotation.inline.begin"].tap()
+        XCTAssertTrue(app.buttons["rotation.inline.selectAll"].waitForExistence(timeout: 5))
+        a.tap()
+        b.tap()
+        let review = app.buttons["rotation.inline.review"]
+        clipWaitLabel(review, contains: "2", seconds: 5)
+        let direction = app.buttons["rotation.inline.direction"]
+        XCTAssertTrue(direction.waitForExistence(timeout: 5))
+        XCTAssertLessThan(direction.frame.height, 65, "The rotation direction must fit on one line at default type size.")
+        XCTAssertTrue(app.buttons["files.trash"].isHittable)
+        workspaceShot("Beta2 Selection", app)
+        app.buttons["library.filter.inProgress"].tap()
+        XCTAssertTrue(a.waitForNonExistence(timeout: 6))
+        review.tap()
+        let remove = app.buttons["selection.remove.demo0"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 6))
+        workspaceShot("Beta2 Review", app)
+        remove.tap()
+        XCTAssertTrue(app.buttons["selection.remove.demo1"].exists)
+        app.buttons["selection.done"].tap()
+        clipWaitLabel(review, contains: "1", seconds: 6)
+        for action in ["files.move", "files.trash"] {
+            app.buttons[action].tap()
+            let cancel = app.buttons["files.cancel"]
+            XCTAssertTrue(cancel.waitForExistence(timeout: 6))
+            cancel.tap()
+            XCTAssertTrue(review.waitForExistence(timeout: 6))
+            XCTAssertTrue(review.label.contains("1"))
+        }
+        app.buttons["library.filter.all"].tap()
+        XCTAssertTrue(b.waitForExistence(timeout: 8))
+        XCTAssertEqual(b.value as? String, "已选择")
+        XCTAssertEqual(a.value as? String, "未选择")
+        app.buttons["rotation.inline.cancelBottom"].tap()
+        XCTAssertTrue(app.buttons["rotation.inline.begin"].waitForExistence(timeout: 5))
+        jump.tap()
+        XCTAssertTrue(root.waitForExistence(timeout: 8))
+    }
+}
+
+extension GlideUITests {
+    @MainActor func testV3LocalFolderJumpAndSearch() throws {
+        guard ProcessInfo.processInfo.environment["GLIDE_WORKSPACE_FIXTURE"] == "1" else { throw XCTSkip("Local QA only") }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--glide-local-fixture", "--glide-ui-audit", "-appAppearance", "light"]
+        app.launch()
+        let child = app.buttons.matching(NSPredicate(format: "identifier ENDSWITH %@", ":local:子目录/第二片段.mp4")).firstMatch
+        XCTAssertTrue(child.waitForExistence(timeout: 20))
+        let directories = app.segmentedControls["library.contentView"].buttons["目录"]
+        directories.tap()
+        let folder = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'folder.' AND label CONTAINS '子目录'")).firstMatch
+        XCTAssertTrue(folder.waitForExistence(timeout: 8))
+        folder.tap()
+        let jump = app.buttons["directory.jump.0"]
+        XCTAssertTrue(jump.waitForExistence(timeout: 8))
+        XCTAssertEqual(jump.label, "本地验证目录")
+        workspaceShot("Beta2 Local Path", app)
+        jump.tap()
+        let parent = app.buttons.matching(NSPredicate(format: "identifier ENDSWITH %@", ":local:本地片段.mp4")).firstMatch
+        XCTAssertTrue(parent.waitForExistence(timeout: 10))
+        let search = app.textFields["library.search"]
+        search.tap()
+        search.typeText("mp4\n")
+        XCTAssertTrue(child.waitForExistence(timeout: 8))
+        XCTAssertTrue(parent.waitForExistence(timeout: 8))
+        XCTAssertFalse(jump.exists)
+    }
+}

@@ -209,29 +209,54 @@ struct RotationBatchDetail: View {
 
 /// Selection stays in the owning media grid; no second list or eager library scan.
 @MainActor @Observable final class RotationInlineSelection {
-    private(set) var active=false
-    private(set) var selected:[String:Video]=[:]
-    var turns=1
-    var submitting=false
-    var error:String?
-    private(set) var requestID=UUID()
-    func begin(_ video:Video?=nil) {
-        active=true;selected=[:];turns=1;error=nil;requestID=UUID()
-        if let video { selected[video.id]=video }
+    private(set) var active = false
+    private(set) var selected = MediaBatchSelection()
+    var turns = 1 {
+        didSet { if turns != oldValue { requestID = UUID() } }
     }
-    func end() { guard !submitting else { return };active=false;selected=[:];error=nil }
-    func contains(_ video:Video)->Bool { selected[video.id] != nil }
-    func toggle(_ video:Video) {
-        if selected[video.id] != nil { selected[video.id]=nil }
-        else if selected.count<1000 { selected[video.id]=video }
-        else { error="每个队列最多选择 1,000 个视频，请分批处理。" }
+    var submitting = false
+    var error: String?
+    private(set) var requestID = UUID()
+
+    func begin(_ video: Video? = nil) {
+        guard !submitting else { return }
+        active = true
+        clear()
+        turns = 1
+        if let video { selectLoaded([video]) }
     }
-    func selectLoaded(_ videos:[Video]) {
-        let merged=Set(selected.keys).union(videos.map(\.id))
-        guard merged.count<=1000 else { error="已加载的视频超过 1,000 个，请筛选或手动选择后分批处理。";return }
-        for video in videos where video.remoteID != nil && video.offlineOnly != true && video.streamLinkID == nil { selected[video.id]=video }
+
+    func end() {
+        guard !submitting else { return }
+        clear()
+        active = false
     }
-    func clear() { selected=[:] }
+
+    func contains(_ video: Video) -> Bool { selected.contains(video) }
+
+    func toggle(_ video: Video) {
+        guard active, !submitting else { return }
+        if selected.contains(video) {
+            selected.remove(video)
+            requestID = UUID()
+        } else { selectLoaded([video]) }
+    }
+
+    func selectLoaded(_ videos: [Video]) {
+        guard active, !submitting else { return }
+        let before = selected.count
+        do {
+            try selected.add(videos)
+            if before != selected.count { requestID = UUID() }
+        } catch { self.error = error.localizedDescription }
+    }
+
+    func clear() {
+        guard !submitting else { return }
+        selected = MediaBatchSelection()
+        error = nil
+        requestID = UUID()
+    }
 }
 
 struct RotationSelectionMark: View {
@@ -262,35 +287,8 @@ struct RotationInlineControls: ViewModifier {
         content.disabled(selection.submitting)
             .safeAreaInset(edge:.bottom,spacing:0) {
                 if selection.active {
-                    VStack(spacing:8) {
-                        HStack {
-                            Text("已选 \(selection.selected.count) 个").font(.subheadline.weight(.medium)).monospacedDigit()
-                            Spacer(minLength:8)
-                            Button("全选已加载") { selection.selectLoaded(loaded) }.font(.caption).frame(minHeight:44)
-                                .disabled(loaded.isEmpty).accessibilityLabel("全选已加载的 \(loaded.count) 个视频").accessibilityIdentifier("rotation.inline.selectAll")
-                            Button("清空") { selection.clear() }.font(.caption).frame(minWidth:44,minHeight:44).disabled(selection.selected.isEmpty)
-                            Button("取消") { selection.end() }.font(.caption).frame(minWidth:44,minHeight:44).accessibilityIdentifier("rotation.inline.cancelBottom")
-                        }
-                        HStack(spacing:10) {
-                            Picker("旋转方向",selection:Binding(get:{selection.turns},set:{selection.turns=$0})) {
-                                Text("顺时针 90°").tag(1);Text("旋转 180°").tag(2);Text("逆时针 90°").tag(3)
-                            }.pickerStyle(.menu).labelsHidden().frame(minHeight:44).accessibilityIdentifier("rotation.inline.direction")
-                            Spacer(minLength:0)
-                            Button(selection.submitting ? "正在提交…":"旋转并保存") { confirming=true }
-                                .font(.subheadline.weight(.semibold)).frame(minHeight:44).buttonStyle(.borderedProminent)
-                                .disabled(selection.selected.isEmpty || selection.submitting || server == nil)
-                                .accessibilityIdentifier("rotation.batch.submit")
-                        }
-                        if selection.selected.count > 500 { Text("移动和删除每批最多 500 个视频，请减少选择。").font(.caption).foregroundStyle(.secondary) }
-                        if server?.kind == .jellyfin, loaded.contains(where: { $0.mediaType == "Video" }) {
-                            HStack(spacing: 12) {
-                                Button("移动", systemImage: "folder") { presentFiles(.move) }.buttonStyle(.bordered)
-                                    .accessibilityIdentifier("files.move")
-                                Button("删除", systemImage: "trash", role: .destructive) { presentFiles(.trash) }.buttonStyle(.bordered)
-                                    .accessibilityIdentifier("files.trash")
-                            }.controlSize(.large).frame(maxWidth: .infinity).disabled(selection.selected.isEmpty || selection.selected.count > 500 || selection.selected.values.contains(where: { $0.mediaType != "Video" }))
-                        }
-                    }.padding(.horizontal,16).padding(.vertical,10).background(.bar)
+                    MediaSelectionBar(selection: selection, loaded: loaded, server: server,
+                                      confirmRotation: { confirming = true }, files: presentFiles)
                         .disabled(selection.submitting)
                 }
             }
@@ -301,8 +299,11 @@ struct RotationInlineControls: ViewModifier {
             .alert("无法加入旋转队列",isPresented:Binding(get:{selection.error != nil},set:{if !$0 {selection.error=nil}})) {
                 Button("知道了") { selection.error=nil }
             } message: { Text(selection.error ?? "") }
-            .sheet(item: $fileOperation, onDismiss: { selection.end() }) { value in
-                if let server { FileOperationComposer(library: library, server: server, operation: value.operation, videos: value.videos) }
+            .sheet(item: $fileOperation) { value in
+                if let server {
+                    FileOperationComposer(library: library, server: server, operation: value.operation, videos: value.videos,
+                                          onSubmitted: { selection.end() })
+                }
             }
             .sheet(item:$receipt) { value in
                 NavigationStack {
@@ -312,11 +313,12 @@ struct RotationInlineControls: ViewModifier {
             }
     }
     @MainActor private func presentFiles(_ operation: FileOperation) {
-        fileOperation = FileOperationPresentation(operation: operation, videos: selection.selected.values.sorted { $0.id < $1.id })
+        guard server?.kind == .jellyfin, selection.selected.supportsFiles else { return }
+        fileOperation = FileOperationPresentation(operation: operation, videos: selection.selected.videos)
     }
     @MainActor private func submit() async {
         guard let server,!selection.submitting,!selection.selected.isEmpty else { return }
-        let videos=selection.selected.values.sorted { $0.id<$1.id },turns=selection.turns,requestID=selection.requestID
+        let videos=selection.selected.videos,turns=selection.turns,requestID=selection.requestID
         selection.submitting=true;selection.error=nil
         do {
             let result=try await library.rotationQueue.submit(server,videos:videos,turns:turns,requestID:requestID)
