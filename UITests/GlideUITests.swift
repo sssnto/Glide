@@ -5259,7 +5259,14 @@ extension GlideUITests {
         add(landscape)
         XCTAssertGreaterThan(app.buttons["angles.audio.A"].frame.midX, app.buttons["angles.audio.B"].frame.midX)
         XCUIDevice.shared.press(.home)
-        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 6))
+        // Home can leave the outer display in the foreground. In that case
+        // switch apps explicitly and verify a real transition before resuming.
+        if !app.wait(for: .runningBackground, timeout: 2) && app.state == .runningForeground {
+            XCUIApplication(bundleIdentifier: "com.apple.Preferences").activate()
+        }
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 3)
+                      || app.wait(for: .runningBackgroundSuspended, timeout: 6),
+                      "Unexpected state before resume: \(app.state.rawValue)")
         app.activate()
         try checkAngles(app, "paused", offset: 0.1)
         app.buttons["angles.close"].tap()
