@@ -11,6 +11,11 @@ def prepare(root):
         target=root/(name+'.mp4')
         if not target.exists():
             subprocess.run(['ffmpeg','-hide_banner','-loglevel','error','-y','-f','lavfi','-i',f'testsrc2=size={size}:rate=24','-t','18','-c:v','libx264','-threads','2','-preset','ultrafast','-b:v',rate,'-g','48','-keyint_min','48','-sc_threshold','0','-pix_fmt','yuv420p','-movflags','+faststart',str(target)],check=True)
+    # Simulate a direct stream whose audio clock runs without a displayable video frame.
+    silent = root / 'no-frame.mp4'
+    if not silent.exists():
+        subprocess.run(['ffmpeg','-hide_banner','-loglevel','error','-y','-f','lavfi','-i',
+                        'anullsrc=r=48000:cl=stereo','-t','18','-c:a','aac','-movflags','+faststart',str(silent)],check=True)
     hls=root/'hls';hls.mkdir(exist_ok=True)
     if not (hls/'media.m3u8').exists():
         subprocess.run(['ffmpeg','-hide_banner','-loglevel','error','-y','-i',str(root/'segmented.mp4'),'-c','copy','-hls_time','2','-hls_list_size','0','-hls_playlist_type','vod','-hls_segment_filename',str(hls/'segment%03d.ts'),str(hls/'media.m3u8')],check=True)
@@ -45,7 +50,15 @@ def serve(root):
                         return self.send(503, headers={'Retry-After': '1'})
                 source={'Id':item+'-'+run_id+'-source','Container':'mp4','SupportsDirectPlay':not is4k,'SupportsDirectStream':True,'Bitrate':14_000_000 if is4k else 2_500_000,'MediaStreams':[{'Type':'Video','Index':0,'Codec':'h264','CodecTag':'avc1','Width':3840 if is4k else 1280,'Height':2160 if is4k else 720,'BitRate':14_000_000 if is4k else 2_500_000,'AverageFrameRate':24}], 'TranscodingUrl':'/hls/'+item+'-'+run_id+'/master.m3u8?VideoCodec=copy&AllowVideoStreamCopy=true&PlaySessionId='+uuid.uuid4().hex}
                 self.send(200,json.dumps({'PlaySessionId':uuid.uuid4().hex,'MediaSources':[source]}).encode(),delay=.4)
-            elif path.startswith('/Sessions'):self.send(204)
+            elif path.startswith('/Sessions'):
+                report = json.loads(raw or b'{}')
+                item = report.get('ItemId', '')
+                if item.startswith('no-frame-'):
+                    with lock:
+                        metrics.setdefault('first-report/' + item, report['PositionTicks'])
+                        if report.get('PlayMethod') == 'DirectPlay':
+                            metrics['direct-report/' + item] = report['PositionTicks']
+                self.send(204)
             else:self.send(404)
         def do_GET(self):
             path=urlsplit(self.path).path;count(path)
@@ -63,6 +76,7 @@ def serve(root):
                 return self.send(404)
             if path.startswith('/Videos/') and path.endswith('/stream'):
                 file=root/('segmented.mp4' if path.split('/')[2].startswith('segmented') else 'direct.mp4')
+                if path.split('/')[2].startswith('no-frame-'):file=root/'no-frame.mp4'
                 data=file.read_bytes();request=self.headers.get('Range')
                 headers={'Accept-Ranges':'bytes','ETag':'"'+file.stem+'-authored-v1"'}
                 if not request:return self.send(200,data,'video/mp4',headers,delay=.7)

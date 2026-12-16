@@ -5063,6 +5063,60 @@ extension GlideUITests {
 }
 
 extension GlideUITests {
+    @MainActor func testFirstFrameTimeoutPreservesPosition() async throws {
+        try await checkFirstFrameTimeout(resumeAndSeek: false)
+    }
+
+    @MainActor func testFirstFrameTimeoutAfterPausedSeek() async throws {
+        try await checkFirstFrameTimeout(resumeAndSeek: true)
+    }
+
+    @MainActor private func checkFirstFrameTimeout(resumeAndSeek: Bool) async throws {
+        guard ProcessInfo.processInfo.environment["GLIDE_FEED_FIXTURE"] == "1" else { throw XCTSkip("Loopback fixture only") }
+        let app = XCUIApplication()
+        continueAfterFailure = false
+        app.launchArguments = ["--glide-feed-warmup-ui", "--glide-no-frame", "--glide-v3-timing",
+                               "-controlsDelay", "60", "-preferredAudioLanguage", "", "-preferredSubtitleLanguage", ""]
+        if resumeAndSeek { app.launchArguments += ["--glide-resume-four", "-seekInterval", "5"] }
+        app.launch()
+        let canvas = app.otherElements["player.canvas"].firstMatch
+        let elapsed = app.staticTexts["player.elapsed"].firstMatch
+        XCTAssertTrue(elapsed.waitForExistence(timeout: 10))
+        try await Task.sleep(for: .seconds(3))
+        XCTAssertEqual(elapsed.label, resumeAndSeek ? "00:04" : "00:00")
+        let target = resumeAndSeek ? 9 : 0
+        if resumeAndSeek {
+            let toggle = app.buttons["player.toggle"].firstMatch
+            toggle.tap()
+            XCTAssertEqual(toggle.label, "播放")
+            app.buttons["快进 5 秒"].firstMatch.tap()
+            XCTAssertEqual(elapsed.label, "00:09")
+            toggle.tap()
+        }
+        let preparing = canvas.value as? String ?? ""
+        XCTAssertTrue(preparing.contains("opens=1;firstMS=-1;muted=true;"), preparing)
+        clipWaitLabel(canvas, contains: "已显示画面", seconds: 26)
+        let recovered = canvas.value as? String ?? ""
+        XCTAssertTrue(recovered.contains("opens=2;"), recovered)
+        XCTAssertTrue(recovered.contains("muted=false;timeout=true;"), recovered)
+        let start = String(format: "00:%02d", target)
+        let advanced = String(format: "00:%02d", target + 3)
+        XCTAssertTrue(elapsed.label >= start && elapsed.label < advanced, elapsed.label)
+        let moving = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label >= %@", advanced), object: elapsed)
+        XCTAssertEqual(XCTWaiter.wait(for: [moving], timeout: 6), .completed)
+        let (data, _) = try await URLSession.shared.data(from: URL(string: "http://127.0.0.1:8797/debug/metrics")!)
+        let metrics = try JSONDecoder().decode([String: Int].self, from: data)
+        let title = canvas.label
+        let ids = metrics.keys.compactMap { key -> String? in
+            guard key.hasPrefix("first-report/no-frame-") else { return nil }
+            let id = String(key.dropFirst("first-report/".count))
+            return title.contains(id) ? id : nil
+        }
+        let id = try XCTUnwrap(ids.first)
+        XCTAssertNil(metrics["direct-report/" + id])
+        XCTAssertEqual(metrics["first-report/" + id], target * 10_000_000)
+    }
+
     @MainActor func testV3PlaybackInfoReconnect() async throws {
         guard ProcessInfo.processInfo.environment["GLIDE_FEED_FIXTURE"] == "1" else { throw XCTSkip("Loopback fixture only") }
         continueAfterFailure = false

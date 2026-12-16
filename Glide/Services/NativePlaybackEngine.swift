@@ -29,6 +29,7 @@ import UIKit
     private var desiredRate: Float = 1
     private var isSeeking = false
     private var hasPlayedFrame = false
+    private var mutedDuringPresentation = false
     private var rebuffering = false
     private var rebufferTask: Task<Void, Never>?
     private var rebufferCooldownUntil: TimeInterval = 0
@@ -145,7 +146,10 @@ import UIKit
             player.allowsExternalPlayback = true; player.preventsDisplaySleepDuringVideoPlayback = true
             observePlayer()
         }
-        player.isMuted = configuration.muted
+        // Keep the decoder running for first-frame detection without playing
+        // audio from an attempt that might never display a picture.
+        mutedDuringPresentation = configuration.muted
+        player.isMuted = true
         defer { withExtendedLifetime(resource) {} }
         let token = lifetime.load
         self.resource = resource
@@ -214,6 +218,7 @@ import UIKit
         if let id, tracks.contains(where: { $0.id == id && $0.kind == kind }), let option = options[id] { player.currentItem?.select(option, in: group) }
         else if id == nil, kind == .subtitle { player.currentItem?.select(nil, in: group) }
     }
+    func beginPresentation() { player.isMuted = mutedDuringPresentation }
     func play(rate: Float) {
         requestedPlay = true; desiredRate = rate; player.defaultRate = rate
         if !rebuffering { player.play() }

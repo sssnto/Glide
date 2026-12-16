@@ -91,11 +91,14 @@ final class PlaybackController {
     private var hasRebuffered = false
     private var transportRecovery = OriginalTransportRecovery()
     private var attemptStarted = Date()
-    private var timeAtOpen: Double = 0
     private var sessionStarted = Date()
     private var resourceReadyAt: Date?
     private var learnConversionRoute = false
-    private var receivedFrame = false
+    private var startup = PlaybackStartup()
+    private var receivedFrame: Bool { startup.presented }
+    private var restartPosition: Double {
+        startup.restartPosition(requested: time, pending: pendingSeekTarget ?? pendingStartPosition, clock: engine.snapshot.time)
+    }
     private var webDAVEngineOverride: PlaybackEngineID?
     private var webDAVCompatibilityAttempted = false
     private var bypassLocalFile = false
@@ -391,17 +394,18 @@ final class PlaybackController {
             refreshTrackOptions()
             let snapshot = engine.snapshot
             guard snapshot.hasItem else { return }
-            if pendingSeekTarget == nil && pendingStartPosition == nil { time = snapshot.time }
             if snapshot.duration > 0 || snapshot.ready { duration = snapshot.duration }
-            subtitles.updateBitmap(at: time)
-            refreshBufferedRanges()
+            refreshBufferedRanges(snapshot)
             refreshPlaybackDiagnostic(snapshot)
-            markFirstFrameIfReady()
+            markFirstFrameIfReady(snapshot)
+            guard receivedFrame, !isSeeking, error == nil else { return }
+            if snapshot.time.isFinite { time = max(0, snapshot.time) }
+            subtitles.updateBitmap(at: time)
             if handleClipBoundary() || handleLoopBoundary() { return }
             if skips.rule.automatic, wantsPlayback, snapshot.phase == .playing, frameReady, !loading,
                pendingSeekTarget == nil, pendingStartPosition == nil, let segment = activeSkip { skip(segment) }
             if abs(time - lastReport) >= 10 { lastReport = time; save(); report("Progress") }
-        case .installed: startReadyItem(); report("")
+        case .installed: startReadyItem()
         case .stateChanged:
             refreshPlaybackDiagnostic(engine.snapshot)
             updatePlaybackState()
@@ -412,6 +416,12 @@ final class PlaybackController {
             startReadyItem(); markFirstFrameIfReady()
         case .frameReady: markFirstFrameIfReady()
         case .ended:
+            guard receivedFrame else {
+                guard wantsPlayback, !isSeeking else { return }
+                diagnostic.event("ended_before_first_frame")
+                recoverOrFail("视频在显示首帧前已结束。", videoFailed: true)
+                return
+            }
             if !handleClipBoundary(ended: true) && !handleLoopBoundary(ended: true) {
                 lastCompletedID = current?.id
                 pause()
@@ -479,10 +489,24 @@ final class PlaybackController {
         engine.setForwardBuffer(target)
         diagnostic.forwardBufferTargetSeconds = target
     }
-    private func markFirstFrameIfReady() {
-        guard !receivedFrame, pendingStartPosition == nil, pendingSeekTarget == nil,
-              engine.snapshot.ready, engine.snapshot.frameReady else { return }
-        receivedFrame = true
+    private func markFirstFrameIfReady(_ sample: PlaybackEngineSnapshot? = nil) {
+        guard !receivedFrame, error == nil, current != nil else { return }
+        let snapshot = sample ?? engine.snapshot
+        let action = startup.observe(snapshot, target: time, seeking: isSeeking,
+                                     native: engine.descriptor.id == .avPlayer, pictureInPicture: pictureInPicture.active)
+        switch action {
+        case .wait: return
+        case .realign:
+            diagnostic.event("first_frame_realign")
+            engine.pause()
+            performSeek(time, exact: true)
+            return
+        case .present: break
+        }
+        (engine as? NativePlaybackEngine)?.beginPresentation()
+        isPlaying = snapshot.phase == .playing
+        if isPlaying { state("播放中") }
+        report("")
         if resource?.delivery == .direct { originalReadyForSeekRecovery = true }
         loading = false
         updateBufferTarget()
@@ -517,7 +541,7 @@ final class PlaybackController {
     }
     private func updatePlaybackState() {
         guard current != nil, engine.snapshot.hasItem, error == nil else { return }
-        isPlaying = engine.snapshot.phase == .playing
+        isPlaying = receivedFrame && engine.snapshot.phase == .playing
         bufferingTask?.cancel(); bufferingTask = nil
         switch engine.snapshot.phase {
         case .waiting:
@@ -543,7 +567,8 @@ final class PlaybackController {
         case .playing:
             stallTracker = PlaybackStallTracker()
             markFirstFrameIfReady()
-            loading = !receivedFrame; state("播放中")
+            loading = wantsPlayback && !receivedFrame
+            if wantsPlayback { state(receivedFrame ? "播放中" : "准备画面") }
             finishBuffering(evaluateStall: pendingSeekTarget == nil)
         case .paused:
             loading = wantsPlayback && !receivedFrame
@@ -596,7 +621,7 @@ final class PlaybackController {
     }
     func switchEngine(to id: PlaybackEngineID) {
         guard canSwitchEngine, id != engine.descriptor.id, let video = current, let library else { return }
-        let position = pendingSeekTarget ?? pendingStartPosition ?? engine.snapshot.time
+        let position = restartPosition
         let autoplay = error != nil || wantsPlayback
         if resource?.webDAV == true {
             webDAVEngineOverride = id
@@ -611,7 +636,7 @@ final class PlaybackController {
     func tryOriginalTransport(automatic: Bool = false) {
         guard canTryOriginalTransport, let video = current, let library, transportRecovery.begin(manual: !automatic) else { return }
         if !automatic { catalogSeekRecovery = CatalogSeekRecovery() }
-        let position = pendingSeekTarget ?? pendingStartPosition ?? (error != nil ? retryIntent?.position : nil) ?? engine.snapshot.time
+        let position = (error != nil ? retryIntent?.position : nil) ?? restartPosition
         let autoplay = error != nil ? (retryIntent?.autoplay ?? true) : wantsPlayback
         tracks.mediaSourceID = resource?.mediaSourceID ?? tracks.mediaSourceID
         bypassLocalFile = true; recoveryStep = 1
@@ -622,7 +647,7 @@ final class PlaybackController {
     }
     func playOnline() {
         guard canPlayOnline, let video = current, let library else { return }
-        let position = pendingSeekTarget ?? pendingStartPosition ?? engine.snapshot.time
+        let position = restartPosition
         bypassLocalFile = true; recoveryStep = 0
         transportRecovery = OriginalTransportRecovery()
         diagnostic.event("online_requested")
@@ -714,7 +739,7 @@ final class PlaybackController {
         diagnostic.sourceKind = nil; diagnostic.subtitleMethod = nil; diagnostic.serverSubtitleIndex = nil
         diagnostic.preferredTextSubtitle = nil; diagnostic.clientSubtitleCueCount = nil; diagnostic.clientSubtitleLanguage = nil
         if !sameVideo { hasRebuffered = false }
-        attemptStarted = Date(); resourceReadyAt = nil; receivedFrame = false; bufferingStarted = nil; bufferingStartedAfterFrame = false; stallTracker = PlaybackStallTracker(); state("连接中")
+        attemptStarted = Date(); resourceReadyAt = nil; bufferingStarted = nil; bufferingStartedAfterFrame = false; stallTracker = PlaybackStallTracker(); state("连接中")
         self.library = library; current = video; loading = true; error = nil; syncError = nil
         let subtitleCatalog = Task { try await SubtitleSource.catalog(video: video, server: server) }
         subtitleCatalogTask = subtitleCatalog
@@ -722,12 +747,10 @@ final class PlaybackController {
         secondarySubtitles.prepare(video: video, server: server, sharedCatalog: subtitleCatalog)
         if clip == nil { skips.prepare(video: video, server: server, preservingSession: sameVideo) }
         let requestedResume = resumeAt ?? (recordsProgress ? library.resumePosition(video) : 0)
-        let resume = clip?.resume(requestedResume) ?? (requestedResume.isFinite ? max(0, requestedResume) : 0)
-        timeAtOpen = resume
+        let resume = clip?.resume(requestedResume) ?? PlaybackStartup.startPosition(
+            requested: requestedResume, explicit: resumeAt != nil, duration: video.duration)
         clipEnded = false
-        if clip != nil || (resumeAt != nil ? resume > 0 : WatchProgress.canResume(position: resume, duration: video.duration)) {
-            pendingStartPosition = resume
-        }
+        pendingStartPosition = clip != nil || resume > 0 ? resume : nil
         time = resume; duration = video.duration; lastReport = resume; wantsPlayback = autoplay
         let token = UUID(); generation = token
         watchdog = Task { [weak self] in
@@ -793,7 +816,6 @@ final class PlaybackController {
             do {
                 try await PlaybackAudioSession.activate(owner: audioSessionOwner)
                 guard !Task.isCancelled, token == generation else { return }
-                let resolvedResume = resume
                 if let server, server.kind.isCatalogSource {
                     await subtitles.waitUntilPrepared()
                     guard !Task.isCancelled, token == generation else { return }
@@ -831,7 +853,6 @@ final class PlaybackController {
                     }
                 }
                 guard !Task.isCancelled, token == generation else { return }
-                self.time = resolvedResume; self.lastReport = resolvedResume
                 self.state("准备画面")
                 var selectedQuality = requestedQuality
                 var resource: PlaybackResource
@@ -887,10 +908,7 @@ final class PlaybackController {
                     }
                 }
                 guard !Task.isCancelled, token == generation else {
-                    if let server {
-                        if recordsProgress { try? await MediaClient.shared.report("Stopped", video: video, server: server, resource: resource, position: 0, paused: true) }
-                        else { try? await MediaClient.shared.stopTranscoding(server: server, resource: resource) }
-                    }
+                    if let server { try? await MediaClient.shared.stopTranscoding(server: server, resource: resource) }
                     return
                 }
                 if let expected = clip?.moment.reference ?? pendingMomentReference {
@@ -983,7 +1001,7 @@ final class PlaybackController {
         if transportRecovery.returnToDirectIfPending() {
             diagnostic.originalTransportFailure = diagnostic.errorChain
             diagnostic.originalTransportOutcome = "returned_to_direct"
-            let position = pendingSeekTarget ?? pendingStartPosition ?? max(time, engine.snapshot.time)
+            let position = restartPosition
             recoveryStep = 0
             diagnostic.recoveryCount += 1; diagnostic.event("transport_return_to_direct")
             playbackNotice = "原画兼容暂不可用，已返回原画直放。"
@@ -1007,8 +1025,7 @@ final class PlaybackController {
             recoveryStep = nextStep
             diagnostic.recoveryCount += 1; diagnostic.event("recovery_" + String(recoveryStep))
             playbackNotice = "正在优化播放…"
-            let actualTime = engine.snapshot.time
-            let position = pendingSeekTarget ?? pendingStartPosition ?? (actualTime.isFinite && actualTime > 0 ? actualTime : time)
+            let position = restartPosition
             let shouldPlay = wantsPlayback
             open(video, library: library, resumeAt: position, autoplay: shouldPlay, recovering: true, recordsProgress: recordsProgress)
         } else {
@@ -1028,9 +1045,7 @@ final class PlaybackController {
         webDAVCompatibilityAttempted = true; webDAVEngineOverride = .vlc
         diagnostic.attemptSeconds.append(Date().timeIntervalSince(attemptStarted))
         diagnostic.recoveryCount += 1; diagnostic.event("webdav_recovery_vlc")
-        // Before a first frame the audible clock can already be seconds ahead.
-        // Retry the requested visible position rather than skipping unseen content.
-        let position = pendingSeekTarget ?? pendingStartPosition ?? timeAtOpen
+        let position = restartPosition
         playbackNotice = "正在切换兼容播放…"
         open(video, library: library, resumeAt: position, autoplay: wantsPlayback, recovering: true, recordsProgress: recordsProgress)
         return true
@@ -1091,7 +1106,7 @@ final class PlaybackController {
                     self.recoverOrFail("未能定位到指定位置。请检查 NAS 连接后重试，将保留本次定位位置。", retryable: false)
                     return
                 }
-                if finished && actual.isFinite { self.time = max(0, actual) }
+                if finished, self.receivedFrame, actual.isFinite { self.time = max(0, actual) }
                 if finished, let video = self.current, let library = self.library, let resource = self.resource,
                    let server = library.servers.first(where: { $0.id == video.sourceID }),
                    self.catalogSeekRecovery.returnToOriginal(kind: server.kind, container: resource.sourceContainer,
@@ -1115,8 +1130,7 @@ final class PlaybackController {
             }
         }
     }
-    private func refreshBufferedRanges() {
-        let snapshot = engine.snapshot
+    private func refreshBufferedRanges(_ snapshot: PlaybackEngineSnapshot) {
         if bufferedRanges != snapshot.buffered { bufferedRanges = snapshot.buffered }
         diagnostic.bufferedAheadSeconds = BufferedTimeline.ahead(of: snapshot.time, in: snapshot.buffered)
     }
@@ -1133,14 +1147,14 @@ final class PlaybackController {
         engine.selectTrack(option.id, kind: .audio); selectedAudio = audioOptions.first { $0.id == self.engine.selectedAudioID }
     }
     func save() {
-        guard recordsProgress else { return }
+        guard recordsProgress, receivedFrame else { return }
         if var current {
             if duration.isFinite && duration > 0 { current.duration = duration }
             library?.savePosition(current, time: time)
         }
     }
     func report(_ event: String) {
-        guard recordsProgress else { return }
+        guard recordsProgress, receivedFrame else { return }
         guard let video = current, let server = library?.servers.first(where: { $0.id == video.sourceID }), server.kind.isCatalogSource, let resource, !resource.url.isFileURL else { return }
         let position = time, paused = !wantsPlayback, token = generation, capturedAt = Date()
         let context = PlaybackReportContext(resource)
@@ -1166,13 +1180,13 @@ final class PlaybackController {
         bufferingTask?.cancel(); bufferingTask = nil
         pendingSeekTarget = nil; pendingStartPosition = nil; seekID = UUID()
         save()
-        if recordsProgress { report("Stopped") }
+        if recordsProgress && receivedFrame { report("Stopped") }
         else if let video = current, let server = library?.servers.first(where: { $0.id == video.sourceID }), let resource {
             Task { try? await MediaClient.shared.stopTranscoding(server: server, resource: resource) }
         }
         generation = UUID(); loadTask?.cancel(); loadTask = nil
         wantsPlayback = false
-        engine.stop(); localInspection = nil
+        engine.stop(); localInspection = nil; startup = PlaybackStartup()
         resource = nil; current = nil; isPlaying = false; loading = false; bufferedRanges = []
         subtitleOptions = []; audioOptions = []; selectedSubtitle = nil; selectedAudio = nil
     }

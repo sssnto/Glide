@@ -62,6 +62,40 @@ struct PlaybackEngineSnapshot {
     var accessLogTransferSeconds: Double?
 }
 
+/// A decoder clock may run for seconds before there is a picture. Keep the
+/// requested position authoritative until this attempt has a usable output.
+struct PlaybackStartup: Equatable {
+    enum Action: Equatable { case wait, realign, present }
+    private(set) var presented = false
+    private var realigned = false
+
+    static func startPosition(requested: Double, explicit: Bool, duration: Double) -> Double {
+        guard requested.isFinite, requested > 0 else { return 0 }
+        return explicit || WatchProgress.canResume(position: requested, duration: duration) ? requested : 0
+    }
+
+    mutating func observe(_ snapshot: PlaybackEngineSnapshot, target: Double, seeking: Bool,
+                          native: Bool, pictureInPicture: Bool) -> Action {
+        guard !presented, !seeking, snapshot.hasItem, snapshot.ready else { return .wait }
+        let separateOutput = snapshot.externalPlayback || pictureInPicture
+        guard snapshot.frameReady || (separateOutput && snapshot.phase == .playing) else { return .wait }
+        // A late inline frame can still arrive before the watchdog expires.
+        // Correct once, allowing for frame rounding and inexact stream seeks.
+        if native, !separateOutput, !realigned, snapshot.time.isFinite, snapshot.time - target > 0.5 {
+            realigned = true
+            return .realign
+        }
+        presented = true
+        return .present
+    }
+
+    func restartPosition(requested: Double, pending: Double?, clock: Double) -> Double {
+        if let pending { return pending }
+        guard presented, clock.isFinite, clock > 0 else { return requested }
+        return clock
+    }
+}
+
 /// An old async load, seek, or thumbnail must never publish into a newer item.
 struct PlaybackEngineLifetime {
     struct Seek: Equatable { let load: UUID; let request: UUID }

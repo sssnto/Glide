@@ -398,13 +398,21 @@ struct FeedWarmupUIFixture: View {
     @State private var server = MediaServer(name: "Glide Feed UI QA", kind: .jellyfin, address: URL(string: "http://127.0.0.1:8797")!, username: "fixture", userID: "fixture-user")
     private var videos: [Video] {
         let args = ProcessInfo.processInfo.arguments
-        let prefix = args.contains("--glide-retry-down") ? "down-" : args.contains("--glide-retry-once") ? "retry-" : ""
+        let missingFrame = args.contains("--glide-no-frame")
+        let retry = args.contains("--glide-retry-down") ? "down-" : args.contains("--glide-retry-once") ? "retry-" : ""
+        let prefix = missingFrame ? "no-frame-" : retry
         let start = prefix.isEmpty ? "cold" : prefix + server.id.uuidString
-        return [start, "direct", "extra"].map { Video(id: server.id.uuidString + $0, title: $0, subtitle: "原创测试队列", sourceID: server.id, remoteID: $0, duration: 18, mediaType: "Video") }
+        return [start, "direct", "extra"].map {
+            Video(id: server.id.uuidString + $0, title: $0, subtitle: "原创测试队列", sourceID: server.id,
+                  remoteID: $0, duration: 18, mediaType: missingFrame ? "Movie" : "Video")
+        }
     }
     var body: some View {
         Group {
-            if ready { PlayerView(library: library, queue: PlaybackQueue(videos: videos, mode: .sequential, startID: videos[0].id), scopeName: "原创滑动验证") }
+            if ready {
+                PlayerView(library: library, queue: PlaybackQueue(videos: videos, mode: .sequential, startID: videos[0].id),
+                           scopeName: "原创滑动验证", initialResumeAt: ProcessInfo.processInfo.arguments.contains("--glide-resume-four") ? 4 : nil)
+            }
             else { ProgressView("准备原创片库") }
         }.task {
             guard !ready else { return }
