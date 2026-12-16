@@ -122,10 +122,11 @@ enum DirectoryScope {
         }
         return result
     }
-    static func webDAV(root: URL, recursive: Bool = true, fetch: (URL) async throws -> [DAVEntry], progress: (Int) -> Void, partial: ([DAVEntry]) -> Void = { _ in }) async throws -> [DAVEntry] {
+    static func webDAV(root: URL, recursive: Bool = true, orderByPath: Bool = true, fetch: (URL) async throws -> [DAVEntry], progress: (Int) -> Void, partial: ([DAVEntry]) async throws -> Void = { _ in }) async throws -> [DAVEntry] {
         var pending = [root], cursor = 0, seenFolders = Set<String>(), seenFiles = Set<String>()
         var result: [DAVEntry] = []
         var lastPublished = Date.distantPast
+        var publishedCount = 0
         while cursor < pending.count {
             try Task.checkCancellation()
             let directory = pending[cursor]; cursor += 1
@@ -140,11 +141,15 @@ enum DirectoryScope {
                 }
             }
             progress(result.count)
-            if Date().timeIntervalSince(lastPublished) >= 0.25 {
-                partial(result); lastPublished = Date()
+            // The caller publishes the final result. Avoid processing it again as a preview.
+            if cursor < pending.count, result.count > publishedCount,
+               Date().timeIntervalSince(lastPublished) >= 0.25 {
+                try await partial(result)
+                publishedCount = result.count
+                lastPublished = Date()
             }
         }
-        partial(result)
+        guard orderByPath else { return result }
         return result.sorted { $0.url.path.localizedStandardCompare($1.url.path) == .orderedAscending }
     }
 }

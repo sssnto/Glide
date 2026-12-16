@@ -22,7 +22,7 @@ final class WebDAVPlaybackBridge: @unchecked Sendable {
         try await withTaskCancellationHandler {
             try Task.checkCancellation()
             return try await withCheckedThrowingContinuation { continuation in
-                queue.async {
+                queue.async { [self] in
                     guard !self.stopped else { continuation.resume(throwing: CancellationError()); return }
                     self.startup = continuation
                     do {
@@ -32,7 +32,7 @@ final class WebDAVPlaybackBridge: @unchecked Sendable {
                         self.listener = listener
                         listener.stateUpdateHandler = { [weak self] state in
                             guard let self else { return }
-                            if case .ready = state, let port = listener.port,
+                            if case .ready = state, let port = self.listener?.port,
                                let local = URL(string: "http://127.0.0.1:\(port.rawValue)\(self.path)") {
                                 self.startup?.resume(returning: local); self.startup = nil
                             } else if case .failed = state { self.shutdown() }

@@ -4,6 +4,7 @@ struct AdaptiveLibraryRoot: View {
     var library: LibraryStore
     @SceneStorage("glide.selectedSection") private var selectedSection = AppSection.home.rawValue
     @State private var personalPlayback: Video?
+    @State private var libraryVisit = UUID()
 #if DEBUG
     @State private var appliedLaunchDestination=false
 #endif
@@ -38,18 +39,29 @@ struct AdaptiveLibraryRoot: View {
         }
 #endif
     }
+    private var watch: some View {
+        DiscoveryHomeView(library: library) {
+            // Explicitly opening a source resets any previously pushed detail.
+            // A regular tab switch retains its navigation stack.
+            libraryVisit = UUID()
+            selection.wrappedValue = .library
+        }
+    }
+
+    private var browser: some View { LibraryView(library: library).id(libraryVisit) }
+
     @available(iOS 18, *) private var adaptiveTabs: some View {
         TabView(selection: selection) {
-            Tab("观看", systemImage: "play.rectangle.fill", value: AppSection.home) { DiscoveryHomeView(library: library, openLibrary: { selectedSection = AppSection.library.rawValue }) }
-            Tab("片库", systemImage: "square.stack.fill", value: AppSection.library) { LibraryView(library: library) }
+            Tab("观看", systemImage: "play.rectangle.fill", value: AppSection.home) { watch }
+            Tab("片库", systemImage: "square.stack.fill", value: AppSection.library) { browser }
             Tab("收藏", systemImage: "heart.fill", value: AppSection.personal) { personal }
             Tab("任务", systemImage: "arrow.down.circle", value: AppSection.tasks) { NavigationStack { WorkspaceTasksView(library:library) } }
         }.tabViewStyle(.sidebarAdaptable)
     }
     private var legacyTabs: some View {
         TabView(selection:selection) {
-            DiscoveryHomeView(library:library,openLibrary:{ selectedSection = AppSection.library.rawValue }).tabItem { Label("观看",systemImage:"play.rectangle.fill") }.tag(AppSection.home)
-            LibraryView(library:library).tabItem { Label("片库",systemImage:"square.stack.fill") }.tag(AppSection.library)
+            watch.tabItem { Label("观看",systemImage:"play.rectangle.fill") }.tag(AppSection.home)
+            browser.tabItem { Label("片库",systemImage:"square.stack.fill") }.tag(AppSection.library)
             personal.tabItem { Label("收藏",systemImage:"heart.fill") }.tag(AppSection.personal)
             NavigationStack { WorkspaceTasksView(library:library) }.tabItem { Label("任务",systemImage:"arrow.down.circle") }.tag(AppSection.tasks)
         }

@@ -11,14 +11,15 @@ struct AdaptiveMediaGrid<Content: View>: View {
     var minimum: CGFloat
     var spacing: CGFloat = 12
     var rowSpacing: CGFloat = 18
+    var singleColumn = false
     @ViewBuilder var content: () -> Content
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.layoutDirection) private var layoutDirection
     @State private var space = MediaGridSpace()
     private var columns: [GridItem] {
-        let plan = MediaGridPlan.make(width: space.width, minimum: minimum, spacing: spacing, singleColumn: dynamicTypeSize.isAccessibilitySize,
+        let plan = MediaGridPlan.make(width: space.width, minimum: minimum, spacing: spacing, singleColumn: singleColumn || dynamicTypeSize.isAccessibilitySize,
                                       hasDivision: space.hasDivision, verticalDivision: space.vertical)
-        if plan.widths.isEmpty { return dynamicTypeSize.isAccessibilitySize ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: minimum), spacing: spacing, alignment: .top)] }
+        if plan.widths.isEmpty { return singleColumn || dynamicTypeSize.isAccessibilitySize ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: minimum), spacing: spacing, alignment: .top)] }
         return zip(plan.widths, plan.spacings).map { GridItem(.fixed($0.0), spacing: $0.1, alignment: .top) }
     }
     var body: some View {

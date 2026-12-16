@@ -2,11 +2,20 @@
 
 Glide 是 iPhone 与 iPad 上的 SwiftUI 私人媒体播放器，连接本地视频、Jellyfin、Emby、SMB 和 WebDAV，提供系统与兼容播放、统一搜索、离线行程、精彩片段和方向整理。
 
-当前开发版本：**2.0.0（1）「观看优先」候选**。App Store 公开查询于 2026-11-11 返回美区 **1.15.0**；2.0 正准备发布，具体可用性以商店为准。
+当前工程版本为 **2.0.2（1）**。工作区重构沿用 iOS 17 起的兼容范围和原有数据格式，保留双内核、来源、离线与服务器整理能力。版本号对应本地工程，实际上架状态以商店为准。
+
+[工作区重构说明与实测](Docs/Design/Workspace-Refresh/README.md) · [iPhone 观看页](Docs/Design/Workspace-Refresh/Watch.png) · [iPad 布局](Docs/Design/Workspace-Refresh/iPad.jpg)
 
 [官网](https://glide.sssnto.cn/) · [支持](https://glide.sssnto.cn/support.html) · [隐私政策](https://glide.sssnto.cn/privacy.html) · [App Store](https://apps.apple.com/app/id6814679647)
 
-## 2.0 的变化
+## 当前工作区
+
+- **观看**优先展示可播放的一项内容，其他可见视频去重。按时间选片、私人频道和链接播放集中在首屏。
+- **片库**支持网格与列表切换。文件切换来源后就能看到读取状态，电影和剧集保留作品详情及原位勾选。
+- **收藏**保留视频、历史、片段集、时刻与离线入口。**任务**可直接点按进行中或需处理的计数筛选。
+- **播放器**会根据可用宽度排列控件，跳转秒数跟随设置。系统外观、深色模式和辅助字号继续可用。
+
+## 2.0 历史设计与验收
 
 - **观看**：继续观看优先，集中按时间选片、私人频道和媒体来源。
 - **片库**：缩减重复标题和工具区，突出作品名、季集、片长与来源；辅助字号采用左图右文。
@@ -39,7 +48,7 @@ Glide 是 iPhone 与 iPad 上的 SwiftUI 私人媒体播放器，连接本地视
 - 首次运行 `python3 Scripts/prepare_compatibility_sdk.py` 准备固定 MobileVLCKit SDK，然后打开现有 `Glide.xcodeproj`，选择 `Glide` scheme。无需 `pod install`；真机运行时选择自己的开发团队。独立验证可用 `GlideCompatibilityQA` scheme。
 - 准备脚本保留并校验 MobileVLCKit 的 dSYM UUID、规范公开头文件引用；生成的 SDK、构建缓存、签名和归档不上传到仓库。分发时可运行 `python3 Scripts/release_preflight.py --archive "/绝对路径/Glide.xcarchive"` 检查实际归档。
 - `swift test -j 1` 运行核心规则回归；`python3 Scripts/release_preflight.py` 执行静态发布预检。
-- 2.0 已通过 287 项核心回归、5 条界面主流程及最后 2 条针对性复核；真实来源、主应用升级、实体机和分发归档仍需按实际结果验收。
+- 当前工作区的测试范围见[重构验收](Docs/Design/Workspace-Refresh/README.md)。2.0 的早期验证留在原目录，实体设备、真实来源、升级和分发归档仍需单独验收。
 
 2.0 不改变现有来源、收藏、进度、离线和服务器备份格式。用户已完成 1.16 阶段真机方向保存及原网格勾选测试；2.0 的主要新增验收是信息架构与界面路径，不能替代完整的真实媒体矩阵。
 

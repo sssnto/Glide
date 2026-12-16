@@ -9,7 +9,7 @@ extension GlideUITests {
         let app = XCUIApplication()
         app.launchArguments = ["--glide-v2-preview", "-appAppearance", "light", "-controlsDelay", "120", "-localPlaybackEngine", "avPlayer"]
         app.launch()
-        XCTAssertTrue(app.buttons["workspace.featured.demo-0"].waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertTrue(app.buttons["workspace.resume.demo-0"].waitForExistence(timeout: 20), app.debugDescription)
         publication201Shot("01-Watching")
         let video = app.buttons["video.demo-0"]
         workspaceOpen(app.tabBars.buttons["片库"].firstMatch, until: video)
@@ -115,6 +115,37 @@ extension GlideUITests {
         XCTAssertTrue(app.buttons["player.toggle"].exists)
         workspaceShot("06 Player Light",app)
     }
+    @MainActor func testWorkspaceShortcutsAndLibraryLayout() throws {
+        guard ProcessInfo.processInfo.environment["GLIDE_V2_FIXTURE"] == "1" else { throw XCTSkip("Isolated demo only") }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--glide-v2-preview", "-appAppearance", "light", "-controlsDelay", "120", "-seekInterval", "5"]
+        app.launch()
+        XCTAssertTrue(app.buttons["workspace.resume.demo-0"].waitForExistence(timeout: 20))
+        XCTAssertFalse(app.buttons["workspace.featured.demo-0"].exists)
+        XCTAssertTrue(app.buttons["workspace.channels"].isHittable)
+        XCTAssertTrue(app.buttons["discovery.time.open"].isHittable)
+        workspaceShot("16 Watch Light", app)
+        workspaceOpen(app.buttons["workspace.links"], until: app.buttons["links.add"])
+        XCTAssertTrue(app.buttons["links.import"].isHittable)
+        app.navigationBars.buttons.firstMatch.tap()
+        let layout = app.buttons["library.layout"]
+        workspaceOpen(app.tabBars.buttons["片库"], until: layout)
+        let initial = layout.label
+        layout.tap()
+        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != %@", initial), object: layout)
+        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed)
+        XCTAssertTrue(app.buttons["video.demo-1"].isHittable)
+        workspaceShot("17 Library Rows", app)
+        layout.tap()
+        app.buttons["video.demo-0"].tap()
+        let canvas = app.otherElements["player.canvas"].firstMatch
+        clipWaitLabel(canvas, contains: "已显示画面", seconds: 20)
+        XCTAssertTrue(app.buttons["快退 5 秒"].isHittable)
+        XCTAssertTrue(app.buttons["快进 5 秒"].isHittable)
+        workspaceShot("18 Seek Interval", app)
+    }
+
     @MainActor func testWorkspaceV2DarkAndAccessibility() throws {
         guard ProcessInfo.processInfo.environment["GLIDE_V2_FIXTURE"] == "1" else { throw XCTSkip("Isolated 2.0 preview only") }
         continueAfterFailure=false

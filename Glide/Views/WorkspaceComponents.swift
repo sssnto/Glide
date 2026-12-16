@@ -14,65 +14,121 @@ struct WorkspaceSettingsSheet:View {
         NavigationStack { SettingsView(library:library).toolbar { ToolbarItem(placement:.confirmationAction) { Button("完成") { dismiss() } } } }
     }
 }
-struct WorkspaceSectionHeading:View {
-    let title:String
-    var detail:String?=nil
-    var body:some View {
-        HStack(alignment:.firstTextBaseline) {
-            Text(title).font(.headline).accessibilityAddTraits(.isHeader)
-            Spacer(minLength:8)
-            if let detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
+struct WorkspaceHeading: View {
+    let title: String
+    let actionTitle: String
+    let action: () -> Void
+
+    var body: some View {
+        HStack {
+            Text(title).font(GlideTheme.Typography.sectionTitle).lineLimit(2).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 4)
+            Button(action: action) {
+                HStack(spacing: 4) {
+                    Text(actionTitle)
+                    Image(systemName: "chevron.right").font(.caption2.bold())
+                }.font(.subheadline.weight(.medium)).frame(minHeight: 44)
+            }
         }
     }
 }
-struct WorkspaceFeatureLabel:View {
-    let title:String
-    let detail:String
-    let symbol:String
-    var body:some View {
-        HStack(spacing:12) {
-            Image(systemName:symbol).font(.title3).foregroundStyle(.tint)
-                .frame(width:40,height:40).background(Color.accentColor.opacity(0.09),in:.rect(cornerRadius:11))
-            VStack(alignment:.leading,spacing:4) {
-                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-            }.frame(maxWidth:.infinity,alignment:.leading)
-            Image(systemName:"chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
-        }.padding(14).frame(maxWidth:.infinity,minHeight:76,alignment:.leading)
-            .background(GlideTheme.panel,in:.rect(cornerRadius:14)).contentShape(.rect)
-            .accessibilityElement(children:.combine)
+
+struct WatchShortcuts: View {
+    let library: LibraryStore
+    let store: DiscoveryStore
+    let wide: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let stacked = wide || typeSize.isAccessibilitySize
+        let layout = stacked ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+        layout {
+            NavigationLink { TimePickView(library: library, store: store) } label: {
+                ShortcutLabel(symbol: "timer", title: "按时间选片", detail: "按剩余时间挑一部", stacked: stacked)
+            }.accessibilityIdentifier("discovery.time.open")
+            NavigationLink { WorkspaceChannelsView(library: library, store: store) } label: {
+                ShortcutLabel(symbol: "play.rectangle.on.rectangle", title: "我的频道",
+                              detail: store.channels.isEmpty ? "编排连续播放" : "\(store.channels.count) 个频道", stacked: stacked)
+            }.accessibilityIdentifier("workspace.channels")
+            NavigationLink { StreamLinksView(library: library) } label: {
+                ShortcutLabel(symbol: "link", title: "链接播放", detail: "网址或 STRM 文件", stacked: stacked)
+            }.accessibilityIdentifier("workspace.links")
+        }.buttonStyle(.plain)
     }
 }
 
-struct WorkspaceResumeCard:View {
-    let entry:ContinueWatchingItem
-    let library:LibraryStore
-    let action:()->Void
-    @Environment(\.dynamicTypeSize) private var typeSize
-    private var identity:RecommendationMediaIdentity { RecommendationMediaIdentity(entry.video) }
-    var body:some View {
-        Button(action:action) {
-            VStack(alignment:.leading,spacing:10) {
-                VideoArtwork(video:entry.video,contentMode:.fill,server:library.servers.first { $0.id==entry.video.sourceID })
-                    .aspectRatio(16.0/9.0,contentMode:.fit)
-                    .overlay(alignment:.bottomTrailing) {
-                        Image(systemName:"play.fill").font(.body.weight(.semibold)).foregroundStyle(.white)
-                            .frame(width:44,height:44).background(.black.opacity(0.65),in:Circle()).padding(10)
-                    }.clipShape(.rect(cornerRadius:12))
-                VStack(alignment:.leading,spacing:5) {
-                    Text(identity.title).font(.subheadline.weight(.semibold)).lineLimit(2).foregroundStyle(.primary)
-                    if let episode=identity.episode { Text(episode).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
-                    let position=library.resumePosition(entry.video)
-                    HStack {
-                        Text(entry.finished ? "已看完 · 重新观看" : position>0 ? "看到 "+position.mediaTime:"接着看下一集")
-                        Spacer(minLength:8)
-                        if let source=library.servers.first(where:{$0.id==entry.video.sourceID}) { Text(source.name).lineLimit(1) }
-                    }.font(.caption2).foregroundStyle(.secondary)
-                    if !entry.finished,entry.video.duration>0 {
-                        ProgressView(value:min(position,entry.video.duration),total:entry.video.duration).tint(.accentColor)
-                    }
+private struct ShortcutLabel: View {
+    let symbol: String
+    let title: String
+    let detail: String
+    let stacked: Bool
+
+    var body: some View {
+        let layout = stacked ? AnyLayout(HStackLayout(spacing: 14)) : AnyLayout(VStackLayout(spacing: 8))
+        layout {
+            Image(systemName: symbol).font(.title3.weight(.medium))
+                .foregroundStyle(GlideTheme.accent).dynamicTypeSize(...DynamicTypeSize.xxxLarge).frame(width: 32, height: 26)
+            VStack(alignment: stacked ? .leading : .center, spacing: 5) {
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                if stacked { Text(detail).font(.caption).foregroundStyle(.secondary) }
+            }
+            if stacked {
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
+            }
+        }
+        .padding(.horizontal, stacked ? 14 : 4).padding(.vertical, 12)
+        .frame(maxWidth: .infinity, minHeight: stacked ? 77 : 82)
+        .background(GlideTheme.panel, in: .rect(cornerRadius: 17))
+        .contentShape(.rect).accessibilityElement(children: .combine)
+    }
+}
+
+struct WatchConnect: View {
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: "plus").font(.title3.weight(.semibold)).frame(width: 42, height: 42)
+                    .foregroundStyle(GlideTheme.onAccent).background(GlideTheme.accent, in: Circle())
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("连接你的片库").font(.headline)
+                    Text("本地视频、Jellyfin、Emby、SMB 或 WebDAV").font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-            }.frame(width:typeSize.isAccessibilitySize ? 280:252,alignment:.leading).contentShape(.rect)
-        }.buttonStyle(.plain).accessibilityIdentifier("workspace.resume."+entry.video.id)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(GlideTheme.accent)
+            }.padding(16).background(GlideTheme.accent.opacity(0.09), in: .rect(cornerRadius: 18)).contentShape(.rect)
+        }.buttonStyle(.plain).accessibilityIdentifier("workspace.connect")
+    }
+}
+
+struct WatchSources: View {
+    let library: LibraryStore
+    let manage: () -> Void
+    let select: (MediaServer?) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            WorkspaceHeading(title: "媒体来源", actionTitle: "管理", action: manage)
+            VStack(spacing: 0) {
+                ForEach(library.servers) { server in
+                    Button { select(server) } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: server.kind.symbol).font(.title3).foregroundStyle(GlideTheme.accent)
+                                .frame(width: 44, height: 44).background(GlideTheme.accent.opacity(0.09), in: .rect(cornerRadius: 12))
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(server.name).font(.headline).lineLimit(2)
+                                Text(server.kind.title).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 4)
+                            if library.selectedID == server.id { Text("当前").font(.caption.bold()).foregroundStyle(GlideTheme.accent) }
+                            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
+                        }.padding(.vertical, 12).contentShape(.rect)
+                    }.buttonStyle(.plain).accessibilityIdentifier("workspace.source." + server.id.uuidString)
+                    if server.id != library.servers.last?.id { Divider().padding(.leading, 58) }
+                }
+            }.padding(.horizontal, 14).background(GlideTheme.panel, in: .rect(cornerRadius: 18))
+        }
     }
 }

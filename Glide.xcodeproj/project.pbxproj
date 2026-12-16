@@ -28,6 +28,7 @@
 		1EB40DA046590412E2B1A0B8 /* Glide/Core/SubtitleAppearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08D2B40487DE07FAB90A4F8C /* Glide/Core/SubtitleAppearance.swift */; };
 		1F2AA7A144D87DCA298E6CFA /* libxml2.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 8BB542CFEFFFC4DE0F6ADC9E /* libxml2.dylib */; };
 		1FEB8F2EE75759F0D9E53BF6 /* Glide/Services/Credentials.swift in Sources */ = {isa = PBXBuildFile; fileRef = A83C8CAF5402899506703BAB /* Glide/Services/Credentials.swift */; };
+		20328AA89B39FFC8F0905A2B /* Glide/Views/WatchSpotlight.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4665A6C84E41B7B11425724 /* Glide/Views/WatchSpotlight.swift */; };
 		2527FF87E0700F10E9EBE8D0 /* Glide/Views/AdaptivePlayerLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 833DFA19D6F321A5B2DDFB04 /* Glide/Views/AdaptivePlayerLayout.swift */; };
 		260398402950FF21C3068E60 /* Glide/Core/PlaybackLoop.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A2A9459E7AB74983C258B44 /* Glide/Core/PlaybackLoop.swift */; };
 		2639C185FDA349DCC2C989DB /* OpenGLES.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 235025B6B2A666E806287784 /* OpenGLES.framework */; };
@@ -44,12 +45,14 @@
 		39E59B2196F47B27D34BE323 /* Glide/Core/Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = F54269A2C69007C432784A01 /* Glide/Core/Models.swift */; };
 		39F1F3AC27AB107042332CC5 /* Glide/Services/VideoRotationEditorModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCAB91C470811ABB360FB867 /* Glide/Services/VideoRotationEditorModel.swift */; };
 		3C1C90BE5B598935E740A99B /* GlideSMBSession.m in Sources */ = {isa = PBXBuildFile; fileRef = 54ADD8770BD0B906BF42EADF /* GlideSMBSession.m */; };
+		3D86E7D5196CEA58FF1272AC /* Glide/Core/MediaResponseCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A16A4AD5085FB3B127304A8 /* Glide/Core/MediaResponseCache.swift */; };
 		3DE0F23B37FA3B890D166539 /* CoreText.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 64314DCA6D6DEE2C7B9BC160 /* CoreText.framework */; };
 		3FD3450FBC863AC25E119A56 /* NetworkBufferQAProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = F630577DCB79FAEB0EEB77EA /* NetworkBufferQAProbe.swift */; };
 		3FF3B1829422FA089A0ACD32 /* Glide/Services/StreamLinkStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 356FAE94B37014560D15A8AA /* Glide/Services/StreamLinkStore.swift */; };
 		4081484E5164C5072EBF022B /* Glide/Services/PlaybackEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5407149FC6A58D1308139B27 /* Glide/Services/PlaybackEngine.swift */; };
 		41075A007EFE424C971E1954 /* Glide/Services/WebDAVPlaybackQAProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 128CA4FC76EC4FE0B8B7934E /* Glide/Services/WebDAVPlaybackQAProbe.swift */; };
 		4145D66F6565EB47C5EC3570 /* Glide/Services/SubtitleSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 079F549B94A7DA0AB4D7A1A3 /* Glide/Services/SubtitleSource.swift */; };
+		416CE722C80FFA9C31815B10 /* Glide/Views/PlayerTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75F24394A9DFC4FE6381222B /* Glide/Views/PlayerTimeline.swift */; };
 		42DA54F46A80294808323793 /* Glide/Core/BrowseOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8071E5A04B6688FE96FB4AF /* Glide/Core/BrowseOptions.swift */; };
 		439009A26E4FEC7E6802A1A3 /* Glide/Services/PlaybackSkipSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8CB0831D8D39632CEA985A7 /* Glide/Services/PlaybackSkipSession.swift */; };
 		448DC9A9BA152E7A0932BD51 /* Glide/Services/SubtitleQAProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05176FFE7E9DA07D0CF55009 /* Glide/Services/SubtitleQAProbe.swift */; };
@@ -58,6 +61,7 @@
 		484238C40B721399FD990642 /* Glide/Services/UnifiedLibraryQAProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4342FE99D422BE14E12D2D0 /* Glide/Services/UnifiedLibraryQAProbe.swift */; };
 		4C8E5FD96CCDBA8F102EE9C6 /* SubtitleFont-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 90F414C1FE145EFB59AF3B64 /* SubtitleFont-OFL.txt */; };
 		4E0CECF35D56C38B8761AA11 /* Glide/Services/ScreenRotation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11B8CBBCE96DC9A812E7895D /* Glide/Services/ScreenRotation.swift */; };
+		4FEB83AF11A3854B742E2544 /* Glide/Services/WorkspaceTaskFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86D6A724F8092094F711C86D /* Glide/Services/WorkspaceTaskFeed.swift */; };
 		5043FDBD13DC2BAD8AAB40B9 /* Glide/Resources/demo1.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 0B9059EDE43C826D2AD77A7A /* Glide/Resources/demo1.mp4 */; };
 		5109F20014B980031D06F9C3 /* Glide/Core/SubtitleCue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58C77C8B99663A70DE1C3B9F /* Glide/Core/SubtitleCue.swift */; };
 		51EFF4D02B6F3B73AB351F71 /* Glide/Services/DiscoveryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FEFE0851BA4EEF7EA367F3F /* Glide/Services/DiscoveryStore.swift */; };
@@ -66,6 +70,7 @@
 		555A2AD739D1A34496C2FF1B /* Glide/Views/AdaptiveLibraryRoot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C97F708B1EF3AED4A5AE0E1 /* Glide/Views/AdaptiveLibraryRoot.swift */; };
 		568D1848F2345747F5EEE44C /* Glide/Core/CatalogSeekRecovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26AD4D980733D54F2500566A /* Glide/Core/CatalogSeekRecovery.swift */; };
 		5825D39B8CC7F723B1132D26 /* Glide/Services/PlaybackResource.swift in Sources */ = {isa = PBXBuildFile; fileRef = F04FCC3CB6E5601B3CB1A639 /* Glide/Services/PlaybackResource.swift */; };
+		5C315F0DB5211C3959202570 /* Glide/Views/LibraryVideoLabel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C72EFCC1DC6E051662D5B /* Glide/Views/LibraryVideoLabel.swift */; };
 		5C6F19DC47DBCFC71CDCB4F1 /* VideoToolbox.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 52C2E7A7FBDFD9946413E19D /* VideoToolbox.framework */; };
 		5E457ADD6E5F01F91F48A2AA /* Glide/Views/TrackChoicesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D102E8F72AECB9B626CCD86 /* Glide/Views/TrackChoicesView.swift */; };
 		5F3BE71AFAB7A64E20EEE93D /* Glide/Services/DualSubtitleQAProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB33A96D716C68716F195046 /* Glide/Services/DualSubtitleQAProbe.swift */; };
@@ -91,6 +96,7 @@
 		873110B72D3B1946CAAFFBF2 /* Glide/Services/SubtitleSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 493E6526664CEAEE663E52B3 /* Glide/Services/SubtitleSession.swift */; };
 		88EB11E1C3A3A2E1EBE23B15 /* Glide/Services/PlaybackPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1CD7D3E610F1423AA6DF331 /* Glide/Services/PlaybackPreferences.swift */; };
 		89A001E7E8964E5E80A2B05C /* Glide/Views/CatalogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84E64E4554E3A4F3B9BCE64D /* Glide/Views/CatalogView.swift */; };
+		89CE92216022821CF74E8761 /* Glide/Core/WatchWorkspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EF650CCB1E182D47C59FF26 /* Glide/Core/WatchWorkspace.swift */; };
 		8AD3D208A88B5D1E6AE3CFCC /* MobileVLCKit.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 56644A1673F13999A040DC55 /* MobileVLCKit.xcframework */; };
 		8D2A4797B46F415993B48790 /* Glide/Services/Compatibility/WebDAVPlaybackBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 621891529D5048E69DB43717 /* Glide/Services/Compatibility/WebDAVPlaybackBridge.swift */; };
 		8E486767F2CFA5E821D7ECF8 /* Glide/Core/SubtitleMemoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 036FDFF7F7DE0B692A6D5596 /* Glide/Core/SubtitleMemoryStore.swift */; };
@@ -269,6 +275,7 @@
 		4DFFD94745173472A3ADFAE9 /* Glide/Resources/PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = Glide/Resources/PrivacyInfo.xcprivacy; sourceTree = SOURCE_ROOT; };
 		4E67B0ED50C6C6EFE99670AF /* Glide/Views/ClipLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Views/ClipLibraryView.swift; sourceTree = SOURCE_ROOT; };
 		4E77FBC3AE2F6F2E8FBA6F27 /* Glide/Views/RotationQueueView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Views/RotationQueueView.swift; sourceTree = "<group>"; };
+		4EF650CCB1E182D47C59FF26 /* Glide/Core/WatchWorkspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Core/WatchWorkspace.swift; sourceTree = SOURCE_ROOT; };
 		50AAA6B7AFDF8585C360BE6B /* Glide/Core/UnifiedLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Core/UnifiedLibrary.swift; sourceTree = SOURCE_ROOT; };
 		517A35591EA2533C52569E87 /* Glide/Core/ViewingDiscovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Core/ViewingDiscovery.swift; sourceTree = "<group>"; };
 		51AD4671C03D4B839392999D /* Glide/Services/Compatibility/GlideVLCFrameExtractor.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Glide/Services/Compatibility/GlideVLCFrameExtractor.h; sourceTree = SOURCE_ROOT; };
@@ -300,7 +307,9 @@
 		6D45204B4F2C39A229C8F2C4 /* Glide/Views/Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Views/Theme.swift; sourceTree = SOURCE_ROOT; };
 		6E2E8DBEBE9C0224C15DE393 /* Glide/Services/VideoNavigationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Services/VideoNavigationService.swift; sourceTree = SOURCE_ROOT; };
 		73E9FBF7CE369307A4454574 /* Glide/Core/RemoteVideoRotation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Core/RemoteVideoRotation.swift; sourceTree = SOURCE_ROOT; };
+		75F24394A9DFC4FE6381222B /* Glide/Views/PlayerTimeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Views/PlayerTimeline.swift; sourceTree = SOURCE_ROOT; };
 		77FCD7DAF096E7F3CB0F1155 /* VLCClockPlayer.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = VLCClockPlayer.m; path = Glide/Services/Compatibility/VLCClockPlayer.m; sourceTree = "<group>"; };
+		7A1C72EFCC1DC6E051662D5B /* Glide/Views/LibraryVideoLabel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Views/LibraryVideoLabel.swift; sourceTree = SOURCE_ROOT; };
 		7DC596BA4F074EC994F8F463 /* Glide/Core/OfflineMediaFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Core/OfflineMediaFiles.swift; sourceTree = SOURCE_ROOT; };
 		833DFA19D6F321A5B2DDFB04 /* Glide/Views/AdaptivePlayerLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Views/AdaptivePlayerLayout.swift; sourceTree = SOURCE_ROOT; };
 		84BC83AB31913AAE638DBED4 /* Glide/Views/PinnedDirectoriesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Views/PinnedDirectoriesView.swift; sourceTree = SOURCE_ROOT; };
@@ -308,8 +317,10 @@
 		84F0194F26D3F54AB3867F78 /* Glide/Views/PlaybackLoopView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Views/PlaybackLoopView.swift; sourceTree = SOURCE_ROOT; };
 		8578B6522F09556CEB28A9D3 /* Glide/Views/ClipEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Views/ClipEditorView.swift; sourceTree = SOURCE_ROOT; };
 		868273FA437CFEE6EB024D46 /* CompatibilityPlaybackUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = CompatibilityPlaybackUITests.swift; path = UITests/CompatibilityPlaybackUITests.swift; sourceTree = "<group>"; };
+		86D6A724F8092094F711C86D /* Glide/Services/WorkspaceTaskFeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Services/WorkspaceTaskFeed.swift; sourceTree = SOURCE_ROOT; };
 		87BCC9908235A8E6EC280D82 /* Glide/Services/PlaybackWarmup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Services/PlaybackWarmup.swift; sourceTree = SOURCE_ROOT; };
 		8958270854BF87913AA57B8E /* CoreMedia.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreMedia.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/CoreMedia.framework; sourceTree = DEVELOPER_DIR; };
+		8A16A4AD5085FB3B127304A8 /* Glide/Core/MediaResponseCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Core/MediaResponseCache.swift; sourceTree = SOURCE_ROOT; };
 		8A2A9459E7AB74983C258B44 /* Glide/Core/PlaybackLoop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Core/PlaybackLoop.swift; sourceTree = SOURCE_ROOT; };
 		8BB542CFEFFFC4DE0F6ADC9E /* libxml2.dylib */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = "compiled.mach-o.dylib"; name = libxml2.dylib; path = usr/lib/libxml2.dylib; sourceTree = SDKROOT; };
 		8DB240CFD8801AF57C1A3C72 /* Glide/Services/Compatibility/GlideASSRenderer.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = Glide/Services/Compatibility/GlideASSRenderer.m; sourceTree = SOURCE_ROOT; };
@@ -364,6 +375,7 @@
 		D2C2E6B8A0A715D2E15B058B /* Glide/Views/ASSCanvasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Views/ASSCanvasView.swift; sourceTree = SOURCE_ROOT; };
 		D307A812F9A64847A3124FFC /* Glide/Services/OfflineCompanions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Services/OfflineCompanions.swift; sourceTree = SOURCE_ROOT; };
 		D32E360E863F0536CDBECDC2 /* Glide/Services/SubtitleStudyQAProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Services/SubtitleStudyQAProbe.swift; sourceTree = SOURCE_ROOT; };
+		D4665A6C84E41B7B11425724 /* Glide/Views/WatchSpotlight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Views/WatchSpotlight.swift; sourceTree = SOURCE_ROOT; };
 		D4665AB89034C1BBB2E25089 /* SMBSourceProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SMBSourceProvider.swift; path = Glide/Services/SMB/SMBSourceProvider.swift; sourceTree = "<group>"; };
 		D6C4B67B22DA8032DDDBB391 /* Glide/Resources/duo-continuity.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Glide/Resources/duo-continuity.mp4"; sourceTree = SOURCE_ROOT; };
 		DB5832F0B1CC78342263E696 /* Glide/Core/FileManagement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Core/FileManagement.swift; sourceTree = "<group>"; };
@@ -522,6 +534,12 @@
 				9C97F708B1EF3AED4A5AE0E1 /* Glide/Views/AdaptiveLibraryRoot.swift */,
 				8F6BA1E7CA7B160E28CD8332 /* Glide/Views/WorkspaceTasksView.swift */,
 				E3B161CFC7886E7FF52F418A /* Glide/Views/WorkspaceComponents.swift */,
+				86D6A724F8092094F711C86D /* Glide/Services/WorkspaceTaskFeed.swift */,
+				8A16A4AD5085FB3B127304A8 /* Glide/Core/MediaResponseCache.swift */,
+				7A1C72EFCC1DC6E051662D5B /* Glide/Views/LibraryVideoLabel.swift */,
+				75F24394A9DFC4FE6381222B /* Glide/Views/PlayerTimeline.swift */,
+				D4665A6C84E41B7B11425724 /* Glide/Views/WatchSpotlight.swift */,
+				4EF650CCB1E182D47C59FF26 /* Glide/Core/WatchWorkspace.swift */,
 				84E64E4554E3A4F3B9BCE64D /* Glide/Views/CatalogView.swift */,
 				523D1112864C447E05FDE029 /* Glide/Views/DownloadsView.swift */,
 				CD1615754FB7D1A905E5BFAA /* Glide/Views/LibraryView.swift */,
@@ -864,6 +882,12 @@
 				555A2AD739D1A34496C2FF1B /* Glide/Views/AdaptiveLibraryRoot.swift in Sources */,
 				455A40C19B28A19B09D0D605 /* Glide/Views/WorkspaceTasksView.swift in Sources */,
 				E74165D24EFEED2519EEBBC8 /* Glide/Views/WorkspaceComponents.swift in Sources */,
+				4FEB83AF11A3854B742E2544 /* Glide/Services/WorkspaceTaskFeed.swift in Sources */,
+				3D86E7D5196CEA58FF1272AC /* Glide/Core/MediaResponseCache.swift in Sources */,
+				5C315F0DB5211C3959202570 /* Glide/Views/LibraryVideoLabel.swift in Sources */,
+				416CE722C80FFA9C31815B10 /* Glide/Views/PlayerTimeline.swift in Sources */,
+				20328AA89B39FFC8F0905A2B /* Glide/Views/WatchSpotlight.swift in Sources */,
+				89CE92216022821CF74E8761 /* Glide/Core/WatchWorkspace.swift in Sources */,
 				89A001E7E8964E5E80A2B05C /* Glide/Views/CatalogView.swift in Sources */,
 				BEC22994B25EAE002C91E353 /* Glide/Views/DownloadsView.swift in Sources */,
 				BEC9895E7CD59401433424F9 /* Glide/Views/LibraryView.swift in Sources */,
@@ -946,7 +970,7 @@
 				CLANG_ENABLE_OBJC_ARC = YES;
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = FR9RTRV9BC;
 				GENERATE_INFOPLIST_FILE = NO;
 				GLIDE_DISPLAY_NAME = "Glide 兼容验证";
@@ -965,7 +989,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.0.1;
+				MARKETING_VERSION = 2.0.2;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -1001,7 +1025,7 @@
 				CLANG_ENABLE_OBJC_ARC = YES;
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = FR9RTRV9BC;
 				GENERATE_INFOPLIST_FILE = NO;
 				GLIDE_DISPLAY_NAME = Glide;
@@ -1019,7 +1043,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.0.1;
+				MARKETING_VERSION = 2.0.2;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -1041,7 +1065,7 @@
 				CLANG_ENABLE_OBJC_ARC = YES;
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = FR9RTRV9BC;
 				GENERATE_INFOPLIST_FILE = NO;
 				GLIDE_DISPLAY_NAME = Glide;
@@ -1059,7 +1083,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.0.1;
+				MARKETING_VERSION = 2.0.2;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",

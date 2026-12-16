@@ -440,7 +440,7 @@ struct PlayerView: View {
     }
     private var expandedControlPanel: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            LazyVStack(alignment: .leading, spacing: 20) {
                 if locked {
                     HStack { Text("已锁定触控").font(.headline); Spacer(); RoundControl(symbol: "lock.fill", label: "解锁触控") { locked = false } }
                 } else {
@@ -469,19 +469,37 @@ struct PlayerView: View {
                     }
                 }
             }.padding(16)
-        }.background(GlideTheme.panel).disabled(rotationSave.busy).accessibilityIdentifier("player.controlPanel")
+        }.background(GlideTheme.panel).environment(\.colorScheme, .dark).disabled(rotationSave.busy).accessibilityIdentifier("player.controlPanel")
     }
     private var topBar: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                exitAndTitle.frame(minWidth: 125, idealWidth: 125, maxWidth: .infinity)
+                headerActions
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                exitAndTitle
+                headerActions.frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+    }
+
+    private var exitAndTitle: some View {
         HStack(spacing: 10) {
             RoundControl(symbol: "chevron.down", label: returnLabel) { exitPlayer() }
             VStack(alignment: .leading, spacing: 3) {
                 Text(RecommendationMediaIdentity(current).title).font(GlideTheme.Typography.itemTitle).lineLimit(1).foregroundStyle(.white)
                     .accessibilityIdentifier("player.identity.title")
                 Text(playerIdentityDetail)
-                    .font(.caption2).monospacedDigit().foregroundStyle(.white.opacity(0.58)).lineLimit(1).truncationMode(.tail)
+                    .font(.caption2).monospacedDigit().foregroundStyle(.white.opacity(0.78)).lineLimit(1).truncationMode(.tail)
                     .accessibilityIdentifier("player.queuePosition")
             }
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var headerActions: some View {
+        HStack(spacing: 6) {
             if playback.engineDescriptor.capabilities.contains(.pictureInPicture) {
                 RoundControl(symbol: playback.pictureInPicture.active ? "pip.exit" : "pip.enter", label: playback.pictureInPicture.active ? "收起画中画" : "画中画播放") {
                     playback.pictureInPicture.toggle(); scheduleHideAfterInteraction()
@@ -1038,13 +1056,15 @@ struct PlayerView: View {
         clip != nil ? (clipCanGoBack || clipCanGoForward) : (queue.source.count>1 || isEpisode || channelMode || loadFullQueue != nil)
     }
     private func transportControls(compact: Bool) -> some View {
-        HStack(spacing: compact ? 4 : 12) {
+        let interval = PlaybackPreferences.seekInterval
+        let seconds = [5.0, 10, 15, 30].contains(interval) ? ".\(Int(interval))" : ""
+        return HStack(spacing: compact ? 4 : 10) {
             if showsQueueTransport { RoundControl(symbol: "backward.end.fill", label: clip != nil ? "上一个片段" : !channelMode && isEpisode ? "上一集" : "上一个视频") { move(-1) }
                 .disabled(clip != nil ? !clipCanGoBack : !queue.canGoBack).opacity((clip != nil ? clipCanGoBack : queue.canGoBack) ? 1 : 0.3) }
-            RoundControl(symbol: "gobackward.10", label: "快退 \(Int(PlaybackPreferences.seekInterval)) 秒") { playback.seek(playback.time - PlaybackPreferences.seekInterval); scheduleHideAfterInteraction() }
+            RoundControl(symbol: "gobackward" + seconds, label: "快退 \(Int(PlaybackPreferences.seekInterval)) 秒") { playback.seek(playback.time - PlaybackPreferences.seekInterval); scheduleHideAfterInteraction() }
             RoundControl(symbol: playback.isPlaybackRequested ? "pause.fill" : "play.fill", label: playback.isPlaybackRequested ? "暂停" : "播放", prominent: true, compact: compact) { playback.toggle(); scheduleHideAfterInteraction() }
                 .accessibilityIdentifier(clip != nil ? "clip.toggle" : "player.toggle")
-            RoundControl(symbol: "goforward.10", label: "快进 \(Int(PlaybackPreferences.seekInterval)) 秒") { playback.seek(playback.time + PlaybackPreferences.seekInterval); scheduleHideAfterInteraction() }
+            RoundControl(symbol: "goforward" + seconds, label: "快进 \(Int(PlaybackPreferences.seekInterval)) 秒") { playback.seek(playback.time + PlaybackPreferences.seekInterval); scheduleHideAfterInteraction() }
             if showsQueueTransport { RoundControl(symbol: "forward.end.fill", label: clip != nil ? "下一个片段" : !channelMode && isEpisode ? "下一集" : "下一个视频") { move(1) }
                 .disabled(clip != nil ? !clipCanGoForward : !queue.canGoForward).opacity((clip != nil ? clipCanGoForward : queue.canGoForward) ? 1 : 0.3) }
         }
@@ -1059,7 +1079,7 @@ struct PlayerView: View {
                 Button { quickMenuHolding = false; hideTask?.cancel(); episodesOpen = true } label: {
                     PlayerQuickActionLabel(title: "选集", symbol: "list.bullet.rectangle")
                 }.accessibilityIdentifier("player.episodes")
-            } else if !isCinema && !channelMode {
+            } else if !isCinema && !channelMode && showsQueueTransport {
                 Button { changeMode(queue.mode == .sequential ? .random : .sequential) } label: {
                     PlayerQuickActionLabel(title: queue.mode == .random ? "随机" : "顺序", symbol: queue.mode.symbol)
                 }.accessibilityLabel(queue.mode.title).accessibilityIdentifier("player.mode")
@@ -1088,7 +1108,10 @@ struct PlayerView: View {
             }.accessibilityLabel(interfaceOrientation.isLandscape ? "切换竖屏" : "切换横屏").accessibilityIdentifier("player.rotate")
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.white.opacity(0.82))
+        .padding(.vertical, compact ? 0 : 5)
+        .padding(.horizontal, compact ? 0 : 6)
+        .background(.white.opacity(compact ? 0 : 0.09), in: .rect(cornerRadius: 18))
+        .foregroundStyle(.white)
     }
     private func changeMode(_ mode: PlaybackMode) {
         guard !channelMode else { return }
@@ -1210,10 +1233,10 @@ private struct PlayerQuickActionLabel: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     var body: some View {
         VStack(spacing: 4) {
-            Image(systemName: symbol).font(.subheadline.weight(.medium))
-            Text(title).font(.caption2.weight(.medium)).lineLimit(1)
+            Image(systemName: symbol).font(.body.weight(.medium))
+            Text(title).font(.caption2.weight(.semibold)).lineLimit(1)
         }
-        .foregroundStyle(active ? GlideTheme.accent : .white.opacity(0.8))
+        .foregroundStyle(active ? GlideTheme.mint : .white.opacity(0.92))
         .frame(minWidth: dynamicTypeSize.isAccessibilitySize ? 76 : 44, maxWidth: .infinity, minHeight: 44)
         .contentShape(Rectangle())
     }
@@ -1240,57 +1263,6 @@ private struct PlayerSettingsLabel: View {
             }
             Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
         }.frame(minHeight: 44)
-    }
-}
-
-/// Playback time and buffered ranges invalidate this subtree, not the player menus.
-private struct PlayerTimeline: View {
-    var playback: PlaybackController
-    var identity: String
-    @Binding var scrubTarget: Double?
-    var onScrubStart: () -> Void
-    var onScrubEnd: () -> Void
-    private var deliveryTitle: String {
-        guard let resource = playback.resource else { return "连接中" }
-        if resource.url.isFileURL { return "离线播放" }
-        return playback.loading ? "正在缓冲" : resource.delivery.title
-    }
-    private var lowerBound: Double { playback.clip?.moment.position ?? 0 }
-    private var visibleDuration: Double { playback.clip?.length ?? playback.duration }
-    private var visibleRanges: [BufferedRange] {
-        guard playback.clip != nil else { return playback.bufferedRanges }
-        return playback.bufferedRanges.compactMap { range in
-            let start = max(0, range.start - lowerBound), end = min(visibleDuration, range.end - lowerBound)
-            return end > start ? BufferedRange(start: start, end: end) : nil
-        }
-    }
-    var body: some View {
-        VStack(spacing: 0) {
-            BufferedSeekBar(value: max(0, (scrubTarget ?? playback.time) - lowerBound),
-                            duration: visibleDuration, ranges: visibleRanges,
-                            onScrubStart: { onScrubStart(); scrubTarget = playback.time },
-                            onScrubChange: { scrubTarget = $0 + lowerBound },
-                            onScrubEnd: { target in scrubTarget = nil; playback.seek(target + lowerBound); onScrubEnd() })
-            HStack(spacing: 12) {
-                Text(max(0, (scrubTarget ?? playback.time) - lowerBound).mediaTime).accessibilityIdentifier("player.elapsed")
-                Spacer(minLength: 8)
-                Text(deliveryTitle).font(.caption2).lineLimit(1)
-                    .foregroundStyle(.white.opacity(0.65))
-                    .accessibilityIdentifier("player.delivery")
-                    .accessibilityValue(playback.resource?.delivery.title ?? "连接中")
-                Spacer(minLength: 8)
-                Text(visibleDuration.mediaTime).accessibilityLabel("总时长，" + visibleDuration.mediaTime)
-            }
-            .font(.system(.caption2, design: .monospaced)).monospacedDigit()
-            .foregroundStyle(.white.opacity(0.68))
-            .padding(.horizontal, 2)
-        }
-        .overlay(alignment: .top) {
-            if let target = scrubTarget, playback.canPreview {
-                TimelinePreview(identity: identity, time: target, provider: playback.previewFrame)
-                    .frame(maxWidth: .infinity).offset(y: -132).allowsHitTesting(false)
-            }
-        }
     }
 }
 
@@ -1393,109 +1365,6 @@ private struct PlayerStreamInfoRow: View {
             }
             .font(.caption2).foregroundStyle(.secondary)
         }.padding(.vertical, 3)
-    }
-}
-
-private struct BufferedSeekBar: UIViewRepresentable {
-    var value: Double
-    var duration: Double
-    var ranges: [BufferedRange]
-    var onScrubStart: () -> Void
-    var onScrubChange: (Double) -> Void
-    var onScrubEnd: (Double) -> Void
-    func makeUIView(context: Context) -> BufferedSeekControl { BufferedSeekControl() }
-    func updateUIView(_ view: BufferedSeekControl, context: Context) {
-        view.configure(value: value, duration: duration, ranges: ranges)
-        view.onStart = onScrubStart
-        view.onChange = onScrubChange
-        view.onEnd = onScrubEnd
-    }
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: BufferedSeekControl, context: Context) -> CGSize? {
-        CGSize(width: proposal.width ?? 300, height: 44)
-    }
-}
-
-private final class BufferedSeekControl: UIControl {
-    var onStart: (() -> Void)?
-    var onChange: ((Double) -> Void)?
-    var onEnd: ((Double) -> Void)?
-    private var value: Double = 0
-    private var duration: Double = 0
-    private var ranges: [BufferedRange] = []
-    private var scrubbing = false
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        backgroundColor = .clear
-        isAccessibilityElement = true
-        accessibilityTraits = .adjustable
-        accessibilityLabel = "播放进度"
-        accessibilityIdentifier = "player.seekBar"
-    }
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-    func configure(value: Double, duration: Double, ranges: [BufferedRange]) {
-        self.duration = duration.isFinite ? max(0, duration) : 0
-        self.ranges = ranges
-        isEnabled = self.duration > 0
-        if !scrubbing { self.value = value.isFinite ? max(0, min(value, self.duration)) : 0 }
-        updateAccessibility(); setNeedsDisplay()
-    }
-    private func updateAccessibility() {
-        let buffered = ranges.isEmpty ? "暂无" : ranges.map { "\($0.start.mediaTime) 至 \($0.end.mediaTime)" }.joined(separator: "，")
-        accessibilityValue = "\(value.mediaTime) / \(duration.mediaTime)；已缓冲 " + buffered
-        accessibilityHint = "上下轻扫调整播放位置；已缓冲 " + buffered
-    }
-    override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
-        guard isEnabled else { return false }
-        scrubbing = true; onStart?()
-        update(touch)
-        return true
-    }
-    override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
-        update(touch); return true
-    }
-    override func endTracking(_ touch: UITouch?, with event: UIEvent?) {
-        if let touch { update(touch) }
-        finishTracking()
-    }
-    override func cancelTracking(with event: UIEvent?) { finishTracking() }
-    private func update(_ touch: UITouch) {
-        value = min(1, max(0, (touch.location(in: self).x - 15) / max(1, bounds.width - 30))) * duration
-        onChange?(value)
-        updateAccessibility(); setNeedsDisplay()
-    }
-    private func finishTracking() {
-        guard scrubbing else { return }
-        scrubbing = false; onEnd?(value)
-        updateAccessibility(); setNeedsDisplay()
-    }
-    override func accessibilityIncrement() { adjust(by: 5) }
-    override func accessibilityDecrement() { adjust(by: -5) }
-    private func adjust(by delta: Double) {
-        guard isEnabled else { return }
-        scrubbing = true; onStart?()
-        value = max(0, min(duration, value + delta)); onChange?(value)
-        finishTracking()
-    }
-    override func draw(_ rect: CGRect) {
-        let width = max(1, bounds.width - 30), y = bounds.midY
-        let track = CGRect(x: 15, y: y - 2, width: width, height: 4)
-        UIColor.white.withAlphaComponent(0.18).setFill()
-        UIBezierPath(roundedRect: track, cornerRadius: 2).fill()
-        if duration > 0 {
-            UIColor.white.withAlphaComponent(0.5).setFill()
-            for range in ranges {
-                let start = min(1, max(0, range.start / duration))
-                let end = min(1, max(start, range.end / duration))
-                let segment = CGRect(x: 15 + width * CGFloat(start), y: y - 2, width: width * CGFloat(end - start), height: 4)
-                UIBezierPath(roundedRect: segment, cornerRadius: 2).fill()
-            }
-            UIColor.white.setFill()
-            let fraction = min(1, max(0, value / duration))
-            UIBezierPath(roundedRect: CGRect(x: 15, y: y - 2, width: width * CGFloat(fraction), height: 4), cornerRadius: 2).fill()
-        }
-        let fraction = duration > 0 ? min(1, max(0, value / duration)) : 0
-        UIColor.white.setFill()
-        UIBezierPath(ovalIn: CGRect(x: 15 + width * CGFloat(fraction) - 10, y: y - 10, width: 20, height: 20)).fill()
     }
 }
 

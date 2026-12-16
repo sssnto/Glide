@@ -16,14 +16,23 @@ struct CatalogView: View {
     @State private var total = 0
     @State private var generation = UUID()
     @State private var restored = false
-    @State private var loadedRequestKey: String?
+    private struct Request: Equatable {
+        let serverID: UUID
+        let folderID: String
+        let order: CatalogOrder
+        let search: String
+    }
+    @State private var loadedRequestKey: Request?
+    @State private var rotationIDs: [String] = []
     @State private var visiblePosterID: String?
     @State private var retainedPosterID: String?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     private var shows: Bool { LibraryExperience(collectionType: folder.collectionType) == .shows }
     private var preferencesKey: String { "catalogOrder." + server.id.uuidString + folder.id }
-    private var requestKey: String { folder.id + order.key + query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var requestKey: Request {
+        Request(serverID: server.id, folderID: folder.id, order: order, search: query.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -60,9 +69,14 @@ struct CatalogView: View {
                                     NavigationLink { CatalogDetailView(library: library, server: server, initial: item) } label: { CatalogPosterCard(item: item, server: server, showFileSize:order.sort == .size) }
                                 }
                             }.buttonStyle(.plain).accessibilityIdentifier("catalog." + item.id).id(item.id)
+                                .task {
+                                    guard item.id == items.last?.id, nextIndex > 0, nextIndex < total,
+                                          loadedRequestKey == requestKey, error == nil else { return }
+                                    await load(reset: false)
+                                }
                         }
                     }.scrollTargetLayout()
-                    // Keep the task owner mounted while loading; replacing it cancels its request.
+                    // A manual fallback remains available if an offscreen tile cancels its load.
                     VStack(spacing: 8) {
                         if loading { ProgressView("正在读取片库…") }
                         else if let error {
@@ -73,9 +87,7 @@ struct CatalogView: View {
                         }
                     }
                     .frame(maxWidth: .infinity, minHeight: 56)
-                    .task(id: nextIndex) {
-                        if nextIndex > 0 && nextIndex < total && error == nil { await load(reset: false) }
-                    }
+
 
                 }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24).frame(maxWidth: 1100).frame(maxWidth: .infinity)
             }.scrollPosition(id: $visiblePosterID)
@@ -107,8 +119,8 @@ struct CatalogView: View {
                     }
                     ToolbarItem(placement: .topBarLeading) { Button { Task { await library.jump(to: 0) } } label: { Label("媒体库", systemImage: "chevron.left") }.accessibilityIdentifier("catalog.back") }
                 }
-                .modifier(RotationStatusWatcher(store: library.rotationQueue, server: server, ids: shows ? [] : items.map(\.id)))
-                .modifier(RotationInlineControls(library:library,server:server,selection:rotationInline,loaded:items.map { $0.video(server:server) }))
+                .modifier(RotationStatusWatcher(store: library.rotationQueue, server: server, ids: rotationIDs))
+                .modifier(RotationInlineControls(library:library,server:server,selection:rotationInline,loaded: rotationInline.active ? items.map { $0.video(server:server) } : []))
                 .sheet(isPresented:$rotationQueueOpen) {
                     NavigationStack { RotationQueueView(library:library,server:server).toolbar { ToolbarItem(placement:.confirmationAction) { Button("完成") { rotationQueueOpen=false } } } }
                 }
@@ -126,7 +138,7 @@ struct CatalogView: View {
     }
     private func saveOrder() { if let data = try? JSONEncoder().encode(order) { UserDefaults.standard.set(data, forKey: preferencesKey) } }
     private func load(reset: Bool, refresh: Bool = false) async {
-        guard reset || !loading else { return }
+        guard reset || (!loading && requestKey == loadedRequestKey) else { return }
         let key = requestKey
         let requestedOrder = order
         let requestedSearch = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -156,9 +168,10 @@ struct CatalogView: View {
                 visiblePosterID = anchor; retainedPosterID = anchor
             }
             else { items += added }
+            if !shows && server.kind == .jellyfin { rotationIDs = items.map(\.id) }
             nextIndex = requestedOrder.sort == .size ? items.count : start + page.Items.count
             total = requestedOrder.sort == .size ? items.count : page.TotalRecordCount
-        } catch { if !Task.isCancelled && id == generation { self.error = error.localizedDescription } }
+        } catch { if !Task.isCancelled && id == generation && key == requestKey { self.error = error.localizedDescription } }
     }
 }
 
@@ -191,7 +204,7 @@ struct CatalogPosterCard: View {
             .overlay(alignment: .topTrailing) {
                 if item.UserData?.Played == true {
                     Image(systemName: "checkmark.circle.fill").font(.caption)
-                        .foregroundStyle(GlideTheme.accent).padding(6).background(.black.opacity(0.72), in: Circle()).padding(6)
+                        .foregroundStyle(GlideTheme.mint).padding(6).background(.black.opacity(0.72), in: Circle()).padding(6)
                         .accessibilityLabel("已看")
                 }
             }
@@ -206,7 +219,7 @@ struct CatalogPosterCard: View {
     }
     private var metadata: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(item.Name).font(.subheadline.weight(.medium)).lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+            Text(item.Name).font(GlideTheme.Typography.itemTitle).lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 .frame(minHeight: titleHeight, alignment: .topLeading)
             VideoRotationStatus(server: server, itemID: item.id)
             if showFileSize { Text(MediaFileSize.label(item.fileSize)).font(.caption2).foregroundStyle(.secondary).monospacedDigit() }
@@ -661,7 +674,7 @@ private struct CatalogEpisodeRow: View {
                     Text(item.episodeLabel).font(.caption2.weight(.medium)).foregroundStyle(GlideTheme.accent)
                     if let ticks = item.RunTimeTicks, ticks > 0 { Text("\(ticks / 600_000_000) 分钟").font(.caption2).foregroundStyle(GlideTheme.muted) }
                 }
-                Text(item.Name).font(.subheadline.weight(.medium)).lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                Text(item.Name).font(GlideTheme.Typography.itemTitle).lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 VideoRotationStatus(server: server, itemID: item.id)
                 if let overview = item.Overview, !overview.isEmpty { Text(overview).font(.caption).foregroundStyle(GlideTheme.muted).lineLimit(1) }
             }.frame(maxWidth: .infinity, alignment: .leading)

@@ -4,13 +4,18 @@ struct PersonalLibraryView: View {
     var library: LibraryStore
     var onPlay: (Video) -> Void
     var presentedAsSheet = true
-    var startsWithFavorites = true
     @Environment(\.dismiss) private var dismiss
-    @State private var favorites = true
-    @State private var initialized = false
+    @State private var favorites: Bool
     @State private var editMode=EditMode.inactive
     @State private var settingsOpen=false
     @Environment(\.dynamicTypeSize) private var typeSize
+    init(library: LibraryStore, onPlay: @escaping (Video) -> Void, presentedAsSheet: Bool = true, startsWithFavorites: Bool = true) {
+        self.library = library
+        self.onPlay = onPlay
+        self.presentedAsSheet = presentedAsSheet
+        _favorites = State(initialValue: startsWithFavorites)
+    }
+
     private var entries: [ContinueWatchingItem] {
         if favorites {
             return library.favoriteVideos.map { ContinueWatchingItem(id: $0.id, video: $0, historyIDs: [$0.id], lastPlayedAt: .distantPast) }
@@ -18,7 +23,8 @@ struct PersonalLibraryView: View {
         return library.continueWatching
     }
     var body: some View {
-        NavigationStack {
+        let entries = self.entries
+        return NavigationStack {
             List {
                 Section {
                     Picker("个人片库", selection: $favorites) {
@@ -32,12 +38,13 @@ struct PersonalLibraryView: View {
                 }
                 ForEach(entries) { entry in
                     let position = library.resumePosition(entry.video)
+                    let identity = RecommendationMediaIdentity(entry.video)
                     Button { onPlay(entry.video); if presentedAsSheet { dismiss() } } label: {
                         HStack(spacing: 14) {
-                            VideoArtwork(video: cover(entry), server: library.servers.first { $0.id == entry.video.sourceID }).frame(width: 60, height: 84).clipShape(RoundedRectangle(cornerRadius: 8))
+                            VideoArtwork(video: cover(entry), server: library.servers.first { $0.id == entry.video.sourceID }).frame(width: typeSize.isAccessibilitySize ? 62 : 85, height: 94).clipShape(.rect(cornerRadius: 12))
                             VStack(alignment: .leading, spacing: 7) {
-                                Text(RecommendationMediaIdentity(entry.video).title).font(GlideTheme.Typography.itemTitle).lineLimit(2)
-                                if let episode=RecommendationMediaIdentity(entry.video).episode { Text(episode).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+                                Text(identity.title).font(.headline).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                                if let episode=identity.episode { Text(episode).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
                                 Text(sourceName(entry.video)).font(.caption).foregroundStyle(GlideTheme.muted)
                                 if !favorites {
                                     Text(entry.finished ? "已看完 · 从头观看" : position > 1 ? "已观看 " + position.mediaTime : "下一集")
@@ -46,7 +53,7 @@ struct PersonalLibraryView: View {
                                 }
                             }
                             Spacer(minLength: 0)
-                            Image(systemName: "play.fill").font(.subheadline).foregroundStyle(GlideTheme.accent).frame(width: 44, height: 44)
+                            Image(systemName: "play.fill").font(.subheadline).foregroundStyle(GlideTheme.accent).frame(width: 40, height: 40).background(GlideTheme.accent.opacity(0.1), in: Circle())
                         }.padding(.vertical, 5).contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityIdentifier("personal.video." + (entry.video.remoteID ?? entry.video.id))
                         .listRowBackground(GlideTheme.panel)
@@ -57,7 +64,7 @@ struct PersonalLibraryView: View {
                             Button(favorites ? "取消收藏" : "删除播放记录", role: .destructive) { remove(entry) }
                         }
                         .swipeActions { Button(favorites ? "取消收藏" : "移除记录", role: .destructive) { remove(entry) } }
-                }.onDelete { indices in indices.map { entries[$0] }.forEach(remove) }
+                }.onDelete { indices in indices.compactMap { entries.indices.contains($0) ? entries[$0] : nil }.forEach(remove) }
 
                 Section("整理收藏") {
                     NavigationLink { ClipLibraryView(library: library) } label: {
@@ -71,8 +78,9 @@ struct PersonalLibraryView: View {
                 }
 
             }.environment(\.editMode,$editMode).scrollContentBackground(.hidden).background(GlideTheme.background)
-                .font(GlideTheme.Typography.body).navigationTitle("收藏").navigationBarTitleDisplayMode(.inline)
-                .task { if !initialized { favorites=startsWithFavorites;initialized=true };await library.refreshContinueWatching() }
+                .font(GlideTheme.Typography.body).navigationTitle(presentedAsSheet && !favorites ? "观看历史" : "收藏").navigationBarTitleDisplayMode(.inline)
+                .task(id: favorites) { if !favorites { await library.refreshContinueWatching() } }
+                .onChange(of: favorites) { _, _ in editMode = .inactive }
                 .refreshable { await library.refreshContinueWatching(refresh: true) }
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) { Button(editMode.isEditing ? "完成":"编辑") { withAnimation { editMode=editMode.isEditing ? .inactive:.active } }.disabled(entries.isEmpty) }

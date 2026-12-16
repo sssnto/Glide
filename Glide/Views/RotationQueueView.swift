@@ -38,10 +38,15 @@ struct RotationStatusWatcher: ViewModifier {
     var server: MediaServer?
     var ids: [String]
     @Environment(\.scenePhase) private var phase
-    private var identity: String { (server?.id.uuidString ?? "") + ids.joined(separator: ",") + String(phase == .active) }
+    private struct Request: Equatable {
+        let serverID: UUID?
+        let ids: [String]
+        let active: Bool
+    }
+    private var identity: Request { Request(serverID: server?.id, ids: ids, active: phase == .active) }
     func body(content: Content) -> some View {
         content.task(id: identity) {
-            guard phase == .active, let server, server.kind == .jellyfin else { return }
+            guard phase == .active, !ids.isEmpty, let server, server.kind == .jellyfin else { return }
             do { try await store.capability(server) } catch { return }
             // One bounded state request per page, rather than one request per tile.
             repeat {

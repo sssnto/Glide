@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 struct SourcesView: View {
     var library: LibraryStore
+    var onBrowse: ((MediaServer?) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var adding = false
     @State private var editing: MediaServer?
@@ -18,7 +19,10 @@ struct SourcesView: View {
             ScrollViewReader { proxy in
             List {
                 Section {
-                    Button { library.showDemo(); dismiss() } label: {
+                    Button {
+                        if let onBrowse { onBrowse(nil) } else { library.showDemo() }
+                        dismiss()
+                    } label: {
                         Label("离线演示片库", systemImage: "sparkles").foregroundStyle(.primary)
                     }
                 }.disabled(importing)
@@ -39,7 +43,8 @@ struct SourcesView: View {
                 Section("我的来源") {
                     ForEach(library.servers) { server in
                         Button {
-                            Task { await library.select(server.id) }
+                            if let onBrowse { onBrowse(server) }
+                            else { Task { await library.select(server.id) } }
                             dismiss()
                         } label: {
                             HStack {

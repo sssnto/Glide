@@ -23,108 +23,109 @@ struct DiscoveryPlayer: View {
 }
 
 struct DiscoveryHomeView: View {
-    var library:LibraryStore
-    var openLibrary:(()->Void)?=nil
-    var store=DiscoveryStore.shared
-    @State private var playing:DiscoveryPlayback?
-    @State private var pendingPlayback:DiscoveryPlayback?
-    private enum Sheet:String,Identifiable { case sources,history,library,settings;var id:String {rawValue} }
-    @State private var sheet:Sheet?
+    let library: LibraryStore
+    let openLibrary: () -> Void
+    var store = DiscoveryStore.shared
+
     @Environment(\.dynamicTypeSize) private var typeSize
-    var body:some View {
+    @State private var playing: DiscoveryPlayback?
+    @State private var pendingPlayback: DiscoveryPlayback?
+    @State private var sheet: Sheet?
+
+    private enum Sheet: String, Identifiable {
+        case sources, history, settings
+        var id: String { rawValue }
+    }
+
+    var body: some View {
         NavigationStack {
-            ScrollView {
-                LazyVStack(alignment:.leading,spacing:26) {
-                    if !library.continueWatching.isEmpty {
-                        VStack(alignment:.leading,spacing:12) {
-                            HStack {
-                                WorkspaceSectionHeading(title:"继续观看")
-                                Button("观看历史") { sheet = .history }.font(.caption).frame(minHeight:44)
-                            }
-                            ScrollView(.horizontal,showsIndicators:false) {
-                                LazyHStack(alignment:.top,spacing:14) {
-                                    ForEach(Array(library.continueWatching.prefix(8))) { entry in
-                                        WorkspaceResumeCard(entry:entry,library:library) {
-                                            playing=DiscoveryPlayback(videos:[entry.video],title:"继续观看",resumeAt:library.resumePosition(entry.video))
-                                        }
-                                    }
+            GeometryReader { geometry in
+                let wide = geometry.size.width >= 740 && !typeSize.isAccessibilitySize
+                let feed = WatchWorkspace(history: library.continueWatching, current: library.videos)
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 24) {
+                        let layout = wide ? AnyLayout(HStackLayout(spacing: 22)) : AnyLayout(VStackLayout(spacing: 16))
+                        layout {
+                            if let video = feed.lead {
+                                WatchSpotlight(video: video, resume: feed.resume, library: library) {
+                                    play(video, resume: feed.resume)
                                 }
-                            }.contentMargins(.bottom,2)
-                        }
-                    }
-                    VStack(alignment:.leading,spacing:12) {
-                        WorkspaceSectionHeading(title:"现在想看什么")
-                        NavigationLink { TimePickView(library:library,store:store) } label: {
-                            WorkspaceFeatureLabel(title:"给我选一部",detail:"按时间和观看进度挑选",symbol:"clock.badge.checkmark")
-                        }.buttonStyle(.plain).accessibilityIdentifier("discovery.time.open")
-                        NavigationLink { WorkspaceChannelsView(library:library,store:store) } label: {
-                            WorkspaceFeatureLabel(title:"我的频道",detail:store.channels.isEmpty ? "把喜欢的内容编成连续观看的频道":"\(store.channels.count) 个频道 · 剧集保持顺序",symbol:"play.rectangle.on.rectangle")
-                        }.buttonStyle(.plain).accessibilityIdentifier("workspace.channels")
-                    }
-                    if !library.videos.isEmpty {
-                        VStack(alignment:.leading,spacing:12) {
-                            HStack {
-                                WorkspaceSectionHeading(title:library.selectedID == nil ? "先看一段演示":"当前片库",detail:library.selectedID == nil ? "原创素材":library.currentDirectoryName)
-                                Button("查看") { browse(nil) }.font(.caption).frame(minHeight:44)
+                            } else {
+                                WatchLibraryCover(name: library.selectedServer?.name ?? "片库", action: openLibrary)
                             }
-                            ScrollView(.horizontal,showsIndicators:false) {
-                                LazyHStack(alignment:.top,spacing:14) {
-                                    ForEach(Array(library.videos.prefix(8))) { video in
-                                        Button { playing=DiscoveryPlayback(videos:[video],title:library.currentDirectoryName) } label: {
-                                            VStack(alignment:.leading,spacing:7) {
-                                                VideoArtwork(video:video,server:library.selectedServer).frame(width:210,height:118).clipShape(.rect(cornerRadius:10))
-                                                Text(RecommendationMediaIdentity(video).title).font(.subheadline.weight(.medium)).lineLimit(2).foregroundStyle(.primary)
-                                                Text(video.duration>0 ? video.duration.mediaTime:video.demoIndex != nil ? "原创动态风景":"视频").font(.caption).foregroundStyle(.secondary)
-                                            }.frame(width:210,alignment:.leading)
-                                        }.buttonStyle(.plain).accessibilityIdentifier("workspace.featured."+video.id)
-                                    }
-                                }
-                            }
+                            WatchShortcuts(library: library, store: store, wide: wide)
+                                .frame(width: wide ? 250 : nil)
                         }
-                    }
-                    VStack(alignment:.leading,spacing:12) {
-                        HStack {
-                            WorkspaceSectionHeading(title:"媒体来源",detail:"\(library.servers.count) 个连接")
-                            Button { sheet = .sources } label: { Image(systemName:"plus").frame(width:44,height:44) }.accessibilityLabel("添加或管理媒体来源")
+                        if !feed.upNext.isEmpty {
+                            WatchShelf(title: "继续观看", videos: feed.upNext.map(\.video), library: library,
+                                       actionTitle: "观看历史", open: { sheet = .history }, history: feed.upNext, play: play)
                         }
                         if library.servers.isEmpty {
-                            Button { sheet = .sources } label: {
-                                WorkspaceFeatureLabel(title:"连接你的片库",detail:"Jellyfin、Emby、NAS 或本地视频",symbol:"externaldrive.badge.plus")
-                            }.buttonStyle(.plain).accessibilityIdentifier("workspace.connect")
-                        } else {
-                            ForEach(library.servers) { server in
-                                Button { browse(server) } label: {
-                                    HStack(spacing:12) {
-                                        Image(systemName:server.kind == .local ? "folder":"externaldrive").foregroundStyle(.tint).frame(width:32,height:44)
-                                        Text(server.name).font(.subheadline.weight(.medium)).foregroundStyle(.primary)
-                                        Spacer();Text(server.kind.rawValue).font(.caption).foregroundStyle(.secondary)
-                                        Image(systemName:"chevron.right").font(.caption2).foregroundStyle(.tertiary)
-                                    }.contentShape(.rect)
-                                }.buttonStyle(.plain).accessibilityIdentifier("workspace.source."+server.id.uuidString)
-                            }
+                            WatchConnect { sheet = .sources }
+                        }
+                        if !feed.shelf.isEmpty {
+                            WatchShelf(title: library.selectedID == nil ? "离线演示" : library.currentDirectoryName,
+                                       videos: feed.shelf, library: library, actionTitle: "查看片库", open: openLibrary, play: play)
+                        }
+                        if !library.servers.isEmpty {
+                            WatchSources(library: library, manage: { sheet = .sources }, select: browse)
+                        }
+                        if let message = store.message ?? library.storageMessage {
+                            Label(message, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(.secondary)
                         }
                     }
-                    if let message=store.message ?? library.storageMessage { Text(message).font(.footnote).foregroundStyle(.secondary) }
-                }.padding(.horizontal,16).padding(.top,12).padding(.bottom,28).frame(maxWidth:1000).frame(maxWidth:.infinity)
-            }.background(GlideTheme.background).navigationTitle("观看").navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement:.topBarTrailing) { NavigationLink { UnifiedLibraryView(library:library) } label: { Image(systemName:"magnifyingglass").frame(width:44,height:44) }.accessibilityLabel("搜索全部片库").accessibilityIdentifier("unified.open") }
-                    ToolbarItem(placement:.topBarTrailing) { WorkspaceSettingsButton { sheet = .settings } }
+                    .padding(.horizontal, wide ? 32 : 18).padding(.top, 14).padding(.bottom, 32)
+                    .frame(maxWidth: 1140).frame(maxWidth: .infinity)
                 }
-                .task { await library.refreshContinueWatching() }
-                .sheet(item:$sheet,onDismiss:{ if let value=pendingPlayback { pendingPlayback=nil;playing=value } }) { destination in
-                    switch destination {
-                    case .settings:WorkspaceSettingsSheet(library:library)
-                    case .sources:SourcesView(library:library)
-                    case .history:PersonalLibraryView(library:library,onPlay:{ pendingPlayback=DiscoveryPlayback(videos:[$0],title:"观看历史",resumeAt:library.resumePosition($0));sheet=nil },startsWithFavorites:false)
-                    case .library:LibraryView(library:library)
-                    }
+                .refreshable { await library.refreshContinueWatching(refresh: true) }
+            }
+            .background(GlideTheme.background)
+            .navigationTitle("观看").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) { GlideWordmark() }
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { sheet = .history } label: { Label("观看历史", systemImage: "clock.arrow.circlepath") }
                 }
-                .fullScreenCover(item:$playing) { value in DiscoveryPlayer(library:library,selection:value,store:store) }
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink { UnifiedLibraryView(library: library) } label: {
+                        Label("搜索全部片库", systemImage: "magnifyingglass")
+                    }.accessibilityIdentifier("unified.open")
+                }
+                ToolbarItem(placement: .topBarTrailing) { WorkspaceSettingsButton { sheet = .settings } }
+            }
+            .task { await library.refreshContinueWatching() }
+            .sheet(item: $sheet, onDismiss: finishSheet) { destination in
+                switch destination {
+                case .settings: WorkspaceSettingsSheet(library: library)
+                case .sources: SourcesView(library: library, onBrowse: browse)
+                case .history:
+                    PersonalLibraryView(library: library, onPlay: { video in
+                        pendingPlayback = DiscoveryPlayback(videos: [video], title: "观看历史", resumeAt: library.resumePosition(video))
+                        sheet = nil
+                    }, startsWithFavorites: false)
+                }
+            }
+            .fullScreenCover(item: $playing) { selection in
+                DiscoveryPlayer(library: library, selection: selection, store: store)
+            }
         }
     }
-    private func browse(_ server:MediaServer?) {
-        Task { if let server { await library.select(server.id) };if let openLibrary { openLibrary() } else { sheet = .library } }
+
+    private func finishSheet() {
+        guard let pendingPlayback else { return }
+        self.pendingPlayback = nil
+        playing = pendingPlayback
+    }
+
+    private func play(_ video: Video, resume: ContinueWatchingItem?) {
+        let position = resume.map { $0.finished ? 0 : library.resumePosition(video) }
+        playing = DiscoveryPlayback(videos: [video], title: resume == nil ? library.currentDirectoryName : "继续观看", resumeAt: position)
+    }
+
+    private func browse(_ server: MediaServer?) {
+        if let server { library.beginBrowsing(server.id) }
+        else { library.showDemo() }
+        openLibrary()
     }
 }
 

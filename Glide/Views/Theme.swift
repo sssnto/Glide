@@ -8,23 +8,34 @@ enum GlideAppearance: String, CaseIterable, Identifiable {
 }
 
 enum GlideTheme {
-    // System semantic colors follow appearance and increased-contrast settings.
+    // Keep artwork controls legible in both appearances. Fall back to system
+    // surfaces for increased contrast, including when running on iOS 17.
+    private static func adaptive(_ day: UInt32, _ night: UInt32, contrast: UIColor) -> Color {
+        Color(uiColor: UIColor { traits in
+            if traits.accessibilityContrast == .high { return contrast.resolvedColor(with: traits) }
+            let hex = traits.userInterfaceStyle == .dark ? night : day
+            return UIColor(red: CGFloat(hex >> 16) / 255, green: CGFloat(hex >> 8 & 255) / 255,
+                           blue: CGFloat(hex & 255) / 255, alpha: 1)
+        })
+    }
+    static let ink = Color(red: 0.022, green: 0.089, blue: 0.113)
+    static let mint = Color(red: 0.43, green: 0.94, blue: 0.78)
     static let text = Color.primary
-    static let background = Color(uiColor: .systemGroupedBackground)
-    static let panel = Color(uiColor: .secondarySystemGroupedBackground)
+    static let background = adaptive(0xF2F6F5, 0x0B1215, contrast: .systemGroupedBackground)
+    static let panel = adaptive(0xFFFFFF, 0x162126, contrast: .secondarySystemGroupedBackground)
     static let surface = panel
     static let raised = Color(uiColor: .tertiarySystemGroupedBackground)
     static let subtle = Color(uiColor: .tertiaryLabel)
     static let muted = Color.secondary
     static let separator = Color(uiColor: .separator)
     static let outline = Color(uiColor: .separator).opacity(0.45)
-    static let accent = Color.blue
-    static let onAccent = Color.white
+    static let accent = adaptive(0x006D60, 0x69E2C5, contrast: .label)
+    static let onAccent = adaptive(0xFFFFFF, 0x062322, contrast: .systemBackground)
     static let playbackControl = Color.white
 
     enum Typography {
         static let pageTitle: Font = .system(.title2, design: .default, weight: .bold)
-        static let sectionTitle: Font = .system(.headline, design: .default, weight: .semibold)
+        static let sectionTitle: Font = .system(.title3, design: .rounded, weight: .bold)
         static let itemTitle: Font = .system(.subheadline, design: .default, weight: .semibold)
         static let body: Font = .system(.subheadline)
         static let secondary: Font = .system(.footnote)
@@ -182,7 +193,7 @@ private struct VideoImageCanvas: View {
             ZStack {
                 GlideTheme.panel
                 if let index = video.demoIndex { LandscapeArt(index: index) }
-                else if let image {
+                else if let image, loadedIdentity == request.identity {
                     Image(uiImage: image).resizable().aspectRatio(contentMode: contentMode)
                         .frame(width: geometry.size.width, height: geometry.size.height)
                 } else {
@@ -200,7 +211,7 @@ private struct VideoImageCanvas: View {
             }
             .clipped().allowsHitTesting(false)
             .accessibilityElement(children:.ignore).accessibilityLabel("视频预览")
-            .accessibilityValue(image == nil ? "暂无缩略图" : "缩略图已显示")
+            .accessibilityValue(image == nil && video.demoIndex == nil ? "暂无缩略图" : "缩略图已显示")
             .accessibilityIdentifier("video.preview."+video.id)
             .task(id: request) { await load(request) }
         }
@@ -237,8 +248,8 @@ struct RoundControl: View {
             Image(systemName: symbol).font(.system(size: prominent && !compact ? 22 : 18, weight: .medium))
                 .frame(width: prominent && !compact ? 60 : GlideTheme.Layout.touchTarget,
                        height: prominent && !compact ? 60 : GlideTheme.Layout.touchTarget)
-                .foregroundStyle(prominent ? Color.black : GlideTheme.text)
-                .background(prominent ? GlideTheme.playbackControl : GlideTheme.raised, in: Circle())
+                .foregroundStyle(prominent ? GlideTheme.ink : .white)
+                .background(prominent ? GlideTheme.playbackControl : .white.opacity(0.15), in: Circle())
                 .contentShape(Circle())
         }.accessibilityLabel(label).buttonStyle(.plain)
     }

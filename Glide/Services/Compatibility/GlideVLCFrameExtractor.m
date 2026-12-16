@@ -61,7 +61,7 @@ static void GlideFrameDisplay(void *opaque, void *picture) {
         CGDataProviderRef provider = CGDataProviderCreateWithCFData(bytes);
         CGColorSpaceRef color = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
         out->image = CGImageCreate(out->width, out->height, 8, 32, out->pitch, color,
-                                  kCGImageAlphaNoneSkipLast | kCGBitmapByteOrderDefault, provider, NULL, false, kCGRenderingIntentDefault);
+                                  (CGBitmapInfo)kCGImageAlphaNoneSkipLast | kCGBitmapByteOrderDefault, provider, NULL, false, kCGRenderingIntentDefault);
         CGColorSpaceRelease(color); CGDataProviderRelease(provider); CFRelease(bytes);
     }
     pthread_mutex_unlock(&out->mutex);

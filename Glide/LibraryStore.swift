@@ -12,7 +12,10 @@ final class LibraryStore {
     }
     var servers: [MediaServer] = []
     var selectedID: UUID?
-    var videos: [Video] = []
+    private(set) var rotationIDs: [String] = []
+    var videos: [Video] = [] {
+        didSet { rotationIDs = selectedServer?.kind == .jellyfin ? videos.compactMap(\.remoteID) : [] }
+    }
     var directories: [DAVEntry] = []
     var path: [URL] = []
     var jellyPath: [MediaFolder] = []
@@ -296,14 +299,18 @@ final class LibraryStore {
         if selectedID == server.id { showDemo() }
     }
     func select(_ id: UUID?) async {
-        if id != nil,id == selectedID { await loadIfNeeded();return }
-        SMBSourceProvider.cancelBrowsing()
         guard let id else { showDemo(); return }
+        beginBrowsing(id)
+        await loadIfNeeded()
+    }
+    /// Commit the destination synchronously. Its view owns the cancellable load.
+    func beginBrowsing(_ id: UUID) {
+        guard selectedID != id, servers.contains(where: { $0.id == id }) else { return }
+        SMBSourceProvider.cancelBrowsing()
         retainContents()
         selectedID = id; path = []; jellyPath = []; clearContents()
         UserDefaults.standard.set(id.uuidString, forKey: "selectedServer")
         restoreLocation(); restoreBrowseOptions()
-        await restoreOrReload()
     }
     func loadIfNeeded() async {
         guard selectedID != nil else { return }
@@ -404,7 +411,8 @@ final class LibraryStore {
                 guard generation == loadID else { return }
                 directories = entries.filter(\.isDirectory)
                 var listings=[CachedDirectoryListing(directory:root,entries:entries,date:Date())]
-                let descendants = try await ScopedQueueCollector.webDAV(root: root, recursive: options.includesDescendants, fetch: { url in
+                var previewCount = 0
+                let descendants = try await ScopedQueueCollector.webDAV(root: root, recursive: options.includesDescendants, orderByPath: false, fetch: { url in
                     guard generation == self.loadID else { throw CancellationError() }
                     if url == root { return entries }
                     let child=try await provider.entries(server: server, directory: url).filter { DirectoryScope.contains(root:url,child:$0.url) }
@@ -413,13 +421,19 @@ final class LibraryStore {
                 }, progress: { count in
                     if generation == self.loadID { self.scannedVideoCount = count }
                 }, partial: { found in
-                    guard generation == self.loadID else { return }
-                    self.videos = self.browseOptions.sort.sorted(found.compactMap { try? self.fileVideo($0, server: server) })
-                    self.total = self.videos.count
+                    guard generation == self.loadID else { throw CancellationError() }
+                    // Bound cumulative preview work while progress continues per directory.
+                    guard found.count >= previewCount * 2 else { return }
+                    let preview = try await FileVideoIndex.prepare(found, server: server, sort: options.sort)
+                    guard generation == self.loadID else { throw CancellationError() }
+                    previewCount = preview.count
+                    self.videos = preview
+                    self.total = preview.count
                 })
                 guard generation == loadID else { return }
-                videos = try descendants.map { try fileVideo($0, server: server) }
-                videos = browseOptions.sort.sorted(videos)
+                let ordered = try await FileVideoIndex.prepare(descendants, server: server, sort: options.sort)
+                guard generation == loadID else { return }
+                videos = ordered
                 total = videos.count
                 if server.kind == .webDAV {
                     directoryScanDate=Date()
@@ -493,12 +507,14 @@ final class LibraryStore {
             let key=snapshotKey
             let cached=await directoryCache.scan(DirectoryCacheIdentity(server),directory:path.last ?? server.address,recursive:browseOptions.includesDescendants,requiresFileSize:browseOptions.sort.isFileSize)
             guard !Task.isCancelled,generation==loadID,key==snapshotKey else { return }
-            if let cached {
-                videos=browseOptions.sort.sorted(cached.videos.compactMap { try? fileVideo($0,server:server) })
+            if let cached, let result = try? await FileVideoIndex.prepare(cached.videos, server: server, sort: browseOptions.sort) {
+                guard !Task.isCancelled, generation == loadID, key == snapshotKey else { return }
+                videos = result
                 directories=cached.directories;folders=[];total=videos.count;nextIndex=0;folderNextIndex=0;folderTotal=0
                 directoryScanDate=cached.date;scannedVideoCount=videos.count;scanStopped=false;loading=false;loadingMore=false;error=nil;contentsKey=key
                 recordDirectoryEvent("disk-hit");return
             }
+            guard !Task.isCancelled, generation == loadID, key == snapshotKey else { return }
         }
         await reload()
     }
@@ -548,9 +564,12 @@ final class LibraryStore {
             if loading,let task=directoryScanTask { await task.value }
             try Task.checkCancellation()
             guard key==snapshotKey else { throw CancellationError() }
-            if contentsKey==key,!scanStopped { progress(videos.count);return options.sort.sorted(videos) }
+            if contentsKey==key,!scanStopped { progress(videos.count);return videos }
             if let cached=await directoryCache.scan(DirectoryCacheIdentity(server),directory:path.last ?? server.address,recursive:options.includesDescendants,requiresFileSize:options.sort.isFileSize) {
-                let result=options.sort.sorted(try cached.videos.map { try fileVideo($0,server:server) });progress(result.count);return result
+                let result = try await FileVideoIndex.prepare(cached.videos, server: server, sort: options.sort)
+                guard key == snapshotKey else { throw CancellationError() }
+                progress(result.count)
+                return result
             }
         }
         if server.kind.isCatalogSource {
@@ -562,16 +581,10 @@ final class LibraryStore {
         }
         let root = path.last ?? server.address
         let provider = try SourceProviders.directories(for: server.kind)
-        let entries = try await ScopedQueueCollector.webDAV(root: root, recursive: options.includesDescendants, fetch: { directory in
+        let entries = try await ScopedQueueCollector.webDAV(root: root, recursive: options.includesDescendants, orderByPath: false, fetch: { directory in
             try await provider.entries(server: server, directory: directory)
         }, progress: progress)
-        return options.sort.sorted(try entries.map { try fileVideo($0, server: server) })
-    }
-    private func fileVideo(_ entry: DAVEntry, server: MediaServer) throws -> Video {
-        let relative = server.kind == .local ? try LocalMediaIdentity.relativePath(root: server.address, file: entry.url) : nil
-        return Video(id: relative.map { LocalMediaIdentity.id(sourceID: server.id, relativePath: $0) } ?? server.id.uuidString + entry.id,
-                     title: entry.name, subtitle: server.name, sourceID: server.id, url: entry.url,
-                     artwork: entry.artwork, addedAt: entry.displayDate, localRelativePath: relative, fileModifiedAt: entry.modifiedAt, fileSize: entry.fileSize)
+        return try await FileVideoIndex.prepare(entries, server: server, sort: options.sort)
     }
     private func localAncestors(_ relative: String, root: URL) -> [URL] {
         let parts = relative.split(separator: "/")
@@ -587,14 +600,17 @@ final class LibraryStore {
         browseOptions = options
         directoryPreferences[locationKey] = options
         persistDirectorySettings()
-        var reuse = selectedServer?.kind.isFileSource == true && onlySort
+        var reuse = loaded && selectedServer?.kind.isFileSource == true && onlySort
         if reuse, loaded, options.sort.isFileSize, let server=selectedServer, server.kind == .webDAV {
             reuse = await directoryCache.scan(DirectoryCacheIdentity(server),directory:path.last ?? server.address,recursive:options.includesDescendants,requiresFileSize:true) != nil
             guard locationKey == owner, browseOptions == options else { return }
         }
         if reuse || (loaded && onlySort && wasFileSize && options.sort.isFileSize && !hasMore) {
-            videos=options.sort.sorted(videos)
-            if loaded { contentsKey=snapshotKey }
+            let generation = loadID
+            guard let ordered = try? await FileVideoIndex.ordered(videos, by: options.sort),
+                  generation == loadID, locationKey == owner, options == browseOptions else { return }
+            videos = ordered
+            contentsKey = snapshotKey
             return
         }
         clearContents()
@@ -657,8 +673,8 @@ final class LibraryStore {
     }
     func toggleFavorite(_ video: Video) {
         if favorites.contains(video.id) { favorites.remove(video.id) } else { favorites.insert(video.id) }
-        remember([video])
-        persist()
+        personalVideos[video.id] = personalVideos[video.id]?.updatingMetadata(video) ?? PersonalVideo(video: video)
+        persistPersonalVideos()
     }
     func savePosition(_ video: Video, time: Double) {
         guard time.isFinite else { return }
@@ -690,7 +706,8 @@ final class LibraryStore {
             .map { item in var copy = item; copy.video = resolved(item.video); return copy }
     }
     func removeContinueWatching(_ item: ContinueWatchingItem) {
-        for id in item.historyIDs { if let video = personalVideos[id]?.video { removeHistory(video) } }
+        for id in item.historyIDs { personalVideos[id]?.lastPlayedAt = nil }
+        persistPersonalVideos()
     }
     func refreshContinueWatching(refresh: Bool = false) async {
         let existing = continueWatching
@@ -730,10 +747,16 @@ final class LibraryStore {
         return result
     }
     func remember(_ videos: [Video]) {
-        for video in videos where favorites.contains(video.id) || resumePosition(video) > 1 || personalVideos[video.id] != nil {
-            personalVideos[video.id] = personalVideos[video.id]?.updatingMetadata(video) ?? PersonalVideo(video: video)
+        var changed = false
+        for video in videos {
+            let old = personalVideos[video.id]
+            guard favorites.contains(video.id) || old?.lastPlayedAt != nil else { continue }
+            let updated = old?.updatingMetadata(video) ?? PersonalVideo(video: video)
+            guard updated != old else { continue }
+            personalVideos[video.id] = updated
+            changed = true
         }
-        persistPersonalVideos()
+        if changed { persistPersonalVideos() }
     }
     func removeHistory(_ video: Video) {
         personalVideos[video.id]?.lastPlayedAt = nil
@@ -742,6 +765,12 @@ final class LibraryStore {
         persistPersonalVideos()
     }
     private func persistPersonalVideos() {
+        // Most writes update an existing record inside the history budget.
+        if personalVideos.count <= 200 {
+            personalVideos = personalVideos.filter { favorites.contains($0.key) || $0.value.lastPlayedAt != nil }
+            persist()
+            return
+        }
         let recentIDs = Set(personalVideos.values.filter { $0.lastPlayedAt != nil }
             .sorted { ($0.lastPlayedAt ?? .distantPast) > ($1.lastPlayedAt ?? .distantPast) }.prefix(200).map(\.id))
         personalVideos = personalVideos.filter { favorites.contains($0.key) || recentIDs.contains($0.key) }
