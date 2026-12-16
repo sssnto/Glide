@@ -130,7 +130,7 @@ import Testing
     for i in 0..<40 { value.event("event_\(i)") }
     #expect(value.events.count == 30)
     #expect(!value.export.contains("api_key"))
-    #expect(value.schema == 11)
+    #expect(value.schema == 12)
 }
 
 @Test func nativeHLSUnwrapsOnlyOneSelfContainedRendition() throws {

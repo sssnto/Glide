@@ -399,15 +399,17 @@ struct FeedWarmupUIFixture: View {
     private var videos: [Video] {
         let args = ProcessInfo.processInfo.arguments
         let missingFrame = args.contains("--glide-no-frame")
-        let retry = args.contains("--glide-retry-down") ? "down-" : args.contains("--glide-retry-once") ? "retry-" : ""
+        let retry = ["down", "once", "stall", "timeout", "master"].first { args.contains("--glide-retry-" + $0) }
+            .map { $0 == "once" ? "retry-" : $0 + "-" } ?? ""
         let hls = args.contains("--glide-startup-legacy") ? "legacy-" : args.contains("--glide-startup-slow") ? "slow-" : ""
         let prefix = !hls.isEmpty ? hls : missingFrame ? "no-frame-" : retry
-        let suffix = hls.isEmpty ? server.id.uuidString : String(server.id.uuidString.prefix(8))
+        let startupMovie = !hls.isEmpty || ["stall-", "timeout-", "master-"].contains(retry)
+        let suffix = startupMovie ? String(server.id.uuidString.prefix(8)) : server.id.uuidString
         let start = prefix.isEmpty ? "cold" : prefix + suffix
         return [start, "direct", "extra"].map {
-            Video(id: server.id.uuidString + $0, title: $0 == start && !hls.isEmpty ? "起播测试 · " + $0 : $0,
+            Video(id: server.id.uuidString + $0, title: $0 == start && startupMovie ? "起播测试 · " + $0 : $0,
                   subtitle: "原创测试队列", sourceID: server.id,
-                  remoteID: $0, duration: 18, mediaType: missingFrame || !hls.isEmpty ? "Movie" : "Video")
+                  remoteID: $0, duration: 18, mediaType: missingFrame || startupMovie ? "Movie" : "Video")
         }
     }
     var body: some View {

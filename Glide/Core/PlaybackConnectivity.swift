@@ -1,8 +1,37 @@
 import Foundation
 
-/// Only the foreground PlaybackInfo lookup may use this retry. Never replay
-/// authentication, progress, encoder creation, file operations or media bytes.
-enum PlaybackNegotiation {
+/// One foreground open, including any follow-up selection of source or tracks.
+/// Only PlaybackInfo may retry. Never replay media, progress or file operations.
+actor PlaybackNegotiation {
+    enum Stage: String, Codable, Sendable {
+        case source = "source_detail"
+        case info = "playback_info"
+        case retry = "playback_info_retry"
+        case subtitle = "server_subtitle"
+        case master = "hls_master"
+
+        var title: String {
+            switch self {
+            case .source: return "读取媒体信息"
+            case .info: return "获取播放地址"
+            case .retry: return "重新获取播放地址"
+            case .subtitle: return "读取服务器字幕"
+            case .master: return "读取播放列表"
+            }
+        }
+    }
+    enum Event: Sendable {
+        case stage(Stage)
+        case response(seconds: TimeInterval, timedOut: Bool)
+        case masterFallback
+    }
+    let notify: @Sendable (Event) async -> Void
+    private var retried = false
+
+    init(notify: @escaping @Sendable (Event) async -> Void) {
+        self.notify = notify
+    }
+
     struct Unavailable: LocalizedError {
         let status: Int
         let retryAfter: String?
@@ -28,19 +57,53 @@ enum PlaybackNegotiation {
         }
     }
 
-    static func fetch(reconnecting: @Sendable () async -> Void,
-                      request: @Sendable () async throws -> Data) async throws -> Data {
+    /// A URLSession idle timeout alone can be reset indefinitely by a trickle
+    /// of bytes. Race only cancellable network I/O, never a shared cache task.
+    static func bounded(_ limit: Duration, request: @escaping @Sendable () async throws -> Data) async throws -> Data {
         try Task.checkCancellation()
-        let start = ContinuousClock.now
-        do { return try await request() }
-        catch {
-            try Task.checkCancellation()
-            guard let delay = delay(for: error, elapsed: start.duration(to: .now)) else { throw error }
-            await reconnecting()
-            try await Task.sleep(for: delay)
-            try Task.checkCancellation()
-            return try await request()
+        return try await withThrowingTaskGroup(of: Data.self) { group in
+            defer { group.cancelAll() }
+            group.addTask {
+                try Task.checkCancellation()
+                return try await request()
+            }
+            group.addTask {
+                try await Task.sleep(for: limit)
+                throw URLError(.timedOut)
+            }
+            guard let result = try await group.next() else { throw CancellationError() }
+            return result
         }
+    }
+
+    func fetch(request: @escaping @Sendable () async throws -> Data) async throws -> Data {
+        try Task.checkCancellation()
+        await notify(.stage(.info))
+        while true {
+            try Task.checkCancellation()
+            let start = ContinuousClock.now
+            do {
+                // Leave time for one retry within the existing 5 s eligibility window.
+                let data = try await Self.bounded(retried ? .seconds(8) : .seconds(4), request: request)
+                try Task.checkCancellation()
+                await notify(.response(seconds: start.duration(to: .now).timeInterval, timedOut: false))
+                return data
+            } catch {
+                try Task.checkCancellation()
+                let elapsed = start.duration(to: .now)
+                await notify(.response(seconds: elapsed.timeInterval, timedOut: (error as? URLError)?.code == .timedOut))
+                guard !retried, let delay = Self.delay(for: error, elapsed: elapsed) else { throw error }
+                retried = true
+                await notify(.stage(.retry))
+                try await Task.sleep(for: delay)
+            }
+        }
+    }
+}
+
+private extension Duration {
+    var timeInterval: TimeInterval {
+        Double(components.seconds) + Double(components.attoseconds) / 1e18
     }
 }
 

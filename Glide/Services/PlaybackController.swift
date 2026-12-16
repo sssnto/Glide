@@ -485,6 +485,19 @@ final class PlaybackController {
         diagnostic.startupElapsedSeconds = max(0, now.timeIntervalSince(attemptStarted))
         diagnostic.totalStartupElapsedSeconds = max(0, now.timeIntervalSince(sessionStarted))
     }
+    private func recordLookup(_ event: PlaybackNegotiation.Event) {
+        switch event {
+        case .stage(let stage):
+            diagnostic.lookupStage = stage
+            diagnostic.event(stage.rawValue)
+            if wantsPlayback { state(stage.title) }
+        case .response(let seconds, let timedOut):
+            diagnostic.playbackInfoSeconds = (diagnostic.playbackInfoSeconds ?? []) + [seconds]
+            if timedOut { diagnostic.event("playback_info_timeout") }
+        case .masterFallback:
+            diagnostic.event("hls_master_fallback")
+        }
+    }
     private func preparingState(_ snapshot: PlaybackEngineSnapshot) -> String {
         if pendingSeekTarget != nil { return "正在定位" }
         if snapshot.phase == .playing || snapshot.ready && snapshot.loadedMediaEnd > 0 { return "等待首帧" }
@@ -783,7 +796,8 @@ final class PlaybackController {
         diagnostic.outputColorEvidence = nil
         diagnostic.requestedOutputCodec = nil; diagnostic.requestedOutputRange = nil
         diagnostic.forwardBufferTargetSeconds = nil; diagnostic.bufferedAheadSeconds = nil
-        diagnostic.sourceKind = nil; diagnostic.subtitleMethod = nil; diagnostic.serverSubtitleIndex = nil
+        diagnostic.sourceKind = server?.kind.rawValue; diagnostic.subtitleMethod = nil; diagnostic.serverSubtitleIndex = nil
+        diagnostic.lookupStage = nil; diagnostic.playbackInfoSeconds = nil
         diagnostic.preferredTextSubtitle = nil; diagnostic.clientSubtitleCueCount = nil; diagnostic.clientSubtitleLanguage = nil
         if !sameVideo { hasRebuffered = false }
         attemptStarted = Date(); resourceReadyAt = nil; bufferingStarted = nil; bufferingStartedAfterFrame = false; stallTracker = PlaybackStallTracker(); state("连接中")
@@ -859,6 +873,12 @@ final class PlaybackController {
                         return
                     }
                 } else if self.wantsPlayback && now.timeIntervalSince(unchangedSince) > 25 {
+                    if let stage = self.diagnostic.lookupStage {
+                        self.diagnostic.startupTimeoutReason = stage.rawValue
+                        self.diagnosticError(URLError(.timedOut))
+                        self.recoverOrFail(stage.title + "超时，请检查服务器和网络后重试。", retryable: false)
+                        return
+                    }
                     let directStartup = self.recoveryStep == 0 && self.resource?.delivery == .direct
                     if directStartup { self.learnConversionRoute = true; self.diagnostic.event("direct_startup_timeout") }
                     let message = self.resource?.url.isFileURL == true
@@ -874,6 +894,10 @@ final class PlaybackController {
             do {
                 try await PlaybackAudioSession.activate(owner: audioSessionOwner)
                 guard !Task.isCancelled, token == generation else { return }
+                let negotiation = PlaybackNegotiation { @MainActor [weak self] event in
+                    guard let self, self.generation == token, !Task.isCancelled, self.error == nil else { return }
+                    self.recordLookup(event)
+                }
                 if let server, server.kind.isCatalogSource {
                     await subtitles.waitUntilPrepared()
                     guard !Task.isCancelled, token == generation else { return }
@@ -881,7 +905,8 @@ final class PlaybackController {
                         subtitles.ignoreServerSelectionForLocalPlayback()
                     } else if tracks.subtitleIndex == nil {
                         if case .server(let saved) = subtitles.choice {
-                            let detail = try await MediaClient.shared.catalogDetail(server: server, id: video.remoteID ?? "")
+                            recordLookup(.stage(.source))
+                            let detail = try await MediaClient.shared.catalogDetail(server: server, id: video.remoteID ?? "", timeout: 5)
                             guard !Task.isCancelled, token == generation else { return }
                             if tracks.mediaSourceID == nil || tracks.mediaSourceID == saved.mediaSourceID,
                                let source = detail.MediaSources?.first(where: { $0.Id == saved.mediaSourceID }),
@@ -897,7 +922,8 @@ final class PlaybackController {
                 if tracks.audioIndex == nil && tracks.subtitleIndex == nil, let server, server.kind.isCatalogSource,
                    (!PlaybackPreferences.audioLanguage.isEmpty || !PlaybackPreferences.subtitleLanguage.isEmpty || PlaybackPreferences.subtitlesOff) {
                     if PlaybackPreferences.subtitlesOff { tracks.subtitleIndex = -1 }
-                    if let detail = try? await MediaClient.shared.catalogDetail(server: server, id: video.remoteID ?? "") {
+                    recordLookup(.stage(.source))
+                    if let detail = try? await MediaClient.shared.catalogDetail(server: server, id: video.remoteID ?? "", timeout: 5) {
                         guard !Task.isCancelled, token == generation else { return }
                         let streams = detail.MediaSources?.first(where: { self.tracks.mediaSourceID == nil || $0.Id == self.tracks.mediaSourceID })?.MediaStreams ?? []
                         // Raw direct playback selects supported tracks locally after loading.
@@ -911,7 +937,8 @@ final class PlaybackController {
                     }
                 }
                 guard !Task.isCancelled, token == generation else { return }
-                self.state(server?.kind.isCatalogSource == true ? "获取播放地址" : "准备画面")
+                if wantsPlayback { state("准备画面") }
+                diagnostic.lookupStage = nil
                 var selectedQuality = requestedQuality
                 var resource: PlaybackResource
                 if video.offlineOnly == true {
@@ -932,14 +959,7 @@ final class PlaybackController {
                 }
                 else {
                     resource = try await MediaClient.shared.playback(video: video, server: server, quality: requestedQuality,
-                                                                      tracks: tracks) { @MainActor [weak self] in
-                        guard let self, self.generation == token, !Task.isCancelled else { return }
-                        self.diagnostic.event("playback_info_retry")
-                        if self.wantsPlayback {
-                            self.state("正在重连")
-                            self.playbackNotice = "连接暂时中断，正在重试…"
-                        }
-                    }
+                                                                      tracks: tracks, negotiation: negotiation)
                 }
                 if !Task.isCancelled, token == generation, server?.kind.isCatalogSource == true, requestedQuality == .automatic,
                    resource.prefersSegmentedTransport, transportRecovery.begin() {
@@ -952,7 +972,8 @@ final class PlaybackController {
                     diagnostic.requestedQuality = selectedQuality.rawValue
                     diagnostic.event("transport_preferred_original"); diagnostic.event("attempt_compatible")
                     do {
-                        resource = try await MediaClient.shared.playback(video: video, server: server, quality: .compatible, tracks: tracks)
+                        resource = try await MediaClient.shared.playback(video: video, server: server, quality: .compatible,
+                                                                         tracks: tracks, negotiation: negotiation)
                     } catch {
                         guard !Task.isCancelled, token == generation else { return }
                         diagnosticError(error)
@@ -969,6 +990,7 @@ final class PlaybackController {
                     if let server { try? await MediaClient.shared.stopTranscoding(server: server, resource: resource) }
                     return
                 }
+                diagnostic.lookupStage = nil
                 if let expected = clip?.moment.reference ?? pendingMomentReference {
                     guard expected.videoID == video.id else { throw MediaError.message("时刻对应的视频已变化。") }
                     do { try await MomentResolver.verify(expected, video: video, library: library, resource: resource) }
@@ -997,7 +1019,6 @@ final class PlaybackController {
                     diagnostic.event("subtitle_client_text")
                 }
                 if resource.preferredTextSubtitle { playbackNotice = "已使用同语言文字字幕播放。"; diagnostic.event("subtitle_text_preferred") }
-                diagnostic.sourceKind = server?.kind.rawValue
                 let subtitleQuery = URLComponents(url: resource.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
                 diagnostic.subtitleMethod = PlaybackDiagnostic.token(subtitleQuery.last { $0.name.lowercased() == "subtitlemethod" }?.value)
                 diagnostic.serverSubtitleIndex = subtitleQuery.last { $0.name.lowercased() == "subtitlestreamindex" }?.value.flatMap(Int.init)
@@ -1055,6 +1076,11 @@ final class PlaybackController {
                 self.diagnosticError(error)
                 let connectionFailure = error is URLError || error is PlaybackNegotiation.Unavailable
                 if connectionFailure { self.playbackNotice = nil }
+                if (error as? URLError)?.code == .timedOut, let stage = self.diagnostic.lookupStage {
+                    self.diagnostic.startupTimeoutReason = stage.rawValue
+                    self.recoverOrFail(stage.title + "超时，请检查服务器和网络后重试。", retryable: false)
+                    return
+                }
                 self.recoverOrFail(error is URLError ? "连接失败，请检查网络与来源地址。可在播放诊断中查看错误代码。" : error.localizedDescription,
                                    retryable: !connectionFailure)
             }
@@ -1099,7 +1125,9 @@ final class PlaybackController {
             let shouldPlay = wantsPlayback
             open(video, library: library, resumeAt: position, autoplay: shouldPlay, recovering: true, recordsProgress: recordsProgress)
         } else {
-            diagnostic.attemptSeconds.append(Date().timeIntervalSince(attemptStarted))
+            let now = Date()
+            if !receivedFrame { recordStartupTime(now) }
+            diagnostic.attemptSeconds.append(now.timeIntervalSince(attemptStarted))
             retryIntent = (pendingSeekTarget ?? pendingStartPosition ?? time, wantsPlayback)
             watchdog?.cancel(); loadTask?.cancel(); bufferingTask?.cancel()
             loading = false; wantsPlayback = false; engine.pause(); isPlaying = false
@@ -1128,6 +1156,7 @@ final class PlaybackController {
         startReadyItem(); report("Progress")
     }
     func pause() {
+        guard error == nil else { return }
         diagnostic.event("pause_requested")
         warmup.suspend()
         state("已暂停"); wantsPlayback = false; loading = false
@@ -1135,6 +1164,7 @@ final class PlaybackController {
         engine.pause(); isPlaying = false; save(); report("Progress")
     }
     @discardableResult func pauseForBackgroundIfNeeded() -> Bool {
+        guard error == nil else { return false }
         if pictureInPicture.keepsPlaybackInBackground { diagnostic.event("background_pip_continue"); return false }
         if externalPlaybackActive { diagnostic.event("background_external_continue"); return false }
         diagnostic.event("pause_background"); pause(); return true

@@ -114,8 +114,13 @@ struct DiagnosticView: View {
                 if let elapsed = diagnostic.totalStartupElapsedSeconds {
                     VStack(spacing: 8) {
                         LabeledContent(diagnostic.firstFrameSeconds == nil ? "起播已等待" : "起播总耗时", value: String(format: "%.1f 秒", elapsed))
+                        if let times = diagnostic.playbackInfoSeconds {
+                            ForEach(times.indices, id: \.self) { index in
+                                LabeledContent("取址请求 \(index + 1)", value: String(format: "%.2f 秒", times[index]))
+                            }
+                        }
                         if let time = diagnostic.resourceReadySeconds {
-                            LabeledContent("本次获取播放地址", value: String(format: "%.2f 秒", time))
+                            LabeledContent("本次资源就绪", value: String(format: "%.2f 秒", time))
                         }
                         if let time = diagnostic.firstBufferedSeconds {
                             LabeledContent("本次首次缓冲", value: String(format: "%.2f 秒", time))

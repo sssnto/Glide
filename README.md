@@ -2,9 +2,9 @@
 
 Glide 是 iPhone 与 iPad 上的 SwiftUI 私人媒体播放器，连接本地视频、Jellyfin、Emby、SMB 和 WebDAV，提供系统与兼容播放、统一搜索、离线行程、精彩片段和方向整理。
 
-当前开发版本为 **3.0.0 Beta 6（10）**。Jellyfin 起播时可以看到取址、等待分片、缓冲和首帧状态。对于部分无法直接播放或复制视频的高分辨率 MPEG-4 文件，Glide 会优先请求 1080p H.264。长时间没有进展时自动尝试下一档，等待中也可以手动切换。最低系统仍为 iOS 17。这里记录本地工程版本，实际上架状态以商店为准。
+当前开发版本为 **3.0.0 Beta 7（11）**。Jellyfin 和 Emby 获取播放地址遇到超时会自动重试一次。播放器分别显示媒体信息、取址、字幕和播放列表阶段，诊断中可查看每次取址耗时。保留上一版的 HLS 起播优化和手动画质切换。最低系统仍为 iOS 17。这里记录本地工程版本，实际上架状态以商店为准。
 
-[3.0.0 Beta 6 Jellyfin 起播与画质切换](Docs/Testing/Glide-3.0.0-Beta6/README.md) · [3.0.0 Beta 5 首帧与进度回归](Docs/Testing/Glide-3.0.0-Beta5/README.md) · [3.0.0 Beta 4 自适应布局与界面回归](Docs/Testing/Glide-3.0.0-Beta4/README.md) · [3.0.0 Beta 3 连接恢复与内存压力测试](Docs/Testing/Glide-3.0.0-Beta3/README.md) · [3.0.0 Beta 2 观看、片库和媒体整理实测](Docs/Testing/Glide-3.0.0-Beta2/README.md) · [3.0.0 Beta 1 播放器与队列实测](Docs/Testing/Glide-3.0.0-Beta1/README.md) · [2.0.4 观看、目录和任务实测](Docs/Testing/Glide-2.0.4-Watch/README.md) · [2.0.3 重构与封面回归验证](Docs/Testing/Glide-2.0.3-Refactor/README.md) · [iPhone 首次连接](Docs/Testing/Glide-2.0.3-Refactor/phone_final.jpg) · [iPad 布局](Docs/Testing/Glide-2.0.3-Refactor/pad_final.jpg)
+[3.0.0 Beta 7 取址超时与恢复](Docs/Testing/Glide-3.0.0-Beta7/README.md) · [3.0.0 Beta 6 Jellyfin 起播与画质切换](Docs/Testing/Glide-3.0.0-Beta6/README.md) · [3.0.0 Beta 5 首帧与进度回归](Docs/Testing/Glide-3.0.0-Beta5/README.md) · [3.0.0 Beta 4 自适应布局与界面回归](Docs/Testing/Glide-3.0.0-Beta4/README.md) · [3.0.0 Beta 3 连接恢复与内存压力测试](Docs/Testing/Glide-3.0.0-Beta3/README.md) · [3.0.0 Beta 2 观看、片库和媒体整理实测](Docs/Testing/Glide-3.0.0-Beta2/README.md) · [3.0.0 Beta 1 播放器与队列实测](Docs/Testing/Glide-3.0.0-Beta1/README.md) · [2.0.4 观看、目录和任务实测](Docs/Testing/Glide-2.0.4-Watch/README.md) · [2.0.3 重构与封面回归验证](Docs/Testing/Glide-2.0.3-Refactor/README.md) · [iPhone 首次连接](Docs/Testing/Glide-2.0.3-Refactor/phone_final.jpg) · [iPad 布局](Docs/Testing/Glide-2.0.3-Refactor/pad_final.jpg)
 
 [官网](https://glide.sssnto.cn/) · [支持](https://glide.sssnto.cn/support.html) · [隐私政策](https://glide.sssnto.cn/privacy.html) · [App Store](https://apps.apple.com/app/id6814679647)
 

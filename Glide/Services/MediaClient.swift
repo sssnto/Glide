@@ -265,7 +265,7 @@ final class MediaClient: Sendable {
         return Array(try JSONDecoder().decode(JellyfinSegmentResponse.self, from: data).segments(itemID: itemID).prefix(200))
     }
     func playback(video: Video, server: MediaServer?, quality: PlaybackQuality = .automatic, tracks: TrackSelection = TrackSelection(), directOnly: Bool = false,
-                  reconnecting: (@Sendable () async -> Void)? = nil) async throws -> PlaybackResource {
+                  negotiation: PlaybackNegotiation? = nil) async throws -> PlaybackResource {
         if video.streamLinkID != nil { return try await StreamLinkStore.playback(video) }
         guard let server else {
             guard let url = video.url else { throw MediaError.message("找不到播放地址。") }
@@ -282,7 +282,8 @@ final class MediaClient: Sendable {
         if server.kind.isCatalogSource, tracks.needsSourceBinding {
             // Both servers apply stream indices only to the selected source.
             // Explicit subtitle-off (-1) also needs this identity binding.
-            let detail = try await catalogDetail(server: server, id: item)
+            await negotiation?.notify(.stage(.source))
+            let detail = try await catalogDetail(server: server, id: item, timeout: negotiation == nil ? nil : 5)
             guard let source = detail.MediaSources?.first else { throw MediaError.message("服务器未提供可选择的媒体版本。") }
             tracks.mediaSourceID = source.Id
         }
@@ -299,8 +300,8 @@ final class MediaClient: Sendable {
         let payload = try JSONSerialization.data(withJSONObject: body)
         let headers = ["Authorization": authorization(token, server: server), "Content-Type": "application/json"]
         let data: Data
-        if let reconnecting {
-            data = try await PlaybackNegotiation.fetch(reconnecting: reconnecting) {
+        if let negotiation {
+            data = try await negotiation.fetch {
                 try await self.request(lookup, method: "POST", headers: headers, body: payload, playbackLookup: true)
             }
         } else {
@@ -340,7 +341,7 @@ final class MediaClient: Sendable {
             // Only an implicit bitmap default may change. Keep the language and
             // forced status; explicit choices and subtitle-off remain intact.
             var selected = tracks; selected.mediaSourceID = source.Id; selected.subtitleIndex = alternative
-            var resolved = try await playback(video: video, server: server, quality: quality, tracks: selected)
+            var resolved = try await playback(video: video, server: server, quality: quality, tracks: selected, negotiation: negotiation)
             resolved.resolvedTracks = selected; resolved.preferredTextSubtitle = true
             return resolved
         }
@@ -350,6 +351,7 @@ final class MediaClient: Sendable {
             // A warmup resource is used as-is by the controller. Do not cache
             // a video-only resource when the default needs client delivery.
             if directOnly { throw MediaError.message("默认字幕将在开始播放时读取。") }
+            await negotiation?.notify(.stage(.subtitle))
             let bitmap = CatalogSubtitlePolicy.pgsCodecs.contains(subtitle.Codec?.lowercased() ?? "")
                 ? try await serverBitmapSubtitle(video: video, server: server, sourceID: source.Id, stream: subtitle) : nil
             let ass = ["ass", "ssa"].contains(subtitle.Codec?.lowercased() ?? "")
@@ -362,7 +364,7 @@ final class MediaClient: Sendable {
             let subtitleNegotiation = await MainActor.run { Self.qaNegotiationReport }
 #endif
             var withoutSubtitles = tracks; withoutSubtitles.mediaSourceID = source.Id; withoutSubtitles.subtitleIndex = -1
-            var resolved = try await playback(video: video, server: server, quality: quality, tracks: withoutSubtitles)
+            var resolved = try await playback(video: video, server: server, quality: quality, tracks: withoutSubtitles, negotiation: negotiation)
             var selected = tracks; selected.mediaSourceID = source.Id; selected.subtitleIndex = index
             resolved.resolvedTracks = selected; resolved.serverSubtitleCues = cues; resolved.serverBitmapSubtitle = bitmap; resolved.serverASSSubtitle = ass
             let track = SubtitleServerTrack(mediaSourceID: source.Id, stream: subtitle)
@@ -383,7 +385,7 @@ final class MediaClient: Sendable {
             // Negotiate HLS explicitly; compatible validates video-copy delivery
             // and binds the retry to this exact version and track selection.
             var selected = tracks; selected.mediaSourceID = source.Id
-            var resolved = try await playback(video: video, server: server, quality: .compatible, tracks: selected)
+            var resolved = try await playback(video: video, server: server, quality: .compatible, tracks: selected, negotiation: negotiation)
             resolved.resolvedTracks = resolved.resolvedTracks ?? selected
             return resolved
         }
@@ -435,7 +437,16 @@ final class MediaClient: Sendable {
             ?? tracks.audioIndex ?? source.DefaultAudioStreamIndex
         if streamURL.lastPathComponent.lowercased() == "master.m3u8" {
             do {
-                let master = try await request(streamURL, headers: ["Authorization": authorization(token, server: server)])
+                let readMaster: @Sendable () async throws -> Data = {
+                    try await self.request(streamURL, headers: ["Authorization": self.authorization(token, server: server)])
+                }
+                let master: Data
+                if let negotiation {
+                    await negotiation.notify(.stage(.master))
+                    master = try await PlaybackNegotiation.bounded(.seconds(3), request: readMaster)
+                } else {
+                    master = try await readMaster()
+                }
 #if DEBUG
                 if ProcessInfo.processInfo.arguments.contains("--glide-jellyfin-investigation") {
                     let declarations = Self.qaMasterDeclarations(master)
@@ -457,6 +468,7 @@ final class MediaClient: Sendable {
                 }
                 // Keep AVPlayer's normal HLS handling when the server cannot
                 // provide an eligible self-contained media playlist.
+                await negotiation?.notify(.masterFallback)
             }
         }
         return resource
@@ -506,14 +518,14 @@ final class MediaClient: Sendable {
 
 
 extension MediaClient {
-    func catalogDetail(server: MediaServer, id: String, refresh: Bool = false) async throws -> CatalogItem {
+    func catalogDetail(server: MediaServer, id: String, refresh: Bool = false, timeout: TimeInterval? = nil) async throws -> CatalogItem {
         guard let user = server.userID, let token = Credentials.read(server.id) else { throw MediaError.message("请重新登录 \(server.kind.title)。") }
         let data = try await MediaCache.shared.data(scope: MediaCache.scope(server), key: "detail:" + id, ttl: 900, refresh: refresh) {
             let raw: Data
-            do { raw = try await self.request(ServerURL.endpoint(server.address, "Users/\(user)/Items/\(id)"), headers: ["Authorization": self.authorization(token, server: server)]) }
+            do { raw = try await self.request(ServerURL.endpoint(server.address, "Users/\(user)/Items/\(id)"), headers: ["Authorization": self.authorization(token, server: server)], timeout: timeout) }
             catch {
                 guard case MediaError.message(let message) = error, message.hasPrefix("找不到资源") else { throw error }
-                raw = try await self.request(ServerURL.endpoint(server.address, "Items/\(id)", query: ["UserId": user]), headers: ["Authorization": self.authorization(token, server: server)])
+                raw = try await self.request(ServerURL.endpoint(server.address, "Items/\(id)", query: ["UserId": user]), headers: ["Authorization": self.authorization(token, server: server)], timeout: timeout)
             }
             return try JSONEncoder().encode(JSONDecoder().decode(CatalogItem.self, from: raw))
         }

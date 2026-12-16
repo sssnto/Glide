@@ -283,7 +283,7 @@ struct ProgressSnapshot: Codable, Equatable {
 
 /// Export only structured technical fields. Never serialize Error.localizedDescription, URL, title or stream DisplayTitle.
 struct PlaybackDiagnostic: Codable {
-    var schema = 11
+    var schema = 12
     var sourceKind: String?
     var subtitleMethod: String?
     var serverSubtitleIndex: Int?
@@ -325,6 +325,8 @@ struct PlaybackDiagnostic: Codable {
     var totalStartupElapsedSeconds: Double?
     var firstBufferedSeconds: Double?
     var startupTimeoutReason: String?
+    var lookupStage: PlaybackNegotiation.Stage?
+    var playbackInfoSeconds: [Double]?
     var resourceReadySeconds: Double?
     var playerReadySeconds: Double?
     var outputWidth: Int?

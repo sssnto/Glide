@@ -44,13 +44,25 @@ def serve(root):
             path=urlsplit(self.path).path;count(path)
             if path.endswith('/PlaybackInfo'):
                 item=path.split('/')[-2];is4k=item.startswith('segmented')
+                if item.startswith(('stall-', 'timeout-')):
+                    with lock:
+                        attempt = metrics[path]
+                        start = startup_times.setdefault(item, time.monotonic())
+                        metrics[f'lookup-ms/{item}/{attempt}'] = round(1000 * (time.monotonic() - start))
+                    if attempt == 1 or (item.startswith('timeout-') and attempt == 2):
+                        # Accept the POST but withhold headers past the client's deadline.
+                        time.sleep(28)
+                        self.close_connection = True
+                        return
+                    if item.startswith('stall-'):
+                        time.sleep(1)
                 if item.startswith(('retry-', 'down-')):
                     with lock:
                         attempt = metrics[path]
                     if item.startswith('down-') or attempt == 1:
                         return self.send(503, headers={'Retry-After': '1'})
                 source={'Id':item+'-'+run_id+'-source','Container':'mp4','SupportsDirectPlay':not is4k,'SupportsDirectStream':True,'Bitrate':14_000_000 if is4k else 2_500_000,'MediaStreams':[{'Type':'Video','Index':0,'Codec':'h264','CodecTag':'avc1','Width':3840 if is4k else 1280,'Height':2160 if is4k else 720,'BitRate':14_000_000 if is4k else 2_500_000,'AverageFrameRate':24}], 'TranscodingUrl':'/hls/'+item+'-'+run_id+'/master.m3u8?VideoCodec=copy&AllowVideoStreamCopy=true&PlaySessionId='+uuid.uuid4().hex}
-                if item.startswith(('legacy-', 'slow-')):
+                if item.startswith(('legacy-', 'slow-', 'master-')):
                     source.update(SupportsDirectPlay=False, SupportsDirectStream=False,
                                   TranscodingUrl=f'/hls/{item}/master.m3u8?VideoCodec=h264&PlaySessionId={uuid.uuid4().hex}')
                     if item.startswith('legacy-'):
@@ -59,7 +71,7 @@ def serve(root):
             elif path.startswith('/Sessions'):
                 report = json.loads(raw or b'{}')
                 item = report.get('ItemId', '')
-                if item.startswith(('no-frame-', 'legacy-', 'slow-')):
+                if item.startswith(('no-frame-', 'legacy-', 'slow-', 'stall-', 'timeout-', 'master-')):
                     with lock:
                         metrics.setdefault('first-report/' + item, report['PositionTicks'])
                         if report.get('PlayMethod') == 'DirectPlay':
@@ -75,6 +87,13 @@ def serve(root):
                 return self.send(200,json.dumps({'Id':item,'Name':item,'Type':'Video','MediaType':'Video','RunTimeTicks':180000000,'MediaSources':[source]}).encode())
 
             if path.startswith('/MediaSegments'):return self.send(200,b'{"Items":[]}')
+            if path.startswith('/hls/master-') and path.endswith('/master.m3u8'):
+                with lock:
+                    attempt = metrics[path]
+                if attempt == 1:
+                    time.sleep(28)
+                    self.close_connection = True
+                    return
             if path.startswith(('/hls/legacy-', '/hls/slow-')) and path.endswith('/master.m3u8'):
                 # Delay only the initial tier. A new, bounded request gets playable media.
                 item = path.split('/')[2]

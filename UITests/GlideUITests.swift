@@ -5165,6 +5165,75 @@ extension GlideUITests {
         XCTAssertEqual(metrics["first-report/" + id], target * 10_000_000)
     }
 
+    @MainActor func testPlaybackInfoSilentServerRecovers() async throws {
+        try await checkLookupTimeout("stall")
+    }
+
+    @MainActor func testPlaybackInfoTimeoutSurvivesBackground() async throws {
+        try await checkLookupTimeout("timeout")
+    }
+
+    @MainActor func testSlowMasterHandsOffToPlayer() async throws {
+        try await checkLookupTimeout("master")
+    }
+
+    @MainActor private func checkLookupTimeout(_ scenario: String) async throws {
+        guard ProcessInfo.processInfo.environment["GLIDE_FEED_FIXTURE"] == "1" else { throw XCTSkip("Loopback fixture only") }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--glide-feed-warmup-ui", "--glide-resume-four", "--glide-v3-timing",
+                               "--glide-retry-" + scenario, "-controlsDelay", "60",
+                               "-preferredAudioLanguage", "", "-preferredSubtitleLanguage", ""]
+        app.launch()
+        let canvas = app.otherElements["player.canvas"].firstMatch
+        let stage = app.staticTexts["player.startup.stage"].firstMatch
+        let master = scenario == "master", failed = scenario == "timeout"
+        clipWaitLabel(stage, contains: master ? "读取播放列表" : "获取播放地址", seconds: 10)
+        if !master { clipWaitLabel(stage, contains: "重新获取播放地址", seconds: 8) }
+        XCTAssertFalse(app.buttons["player.startup.switch"].exists)
+        if failed {
+            let retry = app.buttons["重试"].firstMatch
+            XCTAssertTrue(retry.waitForExistence(timeout: 11))
+            XCTAssertTrue(app.staticTexts["player.error"].firstMatch.label.contains("获取播放地址超时"))
+            XCUIDevice.shared.press(.home)
+            XCTAssertTrue(app.wait(for: .runningBackground, timeout: 5))
+            app.activate()
+            app.buttons["播放诊断"].firstMatch.tap()
+            let json = app.staticTexts["diagnostic.json"].firstMatch
+            XCTAssertTrue(json.waitForExistence(timeout: 5))
+            let fields = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(json.label.utf8)) as? [String: Any])
+            XCTAssertEqual(fields["state"] as? String, "播放失败")
+            XCTAssertEqual(fields["sourceKind"] as? String, "jellyfin")
+            XCTAssertEqual(fields["startupTimeoutReason"] as? String, "playback_info_retry")
+            XCTAssertEqual(fields["errorCode"] as? Int, -1001)
+            let times = try XCTUnwrap(fields["playbackInfoSeconds"] as? [Double])
+            XCTAssertEqual(times.count, 2)
+            XCTAssertEqual(times[0], 4, accuracy: 1)
+            XCTAssertEqual(times[1], 8, accuracy: 1)
+            print("GLIDE_LOOKUP timeout seconds=\(times) total=\(fields["startupElapsedSeconds"] ?? "")")
+            app.buttons["完成"].firstMatch.tap()
+            retry.tap()
+        }
+        clipWaitLabel(canvas, contains: "已显示画面", seconds: 12)
+        let (data, _) = try await URLSession.shared.data(from: URL(string: "http://127.0.0.1:8797/debug/metrics")!)
+        let metrics = try JSONDecoder().decode([String: Int].self, from: data)
+        let title = canvas.label
+        let first = try XCTUnwrap(metrics.keys.first { key in
+            key.hasPrefix("first-report/" + scenario + "-") && title.contains(String(key.dropFirst("first-report/".count)))
+        })
+        let id = String(first.dropFirst("first-report/".count))
+        XCTAssertEqual(metrics[first], 40_000_000)
+        XCTAssertEqual(metrics["/Items/\(id)/PlaybackInfo"], master ? 1 : failed ? 3 : 2)
+        if master {
+            XCTAssertGreaterThanOrEqual(metrics["/hls/\(id)/master.m3u8"] ?? 0, 2)
+        } else {
+            let retryMS = try XCTUnwrap(metrics["lookup-ms/\(id)/2"])
+            print("GLIDE_LOOKUP \(scenario) retryMS=\(retryMS)")
+            XCTAssertGreaterThanOrEqual(retryMS, 4_000)
+            XCTAssertLessThan(retryMS, 6_500)
+        }
+    }
+
     @MainActor func testV3PlaybackInfoReconnect() async throws {
         guard ProcessInfo.processInfo.environment["GLIDE_FEED_FIXTURE"] == "1" else { throw XCTSkip("Loopback fixture only") }
         continueAfterFailure = false
