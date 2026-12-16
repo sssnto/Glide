@@ -101,6 +101,7 @@ struct AdaptiveLibraryRoot: View {
     private var browser: some View {
         GeometryReader { geometry in
             let wide = geometry.size.width >= 800 && sizeClass == .regular && !typeSize.isAccessibilitySize
+            let tabInset = selectingMedia ? 0 : WorkspaceTabInset.additionalTop(in: geometry)
             HStack(spacing: 0) {
                 if wide && sidebarVisible {
                     ScrollView {
@@ -116,11 +117,11 @@ struct AdaptiveLibraryRoot: View {
                     .background(GlideTheme.background).accessibilityIdentifier("library.sidebar")
                     Divider()
                 }
-                LibraryView(library: library).id(libraryVisit)
+                LibraryView(library: library, compactTabInset: wide ? 0 : tabInset).id(libraryVisit)
                     .environment(\.librarySidebar, wide ? $sidebarVisible : nil)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .padding(.top, wide && !selectingMedia ? WorkspaceTabInset.additionalTop(in: geometry) : 0)
+            .padding(.top, wide ? tabInset : 0)
             .background(GlideTheme.background)
             .onPreferenceChange(LibrarySelectionActiveKey.self) { selectingMedia = $0 }
         }

@@ -78,6 +78,11 @@ enum FolderSort: String, Codable, CaseIterable, Identifiable {
 struct BrowseOptions: Codable, Equatable {
     var includesDescendants = true
     var sort: VideoSort = .nameAscending
+    // Browsing, searching and playing a folder have different scopes. None
+    // of the temporary scopes should overwrite the saved search preference.
+    func includingDescendants(_ recursive: Bool) -> Self {
+        Self(includesDescendants: recursive, sort: sort)
+    }
     var scopeTitle: String { includesDescendants ? "包含子目录" : "仅当前层" }
     var key: String { "\(includesDescendants):\(sort.rawValue)" }
 }

@@ -55,6 +55,17 @@ struct LibraryQuery: Equatable {
 
 /// Keep conversion, natural sorting and local path validation off the UI executor.
 enum FileVideoIndex {
+    /// A file scan can back recursive search and playback. Only project the
+    /// immediate files into a mixed directory, keeping their existing sort.
+    static func directChildren(_ videos: [Video], in directory: URL) async throws -> [Video] {
+        let root = directory.standardized.pathComponents
+        return try videos.filter { video in
+            try Task.checkCancellation()
+            guard let url = video.url else { return false }
+            return url.deletingLastPathComponent().standardized.pathComponents == root
+        }
+    }
+
     static func video(_ entry: DAVEntry, server: MediaServer) throws -> Video {
         let relative = server.kind == .local ? try LocalMediaIdentity.relativePath(root: server.address, file: entry.url) : nil
         return Video(id: relative.map { LocalMediaIdentity.id(sourceID: server.id, relativePath: $0) } ?? server.id.uuidString + entry.id,

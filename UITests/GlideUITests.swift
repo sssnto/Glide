@@ -1999,7 +1999,7 @@ final class GlideUITests: XCTestCase {
         guard ProcessInfo.processInfo.environment["GLIDE_SMB_FIXTURE"] == "1" else { throw XCTSkip("Run the isolated SMB fixtures") }
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-controlsDelay", "60", "-homeBrowseView", "directories"]
+        app.launchArguments = ["-controlsDelay", "60"]
         app.launch()
         app.buttons["sources.open"].tap(); app.buttons["sources.add"].tap()
         app.segmentedControls.buttons["SMB"].tap()
@@ -2017,8 +2017,8 @@ final class GlideUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '连接成功'")).firstMatch.waitForExistence(timeout: 20))
         app.buttons["sources.connect"].tap()
         XCTAssertTrue(app.buttons["完成"].waitForExistence(timeout: 20)); app.buttons["完成"].tap()
-        let media = app.segmentedControls["library.contentView"].buttons["媒体"]
-        XCTAssertTrue(media.waitForExistence(timeout: 10)); XCTAssertTrue(media.isSelected)
+        XCTAssertTrue(app.buttons["directory.play"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.segmentedControls["library.contentView"].exists)
         let browse = XCTAttachment(screenshot: app.screenshot()); browse.name = "SMB portrait media"; browse.lifetime = .keepAlways; add(browse)
         for name in ["1080p.mp4", "11-hd-dual-ass.mkv", "4k-hevc.mp4"] {
             let video = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'video.' AND identifier ENDSWITH %@", name)).firstMatch
@@ -2034,10 +2034,11 @@ final class GlideUITests: XCTestCase {
             let player = XCTAttachment(screenshot: app.screenshot()); player.name = "SMB production player " + name; player.lifetime = .keepAlways; add(player)
             app.buttons["返回片库"].tap()
         }
-        app.segmentedControls["library.contentView"].buttons["目录"].tap()
+        for _ in 0..<4 { app.swipeDown() }
         let directory = app.buttons.matching(NSPredicate(format: "label CONTAINS '家庭 视频'")).firstMatch
         XCTAssertTrue(directory.waitForExistence(timeout: 10)); directory.tap()
-        XCTAssertTrue(app.segmentedControls["library.contentView"].buttons["媒体"].isSelected)
+        XCTAssertTrue(app.buttons["directory.back"].waitForExistence(timeout: 10))
+        revealLibraryAction("sources.open", in: app)
         app.buttons["sources.open"].tap()
         let fixture = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'source.' AND label CONTAINS 'Glide SMB UI Fixture'")).firstMatch
         XCTAssertTrue(fixture.waitForExistence(timeout: 5)); fixture.swipeLeft()
@@ -2168,17 +2169,10 @@ final class GlideUITests: XCTestCase {
             app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND identifier ENDSWITH %@", "video.", ":local:" + suffix)).firstMatch
         }
         let sources = app.buttons["sources.open"]
-        wait(sources, "label CONTAINS '本地验证目录'", timeout: 20)
+        wait(sources, "value CONTAINS '本地验证目录'", timeout: 20)
         let childVideo = video("子目录/第二片段.mp4")
-        XCTAssertTrue(childVideo.waitForExistence(timeout: 10), "Recursive local browsing includes descendants")
+        XCTAssertFalse(childVideo.exists)
         let photo = XCTAttachment(screenshot: app.screenshot()); photo.name = "1.2 本地目录"; photo.lifetime = .keepAlways; add(photo)
-        let directories = app.segmentedControls["library.contentView"].buttons["目录"]
-        for _ in 0..<3 {
-            if directories.isSelected { break }
-            directories.press(forDuration: 0.15)
-            if XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: directories)], timeout: 2) == .completed { break }
-        }
-        wait(directories, "selected == true")
         let folder = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "folder.", "子目录")).firstMatch
         XCTAssertTrue(folder.waitForExistence(timeout: 10))
         let back = app.buttons["directory.back"]
@@ -2187,7 +2181,6 @@ final class GlideUITests: XCTestCase {
             if back.waitForExistence(timeout: 3) { break }
         }
         XCTAssertTrue(back.exists, "Enter the child before checking restoration")
-        app.segmentedControls["library.contentView"].buttons["媒体"].tap()
         XCTAssertTrue(childVideo.waitForExistence(timeout: 10))
         childVideo.press(forDuration: 1)
         app.buttons["收藏视频"].tap()
@@ -2918,7 +2911,6 @@ final class GlideUITests: XCTestCase {
         }
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments += ["-homeBrowseView", "videos"]
         app.launch()
         app.buttons["sources.open"].tap()
         app.buttons["sources.add"].tap()
@@ -3611,42 +3603,45 @@ final class GlideUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         // Directory behavior uses the fixed loopback account; authentication UI is tested separately.
-        app.launchArguments += ["--glide-jellyfin-fixture", "-homeBrowseView", "videos", "-controlsDelay", "60"]
+        app.launchArguments += ["--glide-jellyfin-fixture", "--glide-ui-audit", "-controlsDelay", "60", "-playbackMode", "sequential"]
         XCUIDevice.shared.orientation = .portrait
         app.launch()
         let fixtureName = "Glide Recovery Fixture"
         let folder = app.buttons["folder.fixture-library"]
         for _ in 0..<4 {
             if folder.waitForExistence(timeout: 3), folder.isHittable { break }
-            let back = app.buttons["媒体库"]
+            let back = app.buttons["directory.back"]
             if back.exists && back.isHittable { back.tap() }
             else if app.scrollViews.firstMatch.exists { app.scrollViews.firstMatch.swipeUp() }
         }
         XCTAssertTrue(folder.waitForExistence(timeout: 10))
         XCTAssertTrue(NSPredicate(format: "hittable == true").evaluate(with: folder) || XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: folder)], timeout: 8) == .completed)
         folder.tap()
-        XCTAssertTrue(app.buttons["library.scope"].waitForExistence(timeout: 8))
-        chooseMenuItem("包含子目录", from: "library.scope", in: app)
+        let nested = app.buttons["folder.fixture-parent"]
+        let sort = app.buttons["library.sort"]
+        XCTAssertTrue(nested.waitForExistence(timeout: 10))
+        chooseMenuItem("包含子目录", from: "library.sort", in: app)
         chooseMenuItem("名称升序", from: "library.sort", in: app)
-        if app.buttons["directory.pin"].label.contains("取消固定") { app.buttons["directory.pin"].tap() }
-        XCTAssertTrue(app.staticTexts["包含子目录 · 共 3 个视频"].waitForExistence(timeout: 5))
+        revealLibraryAction("directory.pin", in: app)
+        if app.buttons["directory.pin"].label.contains("取消固定") {
+            app.buttons["directory.pin"].tap()
+            revealLibraryAction("directory.pin", in: app)
+        }
         app.buttons["directory.pin"].tap()
-        XCTAssertTrue(app.buttons["directory.pin"].label.contains("取消固定"))
-        chooseMenuItem("仅当前层", from: "library.scope", in: app)
-        XCTAssertTrue(app.staticTexts["仅当前层 · 共 0 个视频"].waitForExistence(timeout: 8))
-        XCTAssertFalse(app.buttons["folder.fixture-parent"].exists, "Video view must not render directory tiles")
-        if !app.textFields["library.search"].exists, app.buttons["library.search.open"].exists { app.buttons["library.search.open"].tap() }
+        chooseMenuItem("仅当前层", from: "library.sort", in: app)
+        XCTAssertTrue(nested.waitForExistence(timeout: 8))
+        XCTAssertTrue((sort.value as? String)?.contains("仅当前层") == true)
+        app.buttons["library.search.open"].tap()
         let search = app.textFields["library.search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.tap()
-        if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { search.tap() }
         search.typeText("Fixture C\n")
-        XCTAssertTrue(app.staticTexts["仅当前层 · 0 个匹配结果"].waitForExistence(timeout: 8))
-        chooseMenuItem("包含子目录", from: "library.scope", in: app)
-        XCTAssertTrue(app.staticTexts["包含子目录 · 1 个匹配结果"].waitForExistence(timeout: 8), "Changing scope keeps and reruns the search")
-        app.buttons["清除搜索"].tap()
+        XCTAssertTrue(app.buttons["library.clearFilters"].waitForExistence(timeout: 8))
+        chooseMenuItem("包含子目录", from: "library.sort", in: app)
+        XCTAssertTrue(app.buttons["video.demo2"].waitForExistence(timeout: 8), "Changing scope keeps and reruns the search")
+        app.buttons["library.search.cancel"].tap()
         chooseMenuItem("名称降序", from: "library.sort", in: app)
-        XCTAssertTrue(app.staticTexts["包含子目录 · 共 3 个视频"].waitForExistence(timeout: 8))
-        app.segmentedControls.buttons["顺序播放"].tap()
+        XCTAssertTrue(nested.waitForExistence(timeout: 8))
         app.buttons["directory.play"].tap()
         let canvas = app.otherElements["player.canvas"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 10))
@@ -3661,12 +3656,13 @@ final class GlideUITests: XCTestCase {
         XCTAssertTrue(pin.waitForExistence(timeout: 5))
         pin.tap()
         XCTAssertTrue(app.buttons["library.sort"].waitForExistence(timeout: 8))
-        XCTAssertTrue(app.buttons["library.sort"].label.contains("名称升序"), "Opening a saved view restores its own original sort rule")
-        chooseMenuItem("仅当前层", from: "library.scope", in: app)
-        XCTAssertTrue(app.staticTexts["仅当前层 · 共 0 个视频"].waitForExistence(timeout: 8))
+        XCTAssertTrue((sort.value as? String)?.contains("名称升序") == true, "Opening a saved view restores its own original sort rule")
+        chooseMenuItem("仅当前层", from: "library.sort", in: app)
+        XCTAssertTrue(nested.waitForExistence(timeout: 8))
         app.terminate(); app.launch()
-        XCTAssertTrue(app.staticTexts["仅当前层 · 共 0 个视频"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["library.sort"].label.contains("名称升序"), "Opening a saved view restores its own original sort rule")
+        XCTAssertTrue(nested.waitForExistence(timeout: 10))
+        XCTAssertTrue((sort.value as? String)?.contains("仅当前层") == true)
+        XCTAssertTrue((sort.value as? String)?.contains("名称升序") == true, "Opening a saved view restores its own original sort rule")
         revealLibraryAction("pins.open", in: app); app.buttons["pins.open"].tap()
         XCTAssertTrue(pin.waitForExistence(timeout: 5), "Pinned directory survives relaunch")
         pin.swipeRight()
@@ -3681,9 +3677,9 @@ final class GlideUITests: XCTestCase {
         XCTAssertTrue(pin.waitForExistence(timeout: 5)); XCTAssertTrue(pin.label.contains("家庭常看"))
         pin.swipeLeft(); app.buttons["取消固定"].tap()
         app.buttons["完成"].tap()
-        XCTAssertTrue(app.buttons["directory.pin"].label.contains("固定此目录"))
-        if UIDevice.current.userInterfaceIdiom == .pad { app.staticTexts["媒体来源"].firstMatch.tap() }
-        else { app.buttons["sources.open"].tap() }
+        revealLibraryAction("directory.pin", in: app)
+        XCTAssertEqual(app.buttons["directory.pin"].label, "固定此目录")
+        app.buttons["sources.open"].tap()
         let fixture = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "source.", fixtureName)).firstMatch
         XCTAssertTrue(fixture.waitForExistence(timeout: 8))
         fixture.swipeLeft(); app.buttons["移除"].tap(); app.buttons["同时删除此来源的离线影片"].firstMatch.tap()
@@ -3698,7 +3694,6 @@ final class GlideUITests: XCTestCase {
         }
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments += ["-homeBrowseView", "videos"]
         app.launch()
         app.buttons["sources.open"].tap()
         app.buttons["sources.add"].tap()
@@ -3719,7 +3714,7 @@ final class GlideUITests: XCTestCase {
         let folder = app.buttons["folder.fixture-library"]
         XCTAssertTrue(folder.waitForExistence(timeout: 10))
         folder.tap()
-        XCTAssertTrue(app.staticTexts["包含子目录 · 共 3 个视频"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["folder.fixture-parent"].waitForExistence(timeout: 8))
         if !app.textFields["library.search"].exists, app.buttons["library.search.open"].exists { app.buttons["library.search.open"].tap() }
         let search = app.textFields["library.search"]
         XCTAssertTrue(search.waitForExistence(timeout: 5))
@@ -3729,7 +3724,7 @@ final class GlideUITests: XCTestCase {
         }
         XCTAssertTrue(app.keyboards.firstMatch.exists, "Search field should have keyboard focus before typing")
         search.typeText("Fixture C\n")
-        XCTAssertTrue(app.staticTexts["包含子目录 · 1 个匹配结果"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["video.demo2"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["video.demo0"].exists)
         let card = app.buttons["video.demo2"]
         XCTAssertTrue(card.waitForExistence(timeout: 5))
@@ -3783,14 +3778,13 @@ final class GlideUITests: XCTestCase {
         fixture.swipeLeft(); app.buttons["移除"].tap(); app.buttons["同时删除此来源的离线影片"].firstMatch.tap(); app.buttons["完成"].tap()
     }
 
-    @MainActor func testFlattenedLibraryVideos() throws {
+    @MainActor func testFolderFirstLibraryAndRestoration() throws {
         guard ProcessInfo.processInfo.environment["GLIDE_DAV_FIXTURE"] == "1" else {
             throw XCTSkip("Run Scripts/fixture_server.py and set GLIDE_DAV_FIXTURE=1")
         }
         continueAfterFailure = false
         let app = XCUIApplication()
-        // An old saved directory preference must not override the new default.
-        app.launchArguments = ["--glide-jellyfin-fixture", "-homeBrowseView", "directories", "-controlsDelay", "30"]
+        app.launchArguments = ["--glide-jellyfin-fixture", "-controlsDelay", "30"]
         XCUIDevice.shared.orientation = .portrait
         app.launch()
         func snapshot(_ name: String) {
@@ -3805,59 +3799,35 @@ final class GlideUITests: XCTestCase {
             else { app.scrollViews.firstMatch.swipeUp() }
         }
         XCTAssertTrue(folder.waitForExistence(timeout: 10))
-        XCTAssertGreaterThan(folder.frame.height, folder.frame.width * 1.5, "Library entry previews also use a portrait canvas")
         snapshot("00 libraries")
         folder.tap()
-        let browse = app.segmentedControls["library.contentView"]
-        XCTAssertTrue(browse.waitForExistence(timeout: 10))
-        XCTAssertTrue(browse.buttons["媒体"].isSelected, "Entering a home library defaults to media")
-        XCTAssertFalse(app.buttons["folder.fixture-parent"].exists)
-        app.buttons["library.scope"].tap(); app.buttons["包含子目录"].tap()
-        app.buttons["library.sort"].tap(); app.buttons["名称升序"].tap()
-        XCTAssertTrue(app.staticTexts["包含子目录 · 共 3 个视频"].waitForExistence(timeout: 10))
-        let card = app.buttons["video.demo0"]
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
-        XCTAssertGreaterThan(card.frame.height, card.frame.width * 1.5, "Home video previews use a portrait canvas")
-        if app.frame.width >= 375 && app.frame.width < 600 {
-            XCTAssertLessThan(card.frame.width, app.frame.width / 3, "Standard iPhones show three portrait previews per row")
-        }
-        snapshot("01 media")
-        app.scrollViews.firstMatch.swipeUp()
-        XCTAssertTrue(browse.buttons["目录"].isHittable, "The top switch stays reachable while scrolling")
-        browse.buttons["目录"].tap()
         let parent = app.buttons["folder.fixture-parent"]
-        XCTAssertTrue(parent.waitForExistence(timeout: 5)); parent.tap()
-        XCTAssertTrue(app.buttons["video.demo0"].waitForExistence(timeout: 10))
-        XCTAssertTrue(browse.buttons["媒体"].isSelected, "Entering a child defaults to media, even from directory mode")
-        XCTAssertFalse(app.buttons["folder.fixture-leaf"].exists)
-        browse.buttons["目录"].tap()
+        XCTAssertTrue(parent.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.segmentedControls["library.contentView"].exists)
+        XCTAssertFalse(app.buttons["video.demo0"].exists)
+        XCTAssertTrue(app.buttons["directory.play"].isHittable)
+        snapshot("01 folders")
+        parent.tap()
         let leaf = app.buttons["folder.fixture-leaf"]
-        XCTAssertTrue(leaf.waitForExistence(timeout: 5))
-        XCTAssertGreaterThan(leaf.frame.height, leaf.frame.width * 1.5, "Folder previews use a portrait canvas")
-        snapshot("02 directories")
+        XCTAssertTrue(leaf.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["video.demo0"].exists)
+        revealLibraryAction("directory.refresh", in: app)
         app.buttons["directory.refresh"].tap()
         XCTAssertTrue(leaf.waitForExistence(timeout: 10))
-        XCTAssertTrue(browse.buttons["目录"].isSelected, "Refresh keeps the current manual selection")
         leaf.tap()
-        XCTAssertTrue(app.buttons["video.demo0"].waitForExistence(timeout: 10))
-        XCTAssertTrue(browse.buttons["媒体"].isSelected, "A deeper folder also defaults to media")
-        browse.buttons["目录"].tap()
-        XCTAssertTrue(app.staticTexts["没有子目录"].waitForExistence(timeout: 5))
+        let card = app.buttons["video.demo0"]
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertFalse(leaf.exists)
+        snapshot("02 media")
         app.terminate()
-        app.launchArguments = ["-homeBrowseView", "directories", "-controlsDelay", "30"]
+        app.launchArguments = ["-controlsDelay", "30"]
         app.launch()
-        XCTAssertTrue(app.buttons["video.demo0"].waitForExistence(timeout: 10))
-        XCTAssertTrue(browse.buttons["媒体"].isSelected, "Relaunch restores the location with media as the default")
-        app.buttons["directory.back"].tap()
-        XCTAssertTrue(app.buttons["video.demo0"].waitForExistence(timeout: 10))
-        XCTAssertTrue(browse.buttons["媒体"].isSelected)
-        app.buttons["directory.back"].tap()
-        XCTAssertTrue(app.buttons["video.demo0"].waitForExistence(timeout: 10))
-        XCTAssertTrue(browse.buttons["媒体"].isSelected)
-        app.buttons["directory.back"].tap()
-        XCTAssertTrue(folder.waitForExistence(timeout: 10))
-        XCTAssertFalse(browse.exists, "Server library selection still lists libraries")
-        XCTAssertFalse(app.buttons["video.demo0"].exists)
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        for target in [leaf, parent, folder] {
+            app.buttons["directory.back"].tap()
+            XCTAssertTrue(target.waitForExistence(timeout: 10))
+            XCTAssertFalse(card.exists)
+        }
     }
 
     @MainActor func testRecursiveDirectoryPlaybackModes() throws {
@@ -3866,7 +3836,6 @@ final class GlideUITests: XCTestCase {
         }
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments += ["-homeBrowseView", "videos"]
         app.launch()
         app.buttons["sources.open"].tap()
         app.buttons["sources.add"].tap()
@@ -3887,12 +3856,12 @@ final class GlideUITests: XCTestCase {
         let folder = app.buttons["folder.fixture-library"]
         XCTAssertTrue(folder.waitForExistence(timeout: 10))
         folder.tap()
-        XCTAssertTrue(app.staticTexts["包含子目录 · 共 3 个视频"].waitForExistence(timeout: 5))
-        app.segmentedControls.buttons["顺序播放"].tap()
+        XCTAssertTrue(app.buttons["folder.fixture-parent"].waitForExistence(timeout: 8))
         app.buttons["directory.play"].tap()
         let canvas = app.otherElements["player.canvas"]
         XCTAssertTrue(canvas.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["1 / 3"].waitForExistence(timeout: 5), "Both pages of descendant videos must be collected")
+        let expandedQueue = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1 / 3"), object: app.buttons["player.queue"].firstMatch)
+        XCTAssertEqual(XCTWaiter.wait(for: [expandedQueue], timeout: 12), .completed, "Both pages of descendant videos must be collected")
         XCTAssertTrue(canvas.label.contains("Fixture A"))
         let advanced = NSPredicate(format: "label CONTAINS %@", "Fixture B")
         expectation(for: advanced, evaluatedWith: canvas)
@@ -4980,24 +4949,28 @@ extension GlideUITests {
         let jump = app.buttons["directory.jump.0"]
         if !root.waitForExistence(timeout: 5) {
             if app.buttons["catalog.back"].exists { app.buttons["catalog.back"].tap() }
-            else if jump.waitForExistence(timeout: 6) { jump.tap() }
+            else if app.buttons["directory.path"].waitForExistence(timeout: 6) {
+                app.buttons["directory.path"].tap()
+                jump.tap()
+            }
         }
         XCTAssertTrue(root.waitForExistence(timeout: 10))
         root.tap()
         let a = app.buttons["video.demo0"], b = app.buttons["video.demo1"]
-        XCTAssertTrue(a.waitForExistence(timeout: 10))
-        let directories = app.segmentedControls["library.contentView"].buttons["目录"]
-        directories.tap()
         let nested = app.buttons["folder.fixture-parent"]
         XCTAssertTrue(nested.waitForExistence(timeout: 7))
+        XCTAssertFalse(a.exists)
         nested.tap()
+        XCTAssertTrue(app.buttons["folder.fixture-leaf"].waitForExistence(timeout: 8))
+        app.buttons["directory.path"].tap()
         XCTAssertTrue(app.buttons["directory.jump.1"].waitForExistence(timeout: 8))
         workspaceShot("Beta2 Breadcrumb", app)
         jump.tap()
         XCTAssertTrue(root.waitForExistence(timeout: 8))
         root.tap()
-        XCTAssertTrue(a.waitForExistence(timeout: 10))
+        XCTAssertTrue(nested.waitForExistence(timeout: 10))
         app.buttons["rotation.inline.begin"].tap()
+        XCTAssertTrue(a.waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["rotation.inline.selectAll"].waitForExistence(timeout: 5))
         a.tap()
         b.tap()
@@ -5045,12 +5018,12 @@ extension GlideUITests {
         app.launchArguments = ["--glide-local-fixture", "--glide-ui-audit", "-appAppearance", "light"]
         app.launch()
         let child = app.buttons.matching(NSPredicate(format: "identifier ENDSWITH %@", ":local:子目录/第二片段.mp4")).firstMatch
-        XCTAssertTrue(child.waitForExistence(timeout: 20))
-        let directories = app.segmentedControls["library.contentView"].buttons["目录"]
-        directories.tap()
         let folder = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'folder.' AND label CONTAINS '子目录'")).firstMatch
-        XCTAssertTrue(folder.waitForExistence(timeout: 8))
+        XCTAssertTrue(folder.waitForExistence(timeout: 20))
+        XCTAssertFalse(child.exists)
         folder.tap()
+        XCTAssertTrue(child.waitForExistence(timeout: 8))
+        app.buttons["directory.path"].tap()
         let jump = app.buttons["directory.jump.0"]
         XCTAssertTrue(jump.waitForExistence(timeout: 8))
         XCTAssertEqual(jump.label, "本地验证目录")
@@ -5224,7 +5197,7 @@ extension GlideUITests {
         return a
     }
 
-    @MainActor func testDualAnglesPlaybackAndAlignment() throws {
+    @MainActor func testDualAnglesPlaybackAndAlignment() async throws {
         let app = try openAngles("angle-b")
         let first = try checkAngles(app, "playing")
         let slider = app.descendants(matching: .any)["angles.timeline"]
@@ -5250,6 +5223,20 @@ extension GlideUITests {
         try checkAngles(app, "playing", offset: 0.1, audioB: true)
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
+        // movePlaybackThumb derives its offset from the current track width.
+        // During rotation UIKit can briefly expose a partially laid out track.
+        var previousWidth = slider.frame.width
+        var settled = false
+        for _ in 0..<15 {
+            try await Task.sleep(for: .milliseconds(150))
+            let width = slider.frame.width
+            if width > 120 && abs(previousWidth - width) < 1 {
+                settled = true
+                break
+            }
+            previousWidth = width
+        }
+        XCTAssertTrue(settled, "The shared track should settle before dragging")
         slider.movePlaybackThumb(to: 0.25)
         let moved = try checkAngles(app, "playing", offset: 0.1, audioB: true)
         XCTAssertEqual(moved, 9, accuracy: 3)
@@ -5297,33 +5284,86 @@ extension GlideUITests {
         guard ProcessInfo.processInfo.environment["GLIDE_ANGLE_FIXTURE"] == "1" else { throw XCTSkip("Loopback angles only") }
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["--glide-angle-fixture", "-library.listView", "NO"]
+        app.launchArguments = ["--glide-angle-fixture", "-appAppearance", "dark", "-library.listView", "NO"]
         app.launch()
         let first = app.buttons["video.angle-a"].firstMatch
         XCTAssertTrue(first.waitForExistence(timeout: 12))
         let top = first.frame.minY
         print("GLIDE_HEADER first=\(top) height=\(app.frame.height)")
-        XCTAssertLessThan(top, 240)
-        let picker = app.segmentedControls["library.contentView"]
-        XCTAssertTrue(picker.exists)
+        XCTAssertLessThan(top, 190)
+        XCTAssertFalse(app.segmentedControls["library.contentView"].exists)
         XCTAssertTrue(app.buttons["directory.back"].exists)
         workspaceShot("Compact home", app)
         let open = app.buttons["library.search.open"].firstMatch
-        if open.exists {
-            open.tap()
-            let field = app.textFields["library.search"]
-            XCTAssertTrue(field.waitForExistence(timeout: 4))
-            XCTAssertTrue(field.isHittable)
-            workspaceShot("Compact search", app)
-            app.buttons["library.search.cancel"].tap()
-            XCTAssertTrue(picker.waitForExistence(timeout: 3))
-        } else {
-            XCTAssertTrue(app.textFields["library.search"].exists)
-        }
-        picker.buttons["目录"].tap()
-        XCTAssertTrue(picker.buttons["目录"].isSelected)
-        picker.buttons["媒体"].tap()
+        XCTAssertTrue(open.isHittable)
+        open.tap()
+        let field = app.textFields["library.search"]
+        XCTAssertTrue(field.waitForExistence(timeout: 4))
+        XCTAssertTrue(field.isHittable)
+        workspaceShot("Compact search", app)
+        app.buttons["library.search.cancel"].tap()
         XCTAssertTrue(first.waitForExistence(timeout: 5))
+        XCTAssertTrue(open.waitForExistence(timeout: 3))
+    }
+
+    @MainActor private func openFolderFixture() throws -> XCUIApplication {
+        guard ProcessInfo.processInfo.environment["GLIDE_ANGLE_FIXTURE"] == "1" else { throw XCTSkip("Loopback folders only") }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--glide-angle-fixture", "--glide-folder-fixture", "-appAppearance", "dark",
+                               "-controlsDelay", "90", "-library.listView", "NO", "-playbackMode", "sequential"]
+        app.launch()
+        let day = app.buttons["folder.day"]
+        XCTAssertTrue(day.waitForExistence(timeout: 18))
+        XCTAssertTrue(app.buttons["directory.play"].isHittable)
+        XCTAssertFalse(app.segmentedControls["library.contentView"].exists)
+        XCTAssertFalse(app.buttons["video.angle-a"].exists)
+        return app
+    }
+
+    @MainActor func testAutomaticFolderNavigation() throws {
+        let app = try openFolderFixture()
+        let day = app.buttons["folder.day"]
+        print("GLIDE_TREE first=\(day.frame.minY) height=\(app.frame.height)")
+        workspaceShot("Folder first", app)
+        app.buttons["folder.empty"].tap()
+        XCTAssertTrue(app.buttons["管理媒体来源"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["folder.day"].exists)
+        app.buttons["directory.back"].tap()
+        XCTAssertTrue(day.waitForExistence(timeout: 7))
+        day.tap()
+        let child = app.buttons["folder.angles"]
+        XCTAssertTrue(child.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["video.direct"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["video.angle-a"].exists)
+        workspaceShot("Mixed folder", app)
+        child.tap()
+        XCTAssertTrue(app.buttons["video.angle-a"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["video.direct"].exists)
+        XCTAssertFalse(app.buttons["folder.angles"].exists)
+        workspaceShot("Leaf videos", app)
+        app.buttons["directory.back"].tap()
+        XCTAssertTrue(child.waitForExistence(timeout: 7))
+        app.buttons["directory.path"].tap()
+        let root = app.buttons["directory.jump.1"].firstMatch
+        XCTAssertTrue(root.waitForExistence(timeout: 5))
+        root.tap()
+        XCTAssertTrue(day.waitForExistence(timeout: 7))
+    }
+
+    @MainActor func testParentPlaysAllPagesWithDirectOnlyPreference() throws {
+        let app = try openFolderFixture()
+        app.buttons["directory.play"].tap()
+        let queue = app.buttons["player.queue"].firstMatch
+        XCTAssertTrue(queue.waitForExistence(timeout: 15))
+        let expanded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1 / 3"), object: queue)
+        XCTAssertEqual(XCTWaiter.wait(for: [expanded], timeout: 14), .completed)
+        queue.tap()
+        for id in ["angle-a", "angle-b", "direct"] {
+            let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'player.queue.' AND identifier ENDSWITH %@", id)).firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 5))
+        }
+        workspaceShot("Recursive queue", app)
     }
 
     @MainActor func testPlaybackInfoTimeoutSurvivesBackground() async throws {

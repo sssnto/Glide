@@ -407,8 +407,14 @@ struct DualAngleFixture: View {
                 try Credentials.save("authored-feed-only", for: server.id)
                 library.servers.append(server)
                 library.selectedID = server.id
-                library.jellyPath = [MediaFolder(id: "angles", name: "家庭视频", isLibrary: true, collectionType: "homevideos")]
-                await library.reload()
+                let tree = ProcessInfo.processInfo.arguments.contains("--glide-folder-fixture")
+                library.jellyPath = [MediaFolder(id: tree ? "album" : "angles", name: "家庭视频", isLibrary: true, collectionType: "homevideos")]
+                if tree {
+                    await library.setBrowseOptions(BrowseOptions(includesDescendants: false))
+                    await library.loadIfNeeded()
+                } else {
+                    await library.reload()
+                }
             } catch { library.error = error.localizedDescription }
             ready = true
         }

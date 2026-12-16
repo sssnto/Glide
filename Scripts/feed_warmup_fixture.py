@@ -83,10 +83,25 @@ def serve(root):
         def do_GET(self):
             path=urlsplit(self.path).path;count(path)
             if path=='/debug/metrics':return self.send(200,json.dumps(metrics).encode())
-            if path=='/Items' and parse_qs(urlsplit(self.path).query).get('ParentId') == ['angles']:
-                choices=[('angle-a','正面视角',48),('angle-b','侧面视角',36),('angle-error','离线视角',20),('segmented','远景视角',18)]
-                items=[dict(Id=i,Name=name,Type='Video',MediaType='Video',RunTimeTicks=length*10_000_000) for i,name,length in choices]
-                return self.send(200,json.dumps(dict(Items=items,TotalRecordCount=len(items))).encode())
+            if path=='/Items':
+                query=parse_qs(urlsplit(self.path).query)
+                parent=query.get('ParentId',[''])[0]
+                if parent not in ('angles','album','day','empty'):return self.send(404)
+                folders={'album':[('day','运动会'),('empty','空目录')],'day':[('angles','双机位')]}
+                if query.get('MediaTypes')==['Video']:
+                    choices=[('angle-a','正面视角',48),('angle-b','侧面视角',36),('angle-error','离线视角',20),('segmented','远景视角',18)]
+                    if parent=='empty':choices=[]
+                    elif parent!='angles':
+                        if query.get('Recursive')==['true']:choices=choices[:2]+[('direct','本层录像',18)]
+                        else:choices=[('direct','本层录像',18)] if parent=='day' else []
+                    term=query.get('SearchTerm',[''])[0]
+                    items=[dict(Id=i,Name=name,Type='Video',MediaType='Video',RunTimeTicks=length*10_000_000)
+                           for i,name,length in choices if term in name]
+                else:
+                    items=[dict(Id=i,Name=name,Type='Folder',IsFolder=True) for i,name in folders.get(parent,[])]
+                start=int(query.get('StartIndex',['0'])[0])
+                limit=1 if parent=='album' and query.get('MediaTypes')==['Video'] else 200
+                return self.send(200,json.dumps(dict(Items=items[start:start+limit],TotalRecordCount=len(items))).encode())
             if '/Items/' in path:
                 item=path.rsplit('/',1)[1];is4k=item.startswith('segmented')
                 source={'Id':item+'-'+run_id+'-source','Container':'mp4','MediaStreams':[{'Type':'Video','Index':0,'Codec':'h264','Width':3840 if is4k else 1280,'Height':2160 if is4k else 720}]}

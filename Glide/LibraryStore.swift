@@ -399,7 +399,9 @@ final class LibraryStore {
         contentsKey=nil
         let generation = UUID(); loadID = generation; loading = true; error = nil; loadingMore = false
         let parentID = jellyPath.last?.id
-        let options = browseOptions
+        // Folder tiles already represent descendants. Keep direct videos on
+        // their own server cursor so a child can never displace a local file.
+        let options = server.kind.isCatalogSource ? browseOptions.includingDescendants(false) : browseOptions
         let sort = folderSort
         defer { if generation == loadID { loading = false } }
         do {
@@ -412,7 +414,7 @@ final class LibraryStore {
                         jellyPath[0] = updated; saveLocation()
                     }
                 }
-                async let folderPage = MediaClient.shared.browse(server: server, parentID: parentID, sort: sort)
+                async let folderPage = MediaClient.shared.browse(server: server, parentID: parentID, sort: sort, foldersOnly: true)
                 var preview: VideoPage?
                 if let parentID, LibraryExperience(collectionType: jellyPath.first?.collectionType) == .home {
                     if options.sort.isFileSize {
@@ -429,7 +431,7 @@ final class LibraryStore {
                 } else { preview = nil }
                 var page = try await folderPage
                 while page.nextIndex < min(retainedFolderNext, 1200), page.nextIndex < page.total, parentID != nil {
-                    let extra = try await MediaClient.shared.browse(server: server, parentID: parentID, start: page.nextIndex, sort: sort)
+                    let extra = try await MediaClient.shared.browse(server: server, parentID: parentID, start: page.nextIndex, sort: sort, foldersOnly: true)
                     guard extra.nextIndex > page.nextIndex else { break }
                     page = LibraryPage(folders: page.folders + extra.folders, videos: [], total: extra.total, nextIndex: extra.nextIndex)
                     try Task.checkCancellation()
@@ -606,7 +608,7 @@ final class LibraryStore {
     func more() async {
         guard !loading, !loadingMore, hasMore, let server = selectedServer, server.kind.isCatalogSource else { return }
         let generation = loadID
-        let options = browseOptions
+        let options = browseOptions.includingDescendants(false)
         loadingMore = true
         defer { if generation == loadID { loadingMore = false } }
         do {
@@ -626,7 +628,7 @@ final class LibraryStore {
         loadingMore = true
         defer { if generation == loadID { loadingMore = false } }
         do {
-            let page = try await MediaClient.shared.browse(server: server, parentID: jellyPath.last?.id, start: folderNextIndex, sort: folderSort)
+            let page = try await MediaClient.shared.browse(server: server, parentID: jellyPath.last?.id, start: folderNextIndex, sort: folderSort, foldersOnly: true)
             guard generation == loadID else { return }
             guard page.nextIndex > folderNextIndex else { throw MediaError.message("无法加载更多目录，请刷新后重试。") }
             let known = Set(folders.map(\.id))
@@ -644,15 +646,30 @@ final class LibraryStore {
         return try await collectPlaybackVideos(search: term, progress: progress)
     }
 
-    func collectPlaybackVideos(search: String = "", progress: (Int) -> Void) async throws -> [Video] {
+    /// A sequential server queue can start from the first page. File-size
+    /// sorting and shuffle both need the complete result before playback.
+    func subtreePreview() async throws -> VideoPage? {
+        guard let server = selectedServer, server.kind.isCatalogSource,
+              let parentID = jellyPath.last?.id, !browseOptions.sort.isFileSize else { return nil }
+        return try await MediaClient.shared.playbackVideos(server: server, parentID: parentID, start: 0,
+                                                         options: browseOptions.includingDescendants(true))
+    }
+
+    func collectPlaybackVideos(search: String = "", includingDescendants: Bool? = nil, firstPage: VideoPage? = nil,
+                               progress: (Int) -> Void) async throws -> [Video] {
         guard let server = selectedServer else { return videos }
-        let options = browseOptions
+        let options = includingDescendants.map { browseOptions.includingDescendants($0) } ?? browseOptions
+        let sameScope = options == browseOptions
+        if server.kind.isFileSource, sameScope, contentsKey == snapshotKey, !loading, !scanStopped, error == nil {
+            progress(videos.count)
+            return videos
+        }
         if server.kind == .webDAV {
             let key=snapshotKey
             if loading,let task=directoryScanTask { await task.value }
             try Task.checkCancellation()
             guard key==snapshotKey else { throw CancellationError() }
-            if contentsKey==key,!scanStopped { progress(videos.count);return videos }
+            if sameScope,contentsKey==key,!scanStopped,error == nil { progress(videos.count);return videos }
             if let cached=await directoryCache.scan(DirectoryCacheIdentity(server),directory:path.last ?? server.address,recursive:options.includesDescendants,requiresFileSize:options.sort.isFileSize) {
                 let result = try await FileVideoIndex.prepare(cached.videos, server: server, sort: options.sort)
                 guard key == snapshotKey else { throw CancellationError() }
@@ -663,7 +680,8 @@ final class LibraryStore {
         if server.kind.isCatalogSource {
             guard let parentID = jellyPath.last?.id else { throw MediaError.message("请先选择一个媒体库或目录。") }
             let all = try await ScopedQueueCollector.pages(fetch: { start in
-                try await MediaClient.shared.playbackVideos(server: server, parentID: parentID, start: start, search: search, options: options)
+                if start == 0, let firstPage { return firstPage }
+                return try await MediaClient.shared.playbackVideos(server: server, parentID: parentID, start: start, search: search, options: options)
             }, progress: progress)
             return options.sort.isFileSize ? options.sort.sorted(all) : all
         }

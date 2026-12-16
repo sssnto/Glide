@@ -177,7 +177,6 @@ extension LibraryStore {
     /// Fixed synthetic QA directory in the simulator sandbox; no external path argument.
     func prepareFormatFixtures() async throws {
         UIApplication.shared.isIdleTimerDisabled = true
-        UserDefaults.standard.set("videos", forKey: "homeBrowseView")
         UserDefaults.standard.set("sequential", forKey: "playbackMode")
         let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("FormatFixtures")
         guard FileManager.default.fileExists(atPath: root.appendingPathComponent("manifest.json").path) else {
@@ -190,7 +189,6 @@ extension LibraryStore {
     }
     /// Only bundled demos in an isolated simulator fixture; never touches user-selected files.
     func prepareLocalFixture() async throws {
-        UserDefaults.standard.set("videos", forKey: "homeBrowseView")
         UserDefaults.standard.set("sequential", forKey: "playbackMode")
         if let existing = servers.first(where: { $0.name == "本地验证目录" }) {
             favorites = favorites.filter { !$0.hasPrefix(existing.id.uuidString + ":local:") }

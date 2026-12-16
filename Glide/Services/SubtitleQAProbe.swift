@@ -41,7 +41,6 @@ enum SubtitleFixtures {
             try manager.copyItem(at: Bundle.main.url(forResource: "ass-style-qa", withExtension: "mp4")!, to: file)
             try Data(ASSStyleQA.script.utf8).write(to: root.appendingPathComponent("ass-style.ass"), options: .atomic)
         }
-        UserDefaults.standard.set("videos", forKey: "homeBrowseView")
         UserDefaults.standard.set("sequential", forKey: "playbackMode")
         if let server = library.servers.first(where: { $0.name == title && $0.kind == .local }) {
             UserDefaults.standard.removeObject(forKey: "localPath." + server.id.uuidString)

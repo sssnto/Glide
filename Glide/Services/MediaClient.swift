@@ -193,11 +193,14 @@ final class MediaClient: Sendable {
             struct Progress: Codable { var PlaybackPositionTicks: Int64?; var Played: Bool? }
         }
     private struct Result: Codable { var Items: [Item]; var TotalRecordCount: Int }
-    func browse(server: MediaServer, parentID: String?, start: Int = 0, sort: FolderSort = .nameAscending) async throws -> LibraryPage {
+    func browse(server: MediaServer, parentID: String?, start: Int = 0,
+                sort: FolderSort = .nameAscending, foldersOnly: Bool = false) async throws -> LibraryPage {
         guard let token = Credentials.read(server.id), let user = server.userID else { throw MediaError.message("请重新登录 \(server.kind.title)。") }
         let url: URL
         if let parentID {
-            url = ServerURL.endpoint(server.address, "Items", query: DirectoryQuery.items(userID: user, parentID: parentID, start: start, sort: sort))
+            var query = DirectoryQuery.items(userID: user, parentID: parentID, start: start, sort: sort)
+            if foldersOnly { query["IsFolder"] = "true" }
+            url = ServerURL.endpoint(server.address, "Items", query: query)
         } else {
             // UserViews is the current endpoint (including Jellyfin 12); no global video query.
             url = ServerURL.endpoint(server.address, MediaServerAPI.viewsPath(kind: server.kind, userID: user), query: ["UserId": user, "IncludeExternalContent": "false"])

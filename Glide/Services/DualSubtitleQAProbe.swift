@@ -18,7 +18,6 @@ enum DualSubtitleFixtures {
         for (name, data) in [("paired.zh-Hans.srt", chinese), ("paired.en.vtt", english), ("other/paired.zh-Hans.srt", SubtitleFixtures.srt("另一个目录的字幕")), ("other/paired.en.vtt", english), ("Manual/chinese.srt", chinese), ("Manual/english.vtt", english)] {
             try data.write(to: root.appendingPathComponent(name), options: .atomic)
         }
-        UserDefaults.standard.set("videos", forKey: "homeBrowseView")
         if let server = library.servers.first(where: { $0.name == title && $0.kind == .local }) {
             UserDefaults.standard.removeObject(forKey: "localPath." + server.id.uuidString); await library.select(server.id)
         } else {

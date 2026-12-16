@@ -13,12 +13,10 @@ enum LibrarySheet: String, Identifiable {
     var id: String { rawValue }
 }
 
-private enum HomeBrowseView: String {
-    case directories, videos
-}
-
 struct LibraryView: View {
     var library: LibraryStore
+    // Only the tab host knows whether an iPad tab strip overlaps this column.
+    var compactTabInset: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.librarySidebar) private var sidebar
     @State private var rotationInline = RotationInlineSelection()
@@ -35,7 +33,8 @@ struct LibraryView: View {
     @AppStorage("library.listView") private var prefersList = false
     private var list: Bool { prefersList || dynamicTypeSize.isAccessibilitySize }
     @AppStorage("playbackMode") private var playbackMode: PlaybackMode = .sequential
-    @State private var homeBrowseView: HomeBrowseView = .videos
+    @State private var directFiles: [Video] = []
+    @State private var directFilesKey = ""
     @State private var preparing = false
     @State private var preparedCount = 0
     @State private var preparationID: UUID?
@@ -59,25 +58,37 @@ struct LibraryView: View {
     private var folderPresentationKey: String {
         library.scopeKey + ":" + library.contentRevision.uuidString + ":" + library.folderSort.rawValue + ":\(library.folders.count):\(library.directories.count)"
     }
-    private var positionKey: String { library.scopeKey + ":" + homeBrowseView.rawValue + ":" + term + ":" + quickFilter.rawValue }
+    private var positionKey: String { library.scopeKey + ":" + term + ":" + quickFilter.rawValue }
     private func restorePosition() { visibleID = library.browserPositions[positionKey] }
 
     private var term: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var usesFilters: Bool { !term.isEmpty || quickFilter != .all }
-    private var showsDirectories: Bool { library.selectedID != nil && (isLibraryRoot || homeBrowseView == .directories) }
-    private var showsVideos: Bool { library.selectedID == nil || (!isLibraryRoot && homeBrowseView == .videos) }
+    private var hasChildren: Bool { !library.folders.isEmpty || !library.directories.isEmpty }
+    private var selecting: Bool { rotationInline.active || anglePick != nil }
+    private var browsingFolders: Bool { !isLibraryRoot && hasChildren && !usesFilters && !selecting }
+    private var needsResults: Bool {
+        usesFilters || (hasChildren && selecting && library.browseOptions.includesDescendants)
+    }
+    private var projectsFiles: Bool {
+        !library.directories.isEmpty && library.browseOptions.includesDescendants
+    }
+    private var fileKey: String {
+        library.scopeKey + ":" + library.contentRevision.uuidString + ":\(library.videos.count)"
+    }
     private var resultScope: LibraryQuery {
         LibraryQuery(scope: library.scopeKey, term: term, favorites: favoritesOnly ? library.favorites : nil,
                      positions: quickFilter == .inProgress ? library.positions : nil)
     }
     private var filterKey: LibraryQuery.Request {
         .init(query: resultScope, revision: library.contentRevision, loading: library.loading,
-              showingVideos: showsVideos, attempt: filterAttempt)
+              showingVideos: needsResults, attempt: filterAttempt)
     }
-    private var filtering: Bool { usesFilters && !isLibraryRoot && resultKey != filterKey && failedKey != filterKey }
+    private var filtering: Bool { needsResults && !isLibraryRoot && resultKey != filterKey && failedKey != filterKey }
 
     private var filtered: [Video] {
-        usesFilters ? (resultOwner == resultScope ? resultVideos : []) : library.videos
+        if needsResults { return resultOwner == resultScope ? resultVideos : [] }
+        if projectsFiles { return fileKey == directFilesKey ? directFiles : [] }
+        return library.videos
     }
     var body: some View {
         Group {
@@ -90,8 +101,7 @@ struct LibraryView: View {
         .onChange(of: library.locationKey) { _, _ in
             rotationInline.end()
             anglePick = nil
-            homeBrowseView = .videos
-            search = ""; searchExpanded = false; quickFilter = .all; restorePosition()
+            closeSearch(); quickFilter = .all; restorePosition()
         }
         #if DEBUG
         .onAppear {
@@ -102,71 +112,7 @@ struct LibraryView: View {
     private var homeBody: some View {
         NavigationStack {
             homeContent
-                .navigationTitle(library.selectedID == nil ? "片库" : library.currentDirectoryName)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    if library.selectedID != nil && showsVideos && dynamicTypeSize <= .xLarge {
-                        ToolbarItem(placement: .principal) {
-                            VStack(spacing: 0) {
-                                Text(library.currentDirectoryName).font(.headline).lineLimit(1).truncationMode(.middle)
-                                Text(headingDetail).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                                    .accessibilityIdentifier("videos.heading")
-                            }
-                        }
-                    }
-                    ToolbarItem(placement: .topBarLeading) {
-                        if sidebar != nil {
-                            LibrarySidebarButton()
-                        } else {
-                            Button { sheet = .sources } label: { Label("媒体来源", systemImage: "externaldrive") }
-                                .accessibilityIdentifier("sources.open")
-                                .accessibilityValue(library.selectedServer?.name ?? "未连接")
-                        }
-                    }
-                    ToolbarItem(placement:.topBarTrailing) {
-                        if anglePick == nil, showsVideos, !rotationInline.active {
-                            if library.selectedServer?.kind == .jellyfin {
-                                Button("选择") { rotationInline.begin() }.accessibilityLabel("选择视频以双视角播放、移动、删除或旋转").accessibilityIdentifier("rotation.inline.begin")
-                            } else if canPickAngles {
-                                angleButton
-                            }
-                        }
-                    }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        if anglePick != nil {
-                            Button("取消") { anglePick = nil }.accessibilityIdentifier("angles.cancel")
-                        } else if rotationInline.active {
-                            Button("取消选择") { rotationInline.end() }.accessibilityIdentifier("rotation.inline.cancel")
-                        } else { Menu {
-                            if canPickAngles && library.selectedServer?.kind == .jellyfin { angleButton }
-                            if library.selectedServer?.kind == .jellyfin {
-                                if !library.jellyPath.isEmpty { Button("批量旋转", systemImage: "checkmark.circle") { homeBrowseView = .videos; rotationInline.begin() }.accessibilityIdentifier("rotation.batch.open") }
-                                if !library.jellyPath.isEmpty { Button("批量移动或删除", systemImage: "checkmark.circle") { homeBrowseView = .videos; rotationInline.begin() }.accessibilityIdentifier("files.batch.open") }
-                                Button("文件整理任务", systemImage: "folder.badge.gearshape") { sheet = .fileActions }
-                                Button("旋转任务", systemImage: "list.bullet.rectangle") { sheet = .rotationQueue }
-                                Divider()
-                            }
-                            if sidebar != nil {
-                                Button("媒体来源", systemImage: "externaldrive") { sheet = .sources }
-                                    .accessibilityIdentifier("sources.open")
-                            }
-                            MediaDensityPicker().pickerStyle(.menu)
-                            Button { sheet = .unified } label: { Label("跨来源搜索", systemImage: "magnifyingglass") }
-                            Button { sheet = .links } label: { Label("链接与 STRM", systemImage: "link") }.accessibilityIdentifier("links.open")
-                            Button { sheet = .pins } label: { Label("固定目录", systemImage: "pin") }.accessibilityIdentifier("pins.open")
-                            if library.canPinDirectory {
-                                Button(library.isDirectoryPinned ? "取消固定此目录":"固定此目录",systemImage:library.isDirectoryPinned ? "pin.slash":"pin") { library.toggleDirectoryPin() }.accessibilityIdentifier("directory.pin")
-                            }
-                            Button("刷新当前范围",systemImage:"arrow.clockwise") { Task { await library.refreshDirectory() } }.disabled(library.loading).accessibilityIdentifier("directory.refresh")
-                            if library.selectedServer?.kind == .webDAV,let date=library.directoryScanDate {
-                                Text("上次扫描："+date.formatted(date:.abbreviated,time:.shortened)).accessibilityIdentifier("directory.cached")
-                            }
-                            Divider()
-                            Button("设置与媒体来源",systemImage:"gearshape") { sheet = .settings }
-                        } label: { Label("更多", systemImage: "ellipsis.circle") }
-                        .accessibilityIdentifier("library.more") }
-                    }
-                }
+                .toolbar(.hidden, for: .navigationBar)
                 .modifier(RotationInlineControls(library: library, server: library.selectedServer, selection: rotationInline,
                                                  loaded: filtered, onPair: { pair in
                     rotationInline.end()
@@ -190,57 +136,124 @@ struct LibraryView: View {
                 }
         }
         .fullScreenCover(item: $angles) { DualAnglePlayer(pair: $0) }
-        .onChange(of:homeBrowseView) { _,value in if value == .directories { rotationInline.end(); anglePick = nil } }
     }
     private var canPickAngles: Bool {
-        showsVideos && library.selectedServer?.kind != .smb && !filtered.isEmpty
+        !isLibraryRoot && library.selectedServer?.kind != .smb && (!filtered.isEmpty || hasChildren)
     }
     private var angleButton: some View {
         Button("双视角播放", systemImage: "rectangle.split.2x1") { anglePick = AnglePick() }
             .accessibilityIdentifier("angles.begin")
     }
-    private func folderControls(width: CGFloat, compactSearch: Bool) -> some View {
-        let stack = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 6))
-        return stack {
-            if compactSearch && searchExpanded && showsVideos {
-                searchBox
-                Button("取消") {
-                    search = ""; searchFocused = false; searchExpanded = false
-                }
-                .frame(minWidth: 44, minHeight: 44).accessibilityIdentifier("library.search.cancel")
+    private func closeSearch() {
+        searchFocused = false
+        search = ""
+        searchExpanded = false
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            if canPickAngles && library.selectedServer?.kind == .jellyfin { angleButton }
+            if library.selectedServer?.kind == .jellyfin {
+                if !library.jellyPath.isEmpty { Button("批量旋转", systemImage: "checkmark.circle") { rotationInline.begin() }.accessibilityIdentifier("rotation.batch.open") }
+                if !library.jellyPath.isEmpty { Button("批量移动或删除", systemImage: "checkmark.circle") { rotationInline.begin() }.accessibilityIdentifier("files.batch.open") }
+                Button("文件整理任务", systemImage: "folder.badge.gearshape") { sheet = .fileActions }
+                Button("旋转任务", systemImage: "list.bullet.rectangle") { sheet = .rotationQueue }
+                Divider()
+            }
+            if sidebar != nil || library.hasParent {
+                Button("媒体来源", systemImage: "externaldrive") { sheet = .sources }
+                    .accessibilityIdentifier("sources.open")
+            }
+            MediaDensityPicker().pickerStyle(.menu)
+            Button { sheet = .unified } label: { Label("跨来源搜索", systemImage: "magnifyingglass") }
+            Button { sheet = .links } label: { Label("链接与 STRM", systemImage: "link") }.accessibilityIdentifier("links.open")
+            Button { sheet = .pins } label: { Label("固定目录", systemImage: "pin") }.accessibilityIdentifier("pins.open")
+            if library.canPinDirectory {
+                Button(library.isDirectoryPinned ? "取消固定此目录":"固定此目录",systemImage:library.isDirectoryPinned ? "pin.slash":"pin") { library.toggleDirectoryPin() }.accessibilityIdentifier("directory.pin")
+            }
+            Button("刷新当前范围",systemImage:"arrow.clockwise") { Task { await library.refreshDirectory() } }.disabled(library.loading).accessibilityIdentifier("directory.refresh")
+            if library.selectedServer?.kind == .webDAV,let date=library.directoryScanDate {
+                Text("上次扫描："+date.formatted(date:.abbreviated,time:.shortened)).accessibilityIdentifier("directory.cached")
+            }
+            Divider()
+            Button("设置与媒体来源",systemImage:"gearshape") { sheet = .settings }
+        } label: {
+            Image(systemName: "ellipsis.circle").frame(width: 44, height: 44).contentShape(.rect)
+        }
+        .accessibilityLabel("更多").accessibilityIdentifier("library.more")
+    }
+
+    private var directoryHeader: some View {
+        HStack(spacing: 0) {
+            if searchExpanded && !isLibraryRoot {
+                searchBox.padding(.leading, 8)
+                Button("取消", action: closeSearch).frame(minWidth: 54, minHeight: 44)
+                    .accessibilityIdentifier("library.search.cancel")
             } else {
-                LibraryTrail(library: library, showPin: width >= 370)
-                Picker("浏览方式", selection: $homeBrowseView) {
-                    Text("媒体").tag(HomeBrowseView.videos)
-                    Text("目录").tag(HomeBrowseView.directories)
+                if sidebar != nil {
+                    LibrarySidebarButton()
+                } else if !library.hasParent {
+                    Button { sheet = .sources } label: {
+                        Image(systemName: "externaldrive").frame(width: 44, height: 44).contentShape(.rect)
+                    }
+                    .accessibilityLabel("媒体来源").accessibilityIdentifier("sources.open")
+                    .accessibilityValue(library.selectedServer?.name ?? "未连接")
                 }
-                .pickerStyle(.segmented).accessibilityIdentifier("library.contentView")
-                .frame(minWidth: 110, maxWidth: library.hasParent && !dynamicTypeSize.isAccessibilitySize
-                       ? (width < 440 ? 124 : 180) : .infinity)
-                if compactSearch && showsVideos {
+                LibraryTrail(library: library, detail: headerDetail)
+                Spacer(minLength: 4)
+                if !isLibraryRoot && library.selectedID != nil {
                     Button { searchExpanded = true; searchFocused = true } label: {
-                        Image(systemName: "magnifyingglass").frame(width: 44, height: 44)
+                        Image(systemName: "magnifyingglass").frame(width: 44, height: 44).contentShape(.rect)
                     }.accessibilityLabel("搜索视频").accessibilityIdentifier("library.search.open")
+                }
+                if anglePick != nil {
+                    Button("取消") { anglePick = nil }.frame(minWidth: 54, minHeight: 44)
+                        .accessibilityIdentifier("angles.cancel")
+                } else if rotationInline.active {
+                    Button("取消选择") { rotationInline.end() }.frame(minHeight: 44).padding(.horizontal, 6)
+                        .accessibilityIdentifier("rotation.inline.cancel")
+                } else {
+                    if !isLibraryRoot && library.selectedServer?.kind == .jellyfin {
+                        Button("选择") { rotationInline.begin() }.frame(minWidth: 48, minHeight: 44)
+                            .accessibilityLabel("选择视频以双视角播放、移动、删除或旋转")
+                            .accessibilityIdentifier("rotation.inline.begin")
+                    } else if canPickAngles {
+                        Button { anglePick = AnglePick() } label: {
+                            Image(systemName: "rectangle.split.2x1").frame(width: 44, height: 44)
+                        }.accessibilityLabel("双视角播放").accessibilityIdentifier("angles.begin")
+                    }
+                    moreMenu
                 }
             }
         }
-        .padding(.horizontal, 16)
+        .buttonStyle(.plain).foregroundStyle(GlideTheme.accent)
+        .font(.body.weight(.medium)).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .padding(.horizontal, 8).padding(.vertical, 4)
     }
+
+    private var headerDetail: String {
+        if isLibraryRoot || library.selectedID == nil || dynamicTypeSize.isAccessibilitySize { return "" }
+        if browsingFolders {
+            let count = max(library.folderTotal, library.folders.count) + library.directories.count
+            return "\(count) 个目录"
+        }
+        if library.loading && library.videos.isEmpty { return "" }
+        return headingDetail
+    }
+
     private var homeContent: some View {
         GeometryReader { geometry in
             let nested = library.selectedID != nil && !isLibraryRoot
-            let compactSearch = nested && geometry.size.width < 650 && !dynamicTypeSize.isAccessibilitySize
             let inlineFilters = geometry.size.width >= 330 && dynamicTypeSize <= .xLarge
             VStack(spacing: 0) {
-                if nested { folderControls(width: geometry.size.width, compactSearch: compactSearch) }
+                directoryHeader
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
-                        if showsVideos {
+                        if !isLibraryRoot && !browsingFolders {
                             let layout = geometry.size.width >= 650 && dynamicTypeSize < .xxLarge
                                 ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
                             layout {
-                                if !compactSearch { searchBox }
+                                if !nested { searchBox }
                                 HStack(spacing: 4) {
                                     LibraryFilters(selection: $quickFilter, compact: inlineFilters && geometry.size.width < 800)
                                     if inlineFilters { videoActions }
@@ -251,8 +264,8 @@ struct LibraryView: View {
                                 }
                             }
                         }
-                        pinnedSection
-                        if showsDirectories { folderSection }
+                        if !selecting && !usesFilters { pinnedSection }
+                        if isLibraryRoot || browsingFolders { folderSection }
                         if let error = library.error {
                             VStack(alignment: .leading, spacing: 12) {
                                 Label(error, systemImage: "wifi.exclamationmark").font(.subheadline)
@@ -280,12 +293,15 @@ struct LibraryView: View {
                             Text("扫描已停止，已保留当前结果。下拉刷新可重新扫描。")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
-                        if showsVideos {
-                            if !inlineFilters { videoHeading }
+                        if !isLibraryRoot && (!browsingFolders || !filtered.isEmpty || library.hasMore) {
+                            if browsingFolders {
+                                Text("本层视频").font(GlideTheme.Typography.sectionTitle)
+                                    .accessibilityIdentifier("directory.directVideos")
+                            } else if !inlineFilters { videoHeading }
                             if filtering && filtered.isEmpty {
                                 ProgressView("正在搜索当前范围…已读取 \(searchedCount) 个视频")
                                     .font(.caption).frame(maxWidth: .infinity).padding(24).accessibilityIdentifier("search.loading")
-                            } else if usesFilters && failedKey == filterKey && filtered.isEmpty {
+                            } else if needsResults && failedKey == filterKey && filtered.isEmpty {
                                 VStack(alignment: .leading, spacing: 12) {
                                     Text(searchError ?? "搜索失败，请重试。").font(.subheadline)
                                     Button("重试搜索") { filterAttempt += 1 }
@@ -310,32 +326,27 @@ struct LibraryView: View {
                                                   rowSpacing: list ? 8 : 14, singleColumn: list) {
                                     ForEach(filtered) { video in
                                         videoCard(video).id("video:" + video.id)
-                                            .task { if !usesFilters && video.id == library.videos.last?.id { await library.more() } }
+                                            .task { if !needsResults && video.id == library.videos.last?.id { await library.more() } }
                                     }
                                 }.scrollTargetLayout()
                             }
                             if library.loading && !filtered.isEmpty { ProgressView("正在更新…").font(.caption).frame(maxWidth: .infinity) }
-                            if !filtered.isEmpty && usesFilters && failedKey == filterKey {
+                            if !filtered.isEmpty && needsResults && failedKey == filterKey {
                                 Text(searchError ?? "更新失败，已保留原结果。").font(.caption).foregroundStyle(.orange)
                                 Button("重试搜索") { filterAttempt += 1 }
                             }
-                            if library.hasMore && !usesFilters {
+                            if library.hasMore && !needsResults {
                                 Button("加载更多视频（\(library.nextIndex) / \(library.total)）") { Task { await library.more() } }.frame(maxWidth: .infinity)
                             }
 
-                        } else if library.loading {
-                            ProgressView(isLibraryRoot ? "正在读取媒体库…" : "正在读取目录…").frame(maxWidth: .infinity).padding(30)
-                        } else if library.folders.isEmpty && library.directories.isEmpty && library.error == nil {
-                            if isLibraryRoot {
-                                ContentUnavailableView("没有可用的媒体库", systemImage: "square.stack.3d.up", description: Text("检查服务器中的媒体库配置和当前账号的访问权限。"))
+                        } else if isLibraryRoot && library.folders.isEmpty && library.error == nil {
+                            if library.loading {
+                                ProgressView("正在读取媒体库…").frame(maxWidth: .infinity).padding(30)
                             } else {
-                                VStack(spacing: 12) {
-                                    ContentUnavailableView("没有子目录", systemImage: "folder", description: Text("切换到媒体，查看当前范围内的内容。"))
-                                    Button("查看媒体") { homeBrowseView = .videos }.buttonStyle(.bordered)
-                                }
+                                ContentUnavailableView("没有可用的媒体库", systemImage: "square.stack.3d.up", description: Text("检查服务器中的媒体库配置和当前账号的访问权限。"))
                             }
                         }
-                    }.padding(.horizontal, 16).padding(.top, nested ? 0 : 6).padding(.bottom, 24)
+                    }.padding(.horizontal, 16).padding(.bottom, 24)
                         .frame(maxWidth: 1100)
                         .frame(maxWidth: .infinity)
                 }
@@ -352,11 +363,21 @@ struct LibraryView: View {
                     visibleID = anchor
                 }
                 .onAppear { restorePosition() }
-                .id(homeBrowseView)
-                .onChange(of: homeBrowseView) { _, _ in
-                    cancelPreparation(); queueError = nil; visibleID = nil
-                }
-            }.background(GlideTheme.background)
+                .id(library.locationKey)
+            }
+            .padding(.top, compactTabInset)
+            .background(GlideTheme.background.ignoresSafeArea())
+        }
+        .task(id: projectsFiles ? fileKey : nil) {
+            guard projectsFiles, let root = library.path.last ?? library.selectedServer?.address else {
+                directFiles = []; directFilesKey = ""
+                return
+            }
+            let key = fileKey
+            guard let direct = try? await FileVideoIndex.directChildren(library.videos, in: root),
+                  !Task.isCancelled, key == fileKey else { return }
+            directFiles = direct
+            directFilesKey = key
         }
         .task(id: library.selectedID) { await library.loadIfNeeded(); restorePosition() }
         .task(id: filterKey) { await searchCurrentScope() }
@@ -437,7 +458,7 @@ struct LibraryView: View {
     }
     private func searchCurrentScope() async {
         let key = filterKey, query = term
-        guard showsVideos, usesFilters, !isLibraryRoot, !library.loading, resultKey != key else { return }
+        guard needsResults, !isLibraryRoot, !library.loading, resultKey != key else { return }
         searchedCount = 0; searchError = nil
         do {
             if !query.isEmpty { try await Task.sleep(for: .milliseconds(250)) }
@@ -456,11 +477,6 @@ struct LibraryView: View {
         }
     }
     private var isLibraryRoot: Bool { library.selectedServer?.kind.isCatalogSource == true && library.jellyPath.isEmpty }
-    private var modePicker: some View {
-        Picker("播放顺序", selection: $playbackMode) {
-            ForEach(PlaybackMode.allCases) { mode in Label(mode.title, systemImage: mode.symbol).tag(mode) }
-        }.pickerStyle(.segmented).accessibilityIdentifier("queue.mode")
-    }
     @ViewBuilder private var preparationOverlay: some View {
         if preparing {
             ZStack {
@@ -468,7 +484,7 @@ struct LibraryView: View {
                 VStack(spacing: 18) {
                     ProgressView().tint(GlideTheme.accent)
                     Text("正在收集目录下的视频").font(.headline)
-                    Text("\(library.browseOptions.scopeTitle) · 已找到 \(preparedCount) 个视频").font(.caption).foregroundStyle(GlideTheme.muted)
+                    Text("已找到 \(preparedCount) 个视频").font(.caption).foregroundStyle(GlideTheme.muted)
                     Button("取消") { cancelPreparation() }.padding(8)
                 }.padding(30).background(GlideTheme.panel, in: RoundedRectangle(cornerRadius: 22))
             }
@@ -477,32 +493,49 @@ struct LibraryView: View {
     private func cancelPreparation() {
         preparationTask?.cancel(); preparationTask = nil; preparationID = nil; preparing = false
     }
-    private func startPlayback(selected: Video? = nil, useFilters: Bool = false) {
+    private func playPage(_ page: VideoPage, mode: PlaybackMode, startID: String? = nil, recursive: Bool) {
+        let scope = library.scopeKey
+        let loader: (() async throws -> [Video])? = page.nextIndex < page.total ? {
+            guard library.scopeKey == scope else { throw CancellationError() }
+            let all = try await library.collectPlaybackVideos(includingDescendants: recursive, firstPage: page) { _ in }
+            try Task.checkCancellation()
+            guard library.scopeKey == scope else { throw CancellationError() }
+            return all
+        } : nil
+        selection = PlaySelection(queue: PlaybackQueue(videos: page.videos, mode: mode, startID: startID),
+                                  scopeName: library.currentDirectoryName, loadFullQueue: loader)
+    }
+
+    private func startPlayback(selected: Video? = nil, playSubtree: Bool = false) {
         cancelPreparation()
         let id = UUID(), scope = library.scopeKey, name = library.currentDirectoryName, mode = playbackMode
-        let filter = useFilters ? resultScope : LibraryQuery(scope: scope, term: "", favorites: nil)
-        if useFilters && usesFilters && resultKey == filterKey {
+        let filter = resultScope
+        if needsResults && resultKey == filterKey {
             guard !resultVideos.isEmpty else { return }
             selection = PlaySelection(queue: PlaybackQueue(videos: resultVideos, mode: mode, startID: selected?.id), scopeName: name)
             return
         }
-        if !usesFilters, mode == .sequential || !library.hasMore, !library.videos.isEmpty, selected == nil || library.videos.contains(where: { $0.id == selected?.id }) {
-            let completeScope = scope
-            let needsExpansion = library.hasMore
-            let loader: (() async throws -> [Video])? = needsExpansion ? {
-                let videos = try await library.collectPlaybackVideos { _ in }
-                try Task.checkCancellation()
-                guard library.scopeKey == completeScope else { throw CancellationError() }
-                return videos
-            } : nil
-            selection = PlaySelection(queue: PlaybackQueue(videos: library.videos, mode: mode, startID: selected?.id), scopeName: name, loadFullQueue: loader)
+        if !playSubtree, !needsResults, mode == .sequential || !library.hasMore, !filtered.isEmpty {
+            let page = VideoPage(videos: filtered, total: library.hasMore ? library.total : filtered.count,
+                                 nextIndex: library.hasMore ? library.nextIndex : filtered.count)
+            playPage(page, mode: mode, startID: selected?.id, recursive: false)
             return
         }
+        let recursive = playSubtree || (needsResults && library.browseOptions.includesDescendants)
         preparing = true; preparedCount = 0; preparationID = id; queueError = nil
         preparationTask = Task {
             defer { if preparationID == id { preparing = false; preparationTask = nil; preparationID = nil } }
             do {
-                var videos = try await library.collectPlaybackVideos(search: filter.term) { count in
+                if playSubtree, mode == .sequential, let page = try await library.subtreePreview() {
+                    try Task.checkCancellation()
+                    guard preparationID == id, scope == library.scopeKey else { return }
+                    if !page.videos.isEmpty {
+                        playPage(page, mode: mode, recursive: true)
+                        return
+                    }
+                    if page.nextIndex >= page.total { throw MediaError.message("当前目录及子目录中没有可播放的视频。") }
+                }
+                var videos = try await library.collectPlaybackVideos(search: filter.term, includingDescendants: recursive) { count in
                     if preparationID == id { preparedCount = count }
                 }
                 try Task.checkCancellation()
@@ -516,15 +549,38 @@ struct LibraryView: View {
             }
         }
     }
+    private var playSubtreeButton: some View {
+        Button { startPlayback(playSubtree: true) } label: {
+            HStack(spacing: 7) {
+                Image(systemName: playbackMode == .random ? "shuffle" : "play.fill")
+                Text("播放全部").fontWeight(.semibold)
+            }
+            .font(.subheadline).foregroundStyle(GlideTheme.onAccent)
+            .padding(.horizontal, 16).frame(minHeight: 36)
+            .background(GlideTheme.accent, in: Capsule())
+            .frame(minHeight: 44).contentShape(.rect)
+        }
+        .buttonStyle(.plain).disabled(preparing || library.loading)
+        .accessibilityHint("包括本层及所有子目录的视频")
+        .accessibilityIdentifier("directory.play")
+    }
     @ViewBuilder private var folderSection: some View {
         if let server = library.selectedServer, isLibraryRoot || !library.folders.isEmpty || !library.directories.isEmpty {
             let orderedFolders = orderedFolderKey == folderPresentationKey ? self.orderedFolders : []
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(isLibraryRoot ? "媒体库" : "目录").font(GlideTheme.Typography.sectionTitle)
-                    Spacer()
-                    Text("\(library.folders.count + library.directories.count) 个")
-                        .font(.caption).foregroundStyle(GlideTheme.muted)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 4) {
+                    if isLibraryRoot {
+                        Text("\(max(library.folderTotal, library.folders.count)) 个媒体库")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    } else {
+                        playSubtreeButton
+                        if !dynamicTypeSize.isAccessibilitySize {
+                            Text("含子目录").font(.caption).foregroundStyle(GlideTheme.muted)
+                                .lineLimit(1).padding(.leading, 4)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    if !isLibraryRoot { browseOptionsBar }
                     Menu {
                         ForEach(FolderSort.allCases) { sort in
                             Button {
@@ -564,7 +620,7 @@ struct LibraryView: View {
             return rotationInline.selected.isEmpty ? "点选视频，长按可预览" : "点下方已选清单可复核"
         }
         if usesFilters { return "\(filtered.count) 个结果" }
-        return library.selectedID == nil ? "\(filtered.count) 个视频" : "\(library.total) 个视频 · \(library.browseOptions.scopeTitle)"
+        return "\(needsResults || library.selectedID == nil ? filtered.count : library.total) 个视频"
     }
     private var videoHeading: some View {
         let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 4))
@@ -591,7 +647,7 @@ struct LibraryView: View {
     }
 
     private var playDirectoryButton: some View {
-        Button { startPlayback(useFilters:usesFilters) } label: {
+        Button { startPlayback() } label: {
             Image(systemName: playbackMode == .random ? "shuffle" : "play.fill")
                 .font(.subheadline.weight(.semibold)).frame(width: 52, height: 44)
                 .foregroundStyle(GlideTheme.onAccent).background(GlideTheme.accent, in: Capsule())
@@ -604,7 +660,7 @@ struct LibraryView: View {
     private var browseOptionsBar: some View {
         Menu {
             if library.selectedID != nil {
-                Picker("浏览范围",selection:Binding(get:{library.browseOptions.includesDescendants},set:{ recursive in
+                Picker("搜索和筛选范围",selection:Binding(get:{library.browseOptions.includesDescendants},set:{ recursive in
                     var options=library.browseOptions;options.includesDescendants=recursive
                     Task { await library.setBrowseOptions(options) }
                 })) { Text("包含子目录").tag(true);Text("仅当前层").tag(false) }.accessibilityIdentifier("library.scope")
@@ -618,7 +674,9 @@ struct LibraryView: View {
                 ForEach(PlaybackMode.allCases) { mode in Label(mode.title,systemImage:mode.symbol).tag(mode) }
             }.accessibilityIdentifier("queue.mode")
         } label: { Image(systemName: usesFilters ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease").frame(width:44,height:44) }
-            .accessibilityLabel("筛选、排序与播放顺序").accessibilityIdentifier("library.sort")
+            .accessibilityLabel("筛选、排序与播放顺序")
+            .accessibilityValue(library.browseOptions.scopeTitle + "，" + library.browseOptions.sort.title + "，" + playbackMode.title)
+            .accessibilityIdentifier("library.sort")
     }
     @ViewBuilder private var pinnedSection: some View {
         let eligible = library.bookmarks.filter { $0.sourceID == library.selectedID && LibraryExperience(collectionType: $0.jellyPath.first?.collectionType) == .home }
@@ -661,7 +719,7 @@ struct LibraryView: View {
                 self.anglePick = AnglePick(first: anglePick.first == nil ? video : nil)
             }
         } else if rotationInline.active { rotationInline.toggle(video) }
-        else { startPlayback(selected: video, useFilters: true) }
+        else { startPlayback(selected: video) }
     }
     private func videoCard(_ video: Video) -> some View {
         let selected = anglePick?.first?.id == video.id || rotationInline.contains(video)
@@ -677,7 +735,7 @@ struct LibraryView: View {
             .accessibilityAddTraits(selected ? .isSelected:[])
             .accessibilityHint(anglePick != nil ? "选择双视角视频" : rotationInline.active ? "点按勾选或取消此视频":"点按播放")
             .contextMenu {
-                if rotationInline.active { Button("预览视频",systemImage:"play") { startPlayback(selected:video,useFilters:true) } }
+                if rotationInline.active { Button("预览视频",systemImage:"play") { startPlayback(selected:video) } }
                 if anglePick == nil && !rotationInline.active && eligible {
                     Button("双视角播放", systemImage: "rectangle.split.2x1") { anglePick = AnglePick(first: video) }
                         .accessibilityIdentifier("angles.fromVideo")

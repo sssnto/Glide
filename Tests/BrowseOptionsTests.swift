@@ -100,3 +100,29 @@ import Testing
                        DAVEntry(url: root.appendingPathComponent("b"), name: "B", isDirectory: true, createdAt: new)]
     #expect(FolderSort.addedNewest.sorted(directories).map(\.name) == ["B", "A"])
 }
+
+@Test func folderPlaybackAlwaysUsesDescendantsWithoutChangingSavedScope() {
+    let saved = BrowseOptions(includesDescendants: false, sort: .addedNewest)
+    for offset in [0, 200] {
+        let query = DirectoryQuery.playback(userID: "me", parentID: "family", start: offset,
+                                            options: saved.includingDescendants(true))
+        #expect(query["ParentId"] == "family")
+        #expect(query["Recursive"] == "true")
+        #expect(query["SortBy"] == "DateCreated")
+        #expect(query["StartIndex"] == String(offset))
+    }
+    #expect(!saved.includesDescendants)
+    #expect(BrowseOptions().includingDescendants(false).includesDescendants == false)
+}
+
+@Test func mixedDirectoryOnlyDisplaysDirectFilesInTheirOriginalOrder() async throws {
+    for root in ["file:///Videos/家庭/", "https://nas.example/家庭", "smb://nas/share/家庭/"] {
+        let directory = try #require(URL(string: root))
+        let items = ["b.mp4", "分组/b.mp4", "a.mp4", "分组/二级/c.mp4"].map {
+            Video(id: $0, title: $0, subtitle: "测试", url: directory.appendingPathComponent($0))
+        }
+        let visible = try await FileVideoIndex.directChildren(items, in: directory)
+        #expect(visible.map(\.id) == ["b.mp4", "a.mp4"])
+        #expect(items.count == 4)
+    }
+}

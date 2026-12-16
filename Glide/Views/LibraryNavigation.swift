@@ -84,47 +84,55 @@ struct LibraryFilters: View {
     }
 }
 
+/// Keep navigation on one line even when an external display moves system
+/// toolbar items into a side rail. The title opens the entire ancestor path.
 struct LibraryTrail: View {
     let library: LibraryStore
-    var showPin = true
+    let detail: String
 
-    private func path(for server: MediaServer) -> [String] {
-        if server.kind.isCatalogSource { return ["媒体库"] + library.jellyPath.map(\.name) }
-        return [server.name] + library.path.map(\.lastPathComponent)
+    private var ancestors: [String] {
+        guard let server = library.selectedServer else { return [] }
+        let path = server.kind.isCatalogSource
+            ? ["媒体库"] + library.jellyPath.map(\.name)
+            : [server.name] + library.path.map(\.lastPathComponent)
+        return Array(path.dropLast())
     }
 
     var body: some View {
-        if library.hasParent, let server = library.selectedServer {
-            let names = Array(path(for: server).dropLast())
-            HStack(spacing: 8) {
-                Button { Task { await library.back() } } label: {
-                    Image(systemName: "arrow.turn.up.left").frame(width: 44, height: 44)
-                        .background(GlideTheme.panel, in: .circle)
+        if library.hasParent {
+            Button { Task { await library.back() } } label: {
+                Image(systemName: "chevron.left").font(.headline)
+                    .frame(width: 44, height: 44).contentShape(.rect)
+            }
+            .accessibilityLabel("返回上一级目录").accessibilityIdentifier("directory.back")
+            Menu {
+                // The menu can still render during dismissal after jump(to:)
+                // has shortened the live path. Keep each label with its depth.
+                ForEach(Array(ancestors.enumerated().reversed()), id: \.offset) { depth, name in
+                    Button(name, systemImage: depth == 0 ? "externaldrive" : "folder") {
+                        Task { await library.jump(to: depth) }
+                    }.accessibilityIdentifier("directory.jump.\(depth)")
                 }
-                .accessibilityLabel("返回上一级目录").accessibilityIdentifier("directory.back")
-                ScrollViewReader { proxy in
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(names.indices, id: \.self) { depth in
-                                if depth != 0 {
-                                    Image(systemName: "chevron.right").font(.caption2.bold()).foregroundStyle(.tertiary)
-                                }
-                                Button(names[depth]) { Task { await library.jump(to: depth) } }
-                                    .frame(minHeight: 44).accessibilityIdentifier("directory.jump.\(depth)").id(depth)
-                            }
-                        }.lineLimit(1)
-                    }
-                    .onChange(of: names, initial: true) { _, _ in if let last = names.indices.last { proxy.scrollTo(last, anchor: .trailing) } }
+            } label: { title }
+            .accessibilityHint("查看上级目录").accessibilityIdentifier("directory.path")
+        } else { title }
+    }
+
+    private var title: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 4) {
+                Text(library.selectedID == nil ? "片库" : library.currentDirectoryName)
+                    .font(.headline).truncationMode(.middle)
+                if library.hasParent {
+                    Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(GlideTheme.muted)
                 }
-                if showPin && library.canPinDirectory {
-                    Button { library.toggleDirectoryPin() } label: {
-                        Image(systemName: library.isDirectoryPinned ? "pin.fill" : "pin")
-                            .frame(width: 44, height: 44).contentShape(.rect)
-                    }
-                    .accessibilityLabel(library.isDirectoryPinned ? "取消固定此目录" : "固定此目录")
-                    .accessibilityIdentifier("directory.quickPin")
-                }
-            }.font(.subheadline)
+            }
+            if !detail.isEmpty {
+                Text(detail).font(.caption).foregroundStyle(GlideTheme.muted)
+                    .accessibilityIdentifier("videos.heading")
+            }
         }
+        .foregroundStyle(GlideTheme.text).lineLimit(1).frame(minHeight: 44, alignment: .leading)
+        .contentShape(.rect)
     }
 }
