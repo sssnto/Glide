@@ -38,6 +38,11 @@ def serve(root):
             path=urlsplit(self.path).path;count(path)
             if path.endswith('/PlaybackInfo'):
                 item=path.split('/')[-2];is4k=item.startswith('segmented')
+                if item.startswith(('retry-', 'down-')):
+                    with lock:
+                        attempt = metrics[path]
+                    if item.startswith('down-') or attempt == 1:
+                        return self.send(503, headers={'Retry-After': '1'})
                 source={'Id':item+'-'+run_id+'-source','Container':'mp4','SupportsDirectPlay':not is4k,'SupportsDirectStream':True,'Bitrate':14_000_000 if is4k else 2_500_000,'MediaStreams':[{'Type':'Video','Index':0,'Codec':'h264','CodecTag':'avc1','Width':3840 if is4k else 1280,'Height':2160 if is4k else 720,'BitRate':14_000_000 if is4k else 2_500_000,'AverageFrameRate':24}], 'TranscodingUrl':'/hls/'+item+'-'+run_id+'/master.m3u8?VideoCodec=copy&AllowVideoStreamCopy=true&PlaySessionId='+uuid.uuid4().hex}
                 self.send(200,json.dumps({'PlaySessionId':uuid.uuid4().hex,'MediaSources':[source]}).encode(),delay=.4)
             elif path.startswith('/Sessions'):self.send(204)

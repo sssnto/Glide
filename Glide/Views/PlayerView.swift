@@ -136,8 +136,11 @@ struct PlayerView: View {
     }
     private var duoAccessibilityContext: String {
 #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--glide-v3-soak") {
+            return ";opens=\(playback.openAttemptCount);pressure=\(library.pressureEvents);"
+        }
         if ProcessInfo.processInfo.arguments.contains("--glide-v3-timing") {
-            return ";opens=\(playback.openAttemptCount);firstMS=\(playback.debugFrameMS);phase=\(expansion.phase);warm=\(playback.diagnostic.events.contains("warmup_hit"));"
+            return ";opens=\(playback.openAttemptCount);firstMS=\(playback.debugFrameMS);phase=\(expansion.phase);retried=\(playback.diagnostic.events.contains("playback_info_retry"));warm=\(playback.diagnostic.events.contains("warmup_hit"));"
         }
         if ProcessInfo.processInfo.arguments.contains("--glide-webdav-presentation-fixture") {
             return ";opens=\(playback.openAttemptCount);layer=\(ObjectIdentifier(interaction.videoLayer));time=\(Int(playback.time));"

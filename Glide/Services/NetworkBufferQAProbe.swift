@@ -397,7 +397,10 @@ struct FeedWarmupUIFixture: View {
     @State private var ready = false
     @State private var server = MediaServer(name: "Glide Feed UI QA", kind: .jellyfin, address: URL(string: "http://127.0.0.1:8797")!, username: "fixture", userID: "fixture-user")
     private var videos: [Video] {
-        ["cold", "direct", "extra"].map { Video(id: server.id.uuidString + $0, title: $0, subtitle: "原创测试队列", sourceID: server.id, remoteID: $0, duration: 18, mediaType: "Video") }
+        let args = ProcessInfo.processInfo.arguments
+        let prefix = args.contains("--glide-retry-down") ? "down-" : args.contains("--glide-retry-once") ? "retry-" : ""
+        let start = prefix.isEmpty ? "cold" : prefix + server.id.uuidString
+        return [start, "direct", "extra"].map { Video(id: server.id.uuidString + $0, title: $0, subtitle: "原创测试队列", sourceID: server.id, remoteID: $0, duration: 18, mediaType: "Video") }
     }
     var body: some View {
         Group {

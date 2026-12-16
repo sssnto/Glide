@@ -350,7 +350,7 @@ final class PlaybackController {
     private let audioSessionOwner = UUID()
     @ObservationIgnored nonisolated(unsafe) private var interruptionObserver: NSObjectProtocol?
     private var generation = UUID()
-    @ObservationIgnored private var reportTail: Task<Void, Never>?
+    @ObservationIgnored private let reports = PlaybackReportQueue()
     private var lastReport: Double = 0
     private var wantsPlayback = false
     private var retryIntent: (position: Double, autoplay: Bool)?
@@ -782,7 +782,7 @@ final class PlaybackController {
                     if directStartup { self.learnConversionRoute = true; self.diagnostic.event("direct_startup_timeout") }
                     let message = self.resource?.url.isFileURL == true
                         ? "无法及时读取此文件的视频画面。请检查文件是否完整，或尝试其他兼容视频。"
-                        : "视频加载超时，请检查网络或 媒体服务器 服务器。"
+                        : "视频加载超时，请检查网络或媒体服务器。"
                     self.recoverOrFail(message, stalled: directStartup)
                     return
                 }
@@ -851,7 +851,17 @@ final class PlaybackController {
                     }
                     if prepared.byteCount > 0 { diagnostic.event("warmup_startup_bytes") }
                 }
-                else { resource = try await MediaClient.shared.playback(video: video, server: server, quality: requestedQuality, tracks: tracks) }
+                else {
+                    resource = try await MediaClient.shared.playback(video: video, server: server, quality: requestedQuality,
+                                                                      tracks: tracks) { @MainActor [weak self] in
+                        guard let self, self.generation == token, !Task.isCancelled else { return }
+                        self.diagnostic.event("playback_info_retry")
+                        if self.wantsPlayback {
+                            self.state("正在重连")
+                            self.playbackNotice = "连接暂时中断，正在重试…"
+                        }
+                    }
+                }
                 if !Task.isCancelled, token == generation, server?.kind.isCatalogSource == true, requestedQuality == .automatic,
                    resource.prefersSegmentedTransport, transportRecovery.begin() {
                     // Negotiate the same source before installing any direct item.
@@ -960,7 +970,10 @@ final class PlaybackController {
                 guard !Task.isCancelled, token == generation else { return }
                 self.diagnostic.event("load_failed_" + self.diagnostic.requestedQuality)
                 self.diagnosticError(error)
-                self.recoverOrFail(error is URLError ? "连接失败，请检查网络与来源地址。可在播放诊断中查看错误代码。" : error.localizedDescription, retryable: !(error is URLError))
+                let connectionFailure = error is URLError || error is PlaybackNegotiation.Unavailable
+                if connectionFailure { self.playbackNotice = nil }
+                self.recoverOrFail(error is URLError ? "连接失败，请检查网络与来源地址。可在播放诊断中查看错误代码。" : error.localizedDescription,
+                                   retryable: !connectionFailure)
             }
         }
     }
@@ -1003,7 +1016,7 @@ final class PlaybackController {
             retryIntent = (pendingSeekTarget ?? pendingStartPosition ?? time, wantsPlayback)
             watchdog?.cancel(); loadTask?.cancel(); bufferingTask?.cancel()
             loading = false; wantsPlayback = false; engine.pause(); isPlaying = false
-            error = bypassLocalFile ? "此离线文件无法由系统直接播放。请连接 媒体服务器 服务器后重试兼容播放。" : (localInspection?.failureMessage ?? message)
+            error = bypassLocalFile ? "此离线文件无法由系统直接播放。请连接媒体服务器后重试兼容播放。" : (localInspection?.failureMessage ?? message)
             state("播放失败"); diagnostic.event("failed"); Self.lastDiagnostic = diagnostic
         }
     }
@@ -1130,11 +1143,11 @@ final class PlaybackController {
         guard recordsProgress else { return }
         guard let video = current, let server = library?.servers.first(where: { $0.id == video.sourceID }), server.kind.isCatalogSource, let resource, !resource.url.isFileURL else { return }
         let position = time, paused = !wantsPlayback, token = generation, capturedAt = Date()
-        let previous = reportTail
-        reportTail = Task { [weak self] in
-            await previous?.value
+        let context = PlaybackReportContext(resource)
+        let kind: PlaybackReportQueue.Kind = event.isEmpty ? .start : event == "Stopped" ? .stop : .progress
+        reports.enqueue(session: token, kind: kind) { [weak self] in
             do {
-                try await MediaClient.shared.report(event, video: video, server: server, resource: resource, position: position, paused: paused)
+                try await MediaClient.shared.report(event, video: video, server: server, context: context, position: position, paused: paused)
                 if let self { self.library?.acknowledgeProgress(video.id, position: position, capturedAt: capturedAt); if self.generation == token { self.syncError = nil } }
             }
             catch { if let self, self.generation == token { self.syncError = "观看进度暂未同步到服务器，已保存在本机。" } }

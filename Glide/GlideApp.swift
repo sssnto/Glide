@@ -13,6 +13,13 @@ struct GlideApp: App {
                 .environment(\.rotationQueue,library.rotationQueue)
                 .preferredColorScheme((GlideAppearance(rawValue: appearance) ?? .system).colorScheme)
                 .tint(GlideTheme.accent)
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+                    library.releaseBrowsingCaches()
+                    Task {
+                        await ArtworkCache.shared.clear()
+                        await MediaCache.shared.discardMemory()
+                    }
+                }
                 .onChange(of: scenePhase) { _, phase in
                     guard phase == .background else { return }
                     let task = UIApplication.shared.beginBackgroundTask(withName: "Glide.Progress")
@@ -63,7 +70,9 @@ struct GlideApp: App {
     }
     @ViewBuilder private var root: some View {
 #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("--glide-v3-queue-fixture"), Bundle.main.bundleIdentifier == "com.songpeng.glide.v2preview" {
+        if ProcessInfo.processInfo.arguments.contains("--glide-v3-soak"), Bundle.main.bundleIdentifier == "com.songpeng.glide.v2preview" {
+            PlaybackPressureFixture(library: library)
+        } else if ProcessInfo.processInfo.arguments.contains("--glide-v3-queue-fixture"), Bundle.main.bundleIdentifier == "com.songpeng.glide.v2preview" {
             QueueExpansionFixture(library: library)
         } else if ProcessInfo.processInfo.arguments.contains("--glide-grid-layout-fixture"), Bundle.main.bundleIdentifier == "com.songpeng.glide.compatibilityqa" {
             if #available(iOS 18, *) { GridLayoutQAView() }
@@ -239,6 +248,40 @@ private struct QueueExpansionFixture: View {
             })
         } else {
             ProgressView().task { library.showDemo() }
+        }
+    }
+}
+#endif
+
+#if DEBUG
+/// Isolated player exercise. Actual playback, natural completion and the app's
+/// memory warning handler are used without timers driving player navigation.
+private struct PlaybackPressureFixture: View {
+    let library: LibraryStore
+    @State private var videos: [Video] = []
+
+    var body: some View {
+        Group {
+            if videos.isEmpty { ProgressView() }
+            else {
+                PlayerView(library: library, queue: PlaybackQueue(videos: videos, mode: .sequential), scopeName: "连续播放验证")
+            }
+        }
+        .task {
+            library.showDemo()
+            guard !library.videos.isEmpty else { return }
+            let run = UUID().uuidString
+            videos = (1...12).map { n in
+                var video = library.videos[(n - 1) % library.videos.count]
+                video.id = run + "-\(n)"
+                video.title = "连续测试 \(n)"
+                video.resume = 0
+                return video
+            }
+            for _ in 0..<14 {
+                do { try await Task.sleep(for: .seconds(9)) } catch { return }
+                NotificationCenter.default.post(name: UIApplication.didReceiveMemoryWarningNotification, object: UIApplication.shared)
+            }
         }
     }
 }

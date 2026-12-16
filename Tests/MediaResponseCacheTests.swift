@@ -6,6 +6,20 @@ struct MediaResponseCacheTests {
     private let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     private let server = MediaServer(name: "Test", kind: .webDAV, address: URL(string: "https://example.invalid/")!, username: "demo")
 
+    @Test func pressureReleasesOnlyMemoryAndLeavesDiskAndEpochIntact() async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cache = MediaCache(directory: directory)
+        let scope = MediaCache.scope(server)
+        let epoch = await cache.epoch(scope: scope)
+        let initial = try await cache.data(scope: scope, key: "poster", ttl: 60) { Data([42]) }
+        await cache.discardMemory()
+        #expect(await cache.epoch(scope: scope) == epoch)
+        #expect(await cache.cachedData(scope: scope, key: "poster", ttl: 60) == initial)
+        try FileManager.default.removeItem(at: directory)
+        await cache.discardMemory()
+        #expect(await cache.cachedData(scope: scope, key: "poster", ttl: 60) == nil)
+    }
+
     @Test func warmHitSurvivesDiskEvictionButHonorsTTLAndRefresh() async throws {
         let cache = MediaCache(directory: directory)
         let scope = MediaCache.scope(server)

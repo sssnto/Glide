@@ -95,6 +95,9 @@ actor MediaCache {
         return data
     }
 
+    /// Keep disk contents, authentication epochs and in-flight reads intact.
+    func discardMemory() { memory.removeAllObjects() }
+
     func clear(server: MediaServer) {
         let scope = Self.scope(server)
         versions[scope, default: 0] += 1

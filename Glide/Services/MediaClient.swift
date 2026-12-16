@@ -11,7 +11,7 @@ final class OriginRedirectDelegate: NSObject, URLSessionTaskDelegate {
     }
 }
 
-final class MediaClient {
+final class MediaClient: Sendable {
     static let shared = MediaClient()
 #if DEBUG
     @MainActor static var qaNegotiationReport: [String: Any] = [:]
@@ -19,12 +19,12 @@ final class MediaClient {
     @MainActor static var qaASSReports: [Int: [String: Any]] = [:]
     @MainActor static var qaASSCheckpoints: [Int: Double] = [:]
 #endif
-    private let redirects = OriginRedirectDelegate()
-    lazy var session: URLSession = {
+    // Metadata, prefetch and playback can issue their first request concurrently.
+    let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 25
         config.timeoutIntervalForResource = 60
-        return URLSession(configuration: config, delegate: redirects, delegateQueue: nil)
+        return URLSession(configuration: config, delegate: OriginRedirectDelegate(), delegateQueue: nil)
     }()
     let deviceID: String = {
         if let id = UserDefaults.standard.string(forKey: "deviceID") { return id }
@@ -37,7 +37,7 @@ final class MediaClient {
             version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.7.0",
             token: token, userID: server?.userID)
     }
-    func request(_ url: URL, method: String = "GET", headers: [String: String] = [:], body: Data? = nil, timeout: TimeInterval? = nil) async throws -> Data {
+    func request(_ url: URL, method: String = "GET", headers: [String: String] = [:], body: Data? = nil, timeout: TimeInterval? = nil, playbackLookup: Bool = false) async throws -> Data {
         var request = URLRequest(url: url)
         if let timeout { request.timeoutInterval = timeout }
         request.httpMethod = method
@@ -45,6 +45,9 @@ final class MediaClient {
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
         let (data, response) = try await session.data(for: request)
         guard let response = response as? HTTPURLResponse else { throw MediaError.message("没有收到有效的服务器响应。") }
+        if playbackLookup, [502, 503, 504].contains(response.statusCode) {
+            throw PlaybackNegotiation.Unavailable(status: response.statusCode, retryAfter: response.value(forHTTPHeaderField: "Retry-After"))
+        }
         switch response.statusCode {
         case 200..<300: return data
         case 401, 403: throw MediaError.message("账号、密码或访问权限不正确；登录失效时请在来源管理中重新登录。")
@@ -261,7 +264,8 @@ final class MediaClient {
         guard data.count <= 2_000_000 else { throw MediaError.message("服务器片段数据过大。") }
         return Array(try JSONDecoder().decode(JellyfinSegmentResponse.self, from: data).segments(itemID: itemID).prefix(200))
     }
-    func playback(video: Video, server: MediaServer?, quality: PlaybackQuality = .automatic, tracks: TrackSelection = TrackSelection(), directOnly: Bool = false) async throws -> PlaybackResource {
+    func playback(video: Video, server: MediaServer?, quality: PlaybackQuality = .automatic, tracks: TrackSelection = TrackSelection(), directOnly: Bool = false,
+                  reconnecting: (@Sendable () async -> Void)? = nil) async throws -> PlaybackResource {
         if video.streamLinkID != nil { return try await StreamLinkStore.playback(video) }
         guard let server else {
             guard let url = video.url else { throw MediaError.message("找不到播放地址。") }
@@ -291,7 +295,17 @@ final class MediaClient {
         }
         struct Source: Decodable { var Id: String; var SupportsDirectPlay: Bool?; var SupportsDirectStream: Bool?; var Container: String?; var TranscodingUrl: String?; var MediaStreams: [CatalogItem.Stream]?; var Path: String?; var Bitrate: Int?; var DefaultAudioStreamIndex: Int?; var DefaultSubtitleStreamIndex: Int?; var MediaAttachments: [CatalogItem.Attachment]? }
         struct Info: Decodable { var MediaSources: [Source]?; var PlaySessionId: String?; var ErrorCode: String? }
-        let data = try await request(ServerURL.endpoint(server.address, "Items/\(item)/PlaybackInfo"), method: "POST", headers: ["Authorization": authorization(token, server: server), "Content-Type": "application/json"], body: JSONSerialization.data(withJSONObject: body))
+        let lookup = ServerURL.endpoint(server.address, "Items/\(item)/PlaybackInfo")
+        let payload = try JSONSerialization.data(withJSONObject: body)
+        let headers = ["Authorization": authorization(token, server: server), "Content-Type": "application/json"]
+        let data: Data
+        if let reconnecting {
+            data = try await PlaybackNegotiation.fetch(reconnecting: reconnecting) {
+                try await self.request(lookup, method: "POST", headers: headers, body: payload, playbackLookup: true)
+            }
+        } else {
+            data = try await request(lookup, method: "POST", headers: headers, body: payload)
+        }
         let info = try JSONDecoder().decode(Info.self, from: data)
         guard info.ErrorCode == nil, let source = info.MediaSources?.first(where: { tracks.mediaSourceID == nil || $0.Id == tracks.mediaSourceID }) else {
             if quality == .compatible { throw OriginalTransportError.noPlayableSource }
@@ -456,6 +470,10 @@ final class MediaClient {
     }
 #endif
     func report(_ event: String, video: Video, server: MediaServer, resource: PlaybackResource, position: Double, paused: Bool) async throws {
+        try await report(event, video: video, server: server, context: PlaybackReportContext(resource), position: position, paused: paused)
+    }
+
+    func report(_ event: String, video: Video, server: MediaServer, context resource: PlaybackReportContext, position: Double, paused: Bool) async throws {
         guard server.kind.isCatalogSource, let item = video.remoteID, let token = Credentials.read(server.id) else { return }
         var body: [String: Any] = ["ItemId": item, "PositionTicks": Int64(max(0, position.isFinite ? position : 0) * 10_000_000), "IsPaused": paused, "CanSeek": true, "PlayMethod": MediaServerAPI.reportMethod(kind: server.kind, negotiatedMethod: resource.sessionReportMethod)]
         if server.kind == .emby {
@@ -464,10 +482,14 @@ final class MediaClient {
         }
         body["PlaySessionId"] = resource.sessionID
         body["MediaSourceId"] = resource.mediaSourceID
-        _ = try await request(ServerURL.endpoint(server.address, "Sessions/Playing" + (event.isEmpty ? "" : "/" + event)), method: "POST", headers: ["Authorization": authorization(token, server: server), "Content-Type": "application/json"], body: JSONSerialization.data(withJSONObject: body))
-        if event == "Stopped" { try await stopTranscoding(server: server, resource: resource) }
+        _ = try await request(ServerURL.endpoint(server.address, "Sessions/Playing" + (event.isEmpty ? "" : "/" + event)), method: "POST", headers: ["Authorization": authorization(token, server: server), "Content-Type": "application/json"], body: JSONSerialization.data(withJSONObject: body),
+                              timeout: event == "Progress" ? 6 : nil)
+        if event == "Stopped" { try await stopTranscoding(server: server, context: resource) }
     }
     func stopTranscoding(server: MediaServer, resource: PlaybackResource) async throws {
+        try await stopTranscoding(server: server, context: PlaybackReportContext(resource))
+    }
+    private func stopTranscoding(server: MediaServer, context resource: PlaybackReportContext) async throws {
         guard server.kind.isCatalogSource, resource.isTranscoding, let sessionID = resource.sessionID,
               let token = Credentials.read(server.id) else { return }
         _ = try await request(ServerURL.endpoint(server.address, "Videos/ActiveEncodings", query: ["DeviceId": deviceID, "PlaySessionId": sessionID]), method: "DELETE", headers: ["Authorization": authorization(token, server: server)])

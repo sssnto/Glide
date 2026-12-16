@@ -5,12 +5,14 @@ from pathlib import Path
 import plistlib
 import re
 import sys
+import subprocess
+from verify_archive_compatibility import verify as verify_compatibility
 from prepare_compatibility_sdk import validate_symbols
 from verify_archive_symbols import verify as verify_archive_symbols
 from verify_smb_sdk import verify as verify_smb_sdk
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument('--archive', type=Path, help='Also verify the app/framework UUID coverage in this actual archive')
+parser.add_argument('--archive', type=Path, help='Verify archive versions, iOS deployment targets and debug symbols')
 args = parser.parse_args()
 
 root = Path(__file__).resolve().parents[1]
@@ -42,6 +44,14 @@ def resolved(key: str, setting: str) -> str:
 
 version = resolved("CFBundleShortVersionString", "MARKETING_VERSION")
 build = resolved("CFBundleVersion", "CURRENT_PROJECT_VERSION")
+if args.archive:
+    try:
+        targets = set(re.findall(r"\bIPHONEOS_DEPLOYMENT_TARGET = ([\d.]+);", project))
+        if len(targets) != 1:
+            raise ValueError("各配置的最低系统版本不一致")
+        verify_compatibility(args.archive.resolve(), version, build, targets.pop())
+    except (SystemExit, OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
+        problems.append("归档兼容性检查失败，" + str(error))
 
 if not re.fullmatch(r"\d+\.\d+\.\d+", version):
     problems.append("版本号必须为 x.y.z")
@@ -65,4 +75,4 @@ if problems:
     for problem in problems:
         print("待处理：" + problem)
     sys.exit(1)
-print("本地静态检查通过" + ("，实际归档的应用及 framework dSYM UUID 匹配" if args.archive else "；分发前另用 --archive 检查实际归档符号") + "；仍须人工核对隐私问卷、公开页面和真机回归。")
+print("本地静态检查通过" + ("，归档版本、最低系统版本和调试符号匹配" if args.archive else "；分发前另用 --archive 检查实际归档符号") + "；仍须人工核对隐私问卷、公开页面和真机回归。")

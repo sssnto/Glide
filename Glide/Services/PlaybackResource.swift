@@ -50,3 +50,18 @@ final class LocalFileAccess: @unchecked Sendable {
     init(root: URL) { self.root = root; scoped = root.startAccessingSecurityScopedResource() }
     deinit { if scoped { root.stopAccessingSecurityScopedResource() } }
 }
+
+/// Pending reports must not keep subtitle bitmaps, artwork, headers or stream URLs alive.
+struct PlaybackReportContext: Sendable {
+    let sessionID: String?
+    let mediaSourceID: String?
+    let isTranscoding: Bool
+    let sessionReportMethod: String
+
+    init(_ resource: PlaybackResource) {
+        sessionID = resource.sessionID
+        mediaSourceID = resource.mediaSourceID
+        isTranscoding = resource.isTranscoding
+        sessionReportMethod = resource.sessionReportMethod
+    }
+}

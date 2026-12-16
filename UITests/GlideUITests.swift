@@ -4901,3 +4901,53 @@ extension GlideUITests {
         XCTAssertFalse(jump.exists)
     }
 }
+
+extension GlideUITests {
+    @MainActor func testV3PlaybackInfoReconnect() async throws {
+        guard ProcessInfo.processInfo.environment["GLIDE_FEED_FIXTURE"] == "1" else { throw XCTSkip("Loopback fixture only") }
+        continueAfterFailure = false
+        func counts(_ prefix: String) async throws -> [String: Int] {
+            let (data, _) = try await URLSession.shared.data(from: URL(string: "http://127.0.0.1:8797/debug/metrics")!)
+            return try JSONDecoder().decode([String: Int].self, from: data)
+                .filter { $0.key.contains("/Items/" + prefix) && $0.key.hasSuffix("/PlaybackInfo") }
+        }
+        let app = XCUIApplication()
+        for scenario in ["once", "down"] {
+            let prefix = scenario == "once" ? "retry-" : "down-"
+            let previous = try await counts(prefix)
+            app.launchArguments = ["--glide-feed-warmup-ui", "--glide-retry-" + scenario, "--glide-v3-timing",
+                                   "-controlsDelay", "60", "-preferredAudioLanguage", "", "-preferredSubtitleLanguage", ""]
+            app.launch()
+            let canvas = app.otherElements["player.canvas"].firstMatch
+            if scenario == "once" {
+                clipWaitLabel(canvas, contains: "已显示画面", seconds: 25)
+                XCTAssertTrue(canvas.label.contains(prefix))
+                XCTAssertTrue((canvas.value as? String)?.contains("retried=true") == true)
+                XCTAssertTrue((canvas.value as? String)?.contains("opens=1;") == true)
+            } else {
+                XCTAssertTrue(app.buttons["重试"].waitForExistence(timeout: 18))
+                XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'HTTP 503'")).firstMatch.exists)
+            }
+            let latest = try await counts(prefix)
+            XCTAssertEqual(latest.filter { previous[$0.key] == nil }.map(\.value), [2])
+            app.terminate()
+        }
+    }
+
+    @MainActor func testV3ContinuousPlaybackUnderPressure() throws {
+        guard ProcessInfo.processInfo.environment["GLIDE_V2_FIXTURE"] == "1" else { throw XCTSkip("Isolated QA bundle only") }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--glide-v3-soak", "-playbackMode", "sequential", "-localPlaybackEngine", "avPlayer"]
+        app.launch()
+        let canvas = app.otherElements["player.canvas"].firstMatch
+        for index in 1...12 {
+            clipWaitLabel(canvas, contains: "连续测试 \(index)，已显示画面", seconds: 28)
+            let sample = canvas.value as? String ?? ""
+            print("GLIDE_B3_SOAK \(index) \(sample)")
+            XCTAssertTrue(sample.contains("opens=\(index);"))
+            XCTAssertFalse(app.buttons["重试"].exists)
+        }
+        XCTAssertTrue((canvas.value as? String)?.contains("pressure=14;") == true)
+    }
+}

@@ -550,6 +550,21 @@ final class LibraryStore {
         if let data = UserDefaults.standard.data(forKey: "jellyPath." + id.uuidString) { jellyPath = (try? JSONDecoder().decode([MediaFolder].self, from: data)) ?? [] }
         if let data = UserDefaults.standard.data(forKey: "davPath." + id.uuidString) { path = (try? JSONDecoder().decode([URL].self, from: data)) ?? [] }
     }
+#if DEBUG
+    private(set) var pressureEvents = 0
+#endif
+    func releaseBrowsingCaches() {
+#if DEBUG
+        pressureEvents += 1
+#endif
+        snapshots.removeAll()
+        snapshotOrder.removeAll()
+        cachedLineup = nil
+        // Keep current contents, pagination, episode order and local progress.
+        let currentPrefix = scopeKey + ":"
+        browserPositions = browserPositions.filter { $0.key.hasPrefix(currentPrefix) }
+    }
+
     private func retainContents() {
         guard let key = contentsKey, !loading,!scanStopped,error==nil else { return }
         // Preserve pagination cursors with their complete loaded pages. Truncating
