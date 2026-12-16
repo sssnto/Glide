@@ -18,27 +18,65 @@ struct DisplayDivision: Equatable, Sendable {
     var lower: Double
     var upper: Double
 }
+enum MediaGridKind: Sendable { case poster, folder, video }
+
+/// A continuous minimum avoids dropping a column at the compact / regular boundary.
+/// Width is the space the grid actually receives after sidebar and content margins.
+enum MediaDensity: String, CaseIterable, Sendable {
+    case compact, standard, spacious
+    static let key = "glide.mediaDensity"
+
+    func minimum(for kind: MediaGridKind, width: Double, largeText: Bool = false) -> Double {
+        let limits: (Double, Double)
+        switch (kind, self) {
+        case (.poster, .compact): limits = (82, 100)
+        case (.poster, .standard): limits = (104, 124)
+        case (.poster, .spacious): limits = (138, 158)
+        case (.folder, .compact): limits = (84, 96)
+        case (.folder, .standard): limits = (100, 116)
+        case (.folder, .spacious): limits = (128, 150)
+        case (.video, .compact): limits = (84, 110)
+        case (.video, .standard): limits = (110, 136)
+        case (.video, .spacious): limits = (166, 198)
+        }
+        let fraction = min(1, max(0, (width - 360) / 200))
+        let minimum = limits.0 + fraction * (limits.1 - limits.0)
+        return largeText ? max(150, minimum) : minimum
+    }
+}
+
 struct MediaGridPlan: Equatable, Sendable {
     var widths: [Double]
     var spacings: [Double]
+    var leadingInset: Double = 0
+
     static func make(width: Double, minimum: Double, spacing: Double = 12, singleColumn: Bool = false,
-                     hasDivision: Bool = false, verticalDivision: DisplayDivision? = nil) -> Self {
-        guard width.isFinite, width > 0, minimum.isFinite, minimum > 0, spacing.isFinite, spacing >= 0 else { return Self(widths: [], spacings: []) }
-        if singleColumn { return Self(widths: [width], spacings: [0]) }
-        if let division = verticalDivision, division.lower.isFinite, division.upper.isFinite,
-           division.lower > 0, division.upper < width, division.upper >= division.lower {
-            let leading = division.lower, trailing = width - division.upper
-            let count = max(1, min(5, Int(min(5, (min(leading, trailing) + spacing) / (minimum + spacing)))))
-            let a = max(1, (leading - Double(count - 1) * spacing) / Double(count))
-            let b = max(1, (trailing - Double(count - 1) * spacing) / Double(count))
-            var gaps = Array(repeating: spacing, count: count * 2)
-            gaps[count - 1] = division.upper - division.lower; gaps[gaps.count - 1] = 0
-            return Self(widths: Array(repeating: a, count: count) + Array(repeating: b, count: count), spacings: gaps)
+                     verticalDivision: DisplayDivision? = nil) -> Self {
+        guard width.isFinite, width > 0, minimum.isFinite, minimum > 0, spacing.isFinite, spacing >= 0 else {
+            return Self(widths: [], spacings: [])
         }
-        var count = max(1, min(10, Int(min(10, (width + spacing) / (minimum + spacing)))))
-        if hasDivision, count > 1, count % 2 != 0 { count -= 1 }
-        let cell = max(1, (width - Double(count - 1) * spacing) / Double(count))
-        return Self(widths: Array(repeating: cell, count: count), spacings: (0..<count).map { $0 + 1 == count ? 0 : spacing })
+        func columns(_ available: Double, limit: Int) -> Self {
+            let count = singleColumn ? 1 : max(1, Int(min(Double(limit), (available + spacing) / (minimum + spacing))))
+            let cell = (available - Double(count - 1) * spacing) / Double(count)
+            var gaps = Array(repeating: spacing, count: count)
+            gaps[count - 1] = 0
+            return Self(widths: Array(repeating: cell, count: count), spacings: gaps)
+        }
+        guard let division = verticalDivision, division.lower.isFinite, division.upper.isFinite,
+              division.lower >= 0, division.upper <= width, division.upper > division.lower,
+              division.lower > 0 || division.upper < width else { return columns(width, limit: 10) }
+
+        let leading = division.lower, trailing = width - division.upper
+        // A list or a clipped sliver beside the hinge belongs on the larger side.
+        if singleColumn || min(leading, trailing) < minimum {
+            var plan = columns(max(leading, trailing), limit: 10)
+            if trailing > leading { plan.leadingInset = division.upper }
+            return plan
+        }
+        var left = columns(leading, limit: 5)
+        let right = columns(trailing, limit: 5)
+        left.spacings[left.widths.count - 1] = division.upper - division.lower
+        return Self(widths: left.widths + right.widths, spacings: left.spacings + right.spacings)
     }
 }
 

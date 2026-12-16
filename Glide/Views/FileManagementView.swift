@@ -52,8 +52,8 @@ struct FileOperationComposer: View {
                             VideoPreviewArtwork(video: video, server: server).frame(width: 48, height: 68).clipShape(.rect(cornerRadius: 7))
                             VStack(alignment: .leading, spacing: 5) {
                                 let check = video.remoteID.flatMap { lookup[$0.lowercased()] }
-                                Text(check?.title.isEmpty == false ? check!.title : video.title).font(.subheadline).lineLimit(3)
-                                if let code = check?.errorCode { Text(FileManagementFailure.message(code)).font(.caption).foregroundStyle(.orange) }
+                                Text(check?.title.isEmpty == false ? check!.title : video.title).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                                if let code = check?.errorCode { Text(FileManagementFailure.message(code)).font(.caption).foregroundStyle(GlideTheme.warning) }
                                 else if let check { Text("视频文件 · \(check.relatedFiles) 个外挂字幕").font(.caption).foregroundStyle(.secondary) }
                             }
                         }.padding(.vertical, 3)
@@ -61,7 +61,7 @@ struct FileOperationComposer: View {
                 }
                 if loading { Section { ProgressView("核对原文件与权限…") } }
                 if let error {
-                    Section { Text(error).font(.footnote).foregroundStyle(.orange)
+                    Section { Text(error).font(.footnote).foregroundStyle(GlideTheme.warning)
                         if inspection.isEmpty { Button("重新核对") { Task { await prepare() } }.disabled(loading) }
                     }
                 }
@@ -131,7 +131,7 @@ private struct FileDestinationPicker: View {
                     if page.folders.isEmpty && !loading { Text("此目录没有已入库的子目录").foregroundStyle(.secondary) }
                 }
                 if loading { ProgressView("读取目录…") }
-                if let error { Text(error).font(.footnote).foregroundStyle(.orange); Button("重试") { Task { await load() } } }
+                if let error { Text(error).font(.footnote).foregroundStyle(GlideTheme.warning); Button("重试") { Task { await load() } } }
             }.navigationTitle("移动到").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
                 .safeAreaInset(edge: .bottom) {
@@ -174,7 +174,7 @@ struct FileActionHistoryView: View {
             ForEach(batches) { batch in
                 NavigationLink { FileActionDetailView(library: library, server: server, initial: batch) } label: { FileActionSummary(batch: batch) }
             }
-            if let error { Section { Text(error).font(.footnote).foregroundStyle(.orange); Button("重试") { Task { await refresh() } } } }
+            if let error { Section { Text(error).font(.footnote).foregroundStyle(GlideTheme.warning); Button("重试") { Task { await refresh() } } } }
             if batches.isEmpty && error == nil { ContentUnavailableView("还没有整理任务", systemImage: "folder", description: Text("在原视频列表点“选择”，勾选后移动或删除。")) }
         }.navigationTitle("文件整理任务").navigationBarTitleDisplayMode(.inline)
             .refreshable { await refresh() }
@@ -199,7 +199,7 @@ struct FileActionSummary: View {
             Text(batch.destinationName).font(.caption).foregroundStyle(.secondary)
             ProgressView(value: Double(batch.finished), total: Double(max(1, batch.total)))
             Text("已完成 \(batch.completed) · 待处理 \(batch.remaining) · 失败 \(batch.failed) · 共 \(batch.total) 个").font(.caption).foregroundStyle(.secondary)
-            if batch.needsVerification > 0 { Text("\(batch.needsVerification) 项需要核对，请保留文件和任务记录。").font(.caption).foregroundStyle(.orange) }
+            if batch.needsVerification > 0 { Text("\(batch.needsVerification) 项需要核对，请保留文件和任务记录。").font(.caption).foregroundStyle(GlideTheme.warning) }
         }.padding(.vertical, 5)
     }
 }
@@ -223,7 +223,7 @@ struct FileActionDetailView: View {
                 if !batch.active && batch.failed > 0 && batch.needsVerification == 0 { Button("仅重试失败项") { act("retry") } }
                 if batch.canRestore { Button("还原可用项到原目录", systemImage: "arrow.uturn.backward") { confirmRestore = true }.accessibilityIdentifier("files.restore") }
                 Text("暂停和取消会等待当前文件处理结束，不会中途打断。目标存在同名文件时不会覆盖。").font(.caption).foregroundStyle(.secondary)
-                if batch.refreshPending { Text("文件已处理，媒体索引更新待重试；可在 Jellyfin 刷新对应媒体库。").font(.caption).foregroundStyle(.orange) }
+                if batch.refreshPending { Text("文件已处理，媒体索引更新待重试；可在 Jellyfin 刷新对应媒体库。").font(.caption).foregroundStyle(GlideTheme.warning) }
             }.disabled(busy || batch.items.count != batch.total)
             Section("逐项结果") {
                 if batch.items.count != batch.total { ProgressView("读取逐项结果…") }
@@ -231,11 +231,11 @@ struct FileActionDetailView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(item.title).font(.subheadline)
                         Text(FileActionBatch.title(item.state)).font(.caption).foregroundStyle(.secondary)
-                        if let code = item.errorCode { Text(FileManagementFailure.message(code)).font(.caption).foregroundStyle(.orange) }
+                        if let code = item.errorCode { Text(FileManagementFailure.message(code)).font(.caption).foregroundStyle(GlideTheme.warning) }
                     }.padding(.vertical, 3)
                 }
             }
-            if let error { Section { Text(error).font(.footnote).foregroundStyle(.orange); Button("刷新结果") { Task { await refresh() } } } }
+            if let error { Section { Text(error).font(.footnote).foregroundStyle(GlideTheme.warning); Button("刷新结果") { Task { await refresh() } } } }
         }.navigationTitle(batch.operation.title).navigationBarTitleDisplayMode(.inline)
             .task(id: phase) {
                 guard phase == .active else { return }

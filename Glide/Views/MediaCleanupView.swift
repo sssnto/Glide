@@ -40,14 +40,20 @@ struct MediaCleanupView: View {
         .toolbar(.hidden, for: .tabBar)
         .alert(item: $confirmation) { value in
             let items = value.items
-            let files = items.reduce(0) { $0 + $1.fileCount }
-            return Alert(title: Text("永久删除 \(files) 个文件？"),
-                message: Text("\(value.server.name) · \(items.count) 项，\(cleanupSize(items))\n\(consequences(items))清理后无法撤销。"),
+            return Alert(title: Text("永久删除 \(selectionSummary(items))？"),
+                message: Text("\(value.server.name) · \(cleanupSize(items))\n\(consequences(items))清理后无法撤销。"),
                 primaryButton: .destructive(Text("永久删除")) {
                     guard value.server == source else { return }
                     Task { await model.purge(items, on: value.server) }
                 }, secondaryButton: .cancel(Text("取消")))
         }
+    }
+
+    private func selectionSummary(_ items: [CleanupItem]) -> String {
+        let count = items.reduce(0) { $0 + $1.fileCount }
+        let category = items.allSatisfy { $0.kind == .rotation } ? "备份" :
+            items.allSatisfy { $0.kind == .trash } ? "回收视频" : ""
+        return "\(items.count) 项\(category)，共 \(count) 个文件"
     }
 
     private func consequences(_ items: [CleanupItem]) -> String {
@@ -120,8 +126,9 @@ struct MediaCleanupView: View {
                 Button {
                     confirmation = Confirmation(server: server, items: selected)
                 } label: {
-                    Text(selected.isEmpty ? "请选择要清理的项目" : "清理 \(selected.count) 项 · \(cleanupSize(selected))")
-                        .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                    Text(selected.isEmpty ? "请选择要清理的项目" : "清理 \(selectionSummary(selected)) · \(cleanupSize(selected))")
+                        .font(.subheadline.bold()).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, minHeight: 34)
                 }
                 .buttonStyle(.borderedProminent).tint(.red).disabled(selected.isEmpty)
                 .accessibilityIdentifier("cleanup.review")
@@ -140,7 +147,7 @@ struct MediaCleanupView: View {
                         Image(systemName: checked ? "checkmark.circle.fill" : "circle")
                             .font(.title2).foregroundStyle(checked ? GlideTheme.accent : Color.secondary)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(item.title).font(.subheadline.weight(.medium)).lineLimit(2).truncationMode(.middle)
+                            Text(item.title).font(.subheadline.weight(.medium)).fixedSize(horizontal: false, vertical: true)
                             Text(detail(item)).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 0)

@@ -32,7 +32,7 @@ struct WatchStage: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 8) {
             if lineup.previewIndices.count > 1 {
                 ScrollView(.horizontal) {
                     HStack(spacing: 0) {
@@ -122,7 +122,7 @@ private struct WatchPreviewTile: View {
                     .foregroundStyle(selected ? GlideTheme.accent : .primary).padding(.horizontal, 4)
             }
             .containerRelativeFrame(.horizontal) { width, _ in
-                typeSize.isAccessibilitySize ? width * 0.68 : min(210, max(112, (width - 22) / 3))
+                typeSize.isAccessibilitySize ? width * 0.68 : min(210, max(94, (width - 22) / 3))
             }
             .contentShape(.rect)
         }
@@ -137,6 +137,7 @@ private struct WatchSpotlight: View {
     let resume: ContinueWatchingItem?
     let library: LibraryStore
     let wide: Bool
+    @Environment(\.verticalSizeClass) private var verticalClass
     let loadCover: Bool
     let showQueue: (() -> Void)?
     let play: (Double) -> Void
@@ -179,7 +180,7 @@ private struct WatchSpotlight: View {
                 .accessibilityLabel(isFavorite ? "取消收藏" : "收藏视频")
                 .accessibilityIdentifier("watch.favorite")
             }
-            Spacer(minLength: wide ? 74 : 45)
+            Spacer(minLength: verticalClass == .compact ? 8 : (wide ? 48 : 22))
             Button { play(position) } label: {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(identity.title)
@@ -211,8 +212,8 @@ private struct WatchSpotlight: View {
             .accessibilityIdentifier((resume == nil ? "workspace.featured." : "workspace.resume.") + video.id)
         }
         .buttonStyle(.plain).foregroundStyle(.white)
-        .padding(wide ? 24 : 18)
-        .frame(minHeight: wide ? 350 : 294)
+        .padding(wide ? 20 : 16)
+        .frame(minHeight: verticalClass == .compact ? 188 : (wide ? 294 : 230))
         .fixedSize(horizontal: false, vertical: true)
         .background {
             // Keep the layout stable while limiting large artwork requests to adjacent pages.
@@ -405,7 +406,7 @@ struct WatchPlacesView: View {
                     Text("最近目录").font(GlideTheme.Typography.sectionTitle).accessibilityAddTraits(.isHeader)
                 }
                 if stacked || typeSize.isAccessibilitySize {
-                    VStack(spacing: 8) { tiles(entries) }
+                    VStack(spacing: 4) { tiles(entries) }
                 } else {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 10) { tiles(entries) }
@@ -426,10 +427,10 @@ struct WatchPlacesView: View {
                             Text(source.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                     }
-                    .padding(.horizontal, 14).padding(.vertical, 12)
+                    .padding(.horizontal, stacked ? 10 : 12).padding(.vertical, 8)
                     .frame(width: stacked || typeSize.isAccessibilitySize ? nil : 186, alignment: .leading)
-                    .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
-                    .background(GlideTheme.panel, in: .rect(cornerRadius: 16)).contentShape(.rect)
+                    .frame(maxWidth: .infinity, minHeight: stacked ? 54 : 60, alignment: .leading)
+                    .background(GlideTheme.panel, in: .rect(cornerRadius: 12)).contentShape(.rect)
                 }
                 .buttonStyle(.plain).accessibilityIdentifier("watch.recent." + place.name)
                 .contextMenu {

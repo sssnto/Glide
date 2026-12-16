@@ -82,7 +82,7 @@ struct PersonMediaView: View {
                 if loaded && items.isEmpty && error == nil {
                     ContentUnavailableView("暂无相关媒体", systemImage: "film", description: Text("当前服务器还没有关联该人员的可用媒体。"))
                 }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 16)], spacing: 24) {
+                AdaptiveMediaGrid(kind: .poster, rowSpacing: 14) {
                     ForEach(items) { item in
                         NavigationLink { CatalogDetailView(library: library, server: server, initial: item) } label: {
                             CatalogPosterCard(item: item, server: server)

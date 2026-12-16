@@ -27,7 +27,7 @@ struct RotationStatusBadge: View {
     var body: some View {
         if let value = record.value {
             Label(value.title, systemImage: value.state == "completed" ? "checkmark.circle.fill" : "rotate.right")
-                .font(.caption2.weight(.medium)).foregroundStyle(value.state == "needs_verification" || value.state == "failed" ? .orange : .secondary)
+                .font(.caption2.weight(.medium)).foregroundStyle(value.state == "needs_verification" || value.state == "failed" ? GlideTheme.warning : .secondary)
                 .lineLimit(1).accessibilityIdentifier("rotation.status." + value.itemId)
         }
     }
@@ -76,7 +76,7 @@ struct RotationQueueView: View {
                 Text("在服务器逐个处理大文件；离开页面或退出 Glide 不会中断。暂停或取消只影响尚未开始的视频，当前文件会完成保存与校验。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            if let error = error ?? library.rotationQueue.error { Text(error).font(.footnote).foregroundStyle(.orange) }
+            if let error = error ?? library.rotationQueue.error { Text(error).font(.footnote).foregroundStyle(GlideTheme.warning) }
             if library.rotationQueue.batches.isEmpty && library.rotationQueue.available {
                 ContentUnavailableView("暂无旋转任务", systemImage: "rectangle.stack", description: Text("在视频列表的更多菜单中选择“批量旋转”。"))
             }
@@ -102,12 +102,29 @@ struct RotationQueueView: View {
     }
 }
 
+struct RotationOutcome: View {
+    let batch: RotationBatch
+
+    var body: some View {
+        if batch.needsVerification > 0 || batch.failed > 0 {
+            Label(batch.needsVerification > 0 ? "需核对" : "有未完成项", systemImage: "exclamationmark.triangle.fill")
+                .font(.subheadline.bold()).foregroundStyle(GlideTheme.warning)
+        } else {
+            Text(batch.stateTitle).font(.subheadline.weight(.semibold))
+                .foregroundStyle(batch.active ? GlideTheme.accent : .secondary)
+        }
+    }
+}
+
 private struct RotationBatchSummary: View {
     let batch: RotationBatch
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack { Text(batch.stateTitle).font(.headline); Spacer(); Text("\(batch.total) 个视频").font(.subheadline).foregroundStyle(.secondary) }
-            ProgressView(value: Double(batch.finishedCount), total: Double(max(1, batch.total)))
+            HStack { RotationOutcome(batch: batch); Spacer(); Text("\(batch.total) 个视频").font(.subheadline).foregroundStyle(.secondary) }
+            if batch.active {
+                ProgressView(value: Double(batch.finishedCount), total: Double(max(1, batch.total)))
+                    .accessibilityLabel("处理进度")
+            }
             Text("已保存 \(batch.completed) · 剩余 \(batch.remaining) · 未完成 \(batch.failed)").font(.subheadline).monospacedDigit()
             if batch.cancelled > 0 || batch.needsVerification > 0 {
                 Text("已取消 \(batch.cancelled) · 待核对 \(batch.needsVerification)").font(.caption).foregroundStyle(.secondary)
@@ -152,9 +169,9 @@ struct RotationBatchDetail: View {
                 }
                 if current.needsVerification > 0 {
                     Text("有文件的保存结果尚需核对。队列已暂停，请先在服务器核对原文件与备份；不要重复旋转这些视频。")
-                        .font(.footnote).foregroundStyle(.orange)
+                        .font(.footnote).foregroundStyle(GlideTheme.warning)
                 }
-                if let error { Text(error).foregroundStyle(.orange).font(.footnote) }
+                if let error { Text(error).foregroundStyle(GlideTheme.warning).font(.footnote) }
             }.disabled(changing)
             Section("视频") {
                 ForEach(current.items ?? []) { stored in
@@ -164,7 +181,7 @@ struct RotationBatchDetail: View {
                         HStack {
                             Text(entry.stateTitle)
                             if entry.state == "running" { Text("\(entry.progress)%").monospacedDigit() }
-                        }.font(.caption).foregroundStyle(entry.state == "failed" || entry.state == "needs_verification" ? .orange : .secondary)
+                        }.font(.caption).foregroundStyle(entry.state == "failed" || entry.state == "needs_verification" ? GlideTheme.warning : .secondary)
                         if let code = entry.errorCode { Text(JellyfinRotationFailure.code(code).localizedDescription).font(.caption).foregroundStyle(.secondary) }
                     }.padding(.vertical, 3)
                 }
@@ -262,10 +279,17 @@ struct RotationBatchDetail: View {
 struct RotationSelectionMark: View {
     let selected:Bool
     var body: some View {
-        Image(systemName:selected ? "checkmark.circle.fill":"circle")
-            .font(.system(size:24,weight:.semibold))
-            .foregroundStyle(selected ? Color.accentColor : Color.secondary)
-            .background(.white,in:Circle()).shadow(color:.black.opacity(0.18),radius:2,y:1)
+        Circle()
+            .fill(selected ? GlideTheme.accent : Color.black.opacity(0.42))
+            .frame(width: 26, height: 26)
+            .overlay { Circle().strokeBorder(.white, lineWidth: 1.5) }
+            .overlay {
+                if selected {
+                    Image(systemName: "checkmark").font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(GlideTheme.onAccent)
+                }
+            }
+            .shadow(color: .black.opacity(0.24), radius: 2, y: 1)
             .padding(8).accessibilityHidden(true).allowsHitTesting(false)
     }
 }
@@ -293,6 +317,7 @@ struct RotationInlineControls: ViewModifier {
                 }
             }
             .toolbar(selection.active ? .hidden:.visible,for:.tabBar)
+            .preference(key: LibrarySelectionActiveKey.self, value: selection.active)
             .confirmationDialog("将选中的 \(selection.selected.count) 个视频旋转并保存？",isPresented:$confirming,titleVisibility:.visible) {
                 Button("在服务器旋转并保存",role:.destructive) { Task { await submit() } }
             } message: { Text("服务器将逐个替换原文件并保留备份。已保存过的视频仍会再旋转，请根据当前缩略图确认方向。退出 Glide 后队列继续执行。") }

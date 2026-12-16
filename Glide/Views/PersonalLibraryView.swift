@@ -31,7 +31,7 @@ struct PersonalLibraryView: View {
                         Text("继续观看").tag(false)
                         Text("收藏视频").tag(true)
                     }.pickerStyle(.segmented).accessibilityIdentifier("personal.mode")
-                }.listRowBackground(Color.clear)
+                }.listRowBackground(Color.clear).listRowInsets(EdgeInsets())
                 if entries.isEmpty {
                     ContentUnavailableView(favorites ? "还没有收藏" : "还没有观看记录", systemImage: favorites ? "heart" : "play.circle", description: Text(favorites ? "播放时点亮爱心，或长按封面收藏。" : "电影和节目会在这里继续观看；家庭刷看不保存历史。"))
                         .listRowBackground(Color.clear)
@@ -40,9 +40,11 @@ struct PersonalLibraryView: View {
                     let position = library.resumePosition(entry.video)
                     let identity = RecommendationMediaIdentity(entry.video)
                     Button { onPlay(entry.video); if presentedAsSheet { dismiss() } } label: {
-                        HStack(spacing: 14) {
-                            VideoArtwork(video: cover(entry), server: library.servers.first { $0.id == entry.video.sourceID }).frame(width: typeSize.isAccessibilitySize ? 62 : 85, height: 94).clipShape(.rect(cornerRadius: 12))
-                            VStack(alignment: .leading, spacing: 7) {
+                        HStack(spacing: 12) {
+                            VideoArtwork(video: cover(entry), contentMode: .fit, server: library.servers.first { $0.id == entry.video.sourceID })
+                                .frame(width: typeSize.isAccessibilitySize ? 56 : 78, height: 72)
+                                .background(GlideTheme.background).clipShape(.rect(cornerRadius: 9))
+                            VStack(alignment: .leading, spacing: 4) {
                                 Text(identity.title).font(.headline).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                                 if let episode=identity.episode { Text(episode).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
                                 Text(sourceName(entry.video)).font(.caption).foregroundStyle(GlideTheme.muted)
@@ -54,7 +56,7 @@ struct PersonalLibraryView: View {
                             }
                             Spacer(minLength: 0)
                             Image(systemName: "play.fill").font(.subheadline).foregroundStyle(GlideTheme.accent).frame(width: 40, height: 40).background(GlideTheme.accent.opacity(0.1), in: Circle())
-                        }.padding(.vertical, 5).contentShape(Rectangle())
+                        }.padding(.vertical, 2).contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityIdentifier("personal.video." + (entry.video.remoteID ?? entry.video.id))
                         .listRowBackground(GlideTheme.panel)
                         .contextMenu {
@@ -77,7 +79,8 @@ struct PersonalLibraryView: View {
                     NavigationLink { DownloadsView(library:library) } label: { Label("离线片库",systemImage:"arrow.down.circle") }
                 }
 
-            }.environment(\.editMode,$editMode).scrollContentBackground(.hidden).background(GlideTheme.background)
+            }.listSectionSpacing(10).contentMargins(.top, 8, for: .scrollContent)
+                .environment(\.editMode,$editMode).scrollContentBackground(.hidden).background(GlideTheme.background)
                 .font(GlideTheme.Typography.body).navigationTitle(presentedAsSheet && !favorites ? "观看历史" : "收藏").navigationBarTitleDisplayMode(.inline)
                 .task(id: favorites) { if !favorites { await library.refreshContinueWatching() } }
                 .onChange(of: favorites) { _, _ in editMode = .inactive }

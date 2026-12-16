@@ -102,21 +102,25 @@ struct WatchSources: View {
                 }
                 ForEach(library.servers) { server in
                     Button { select(server) } label: {
-                        HStack(spacing: 14) {
-                            Image(systemName: server.kind.symbol).font(.title3).foregroundStyle(GlideTheme.accent)
-                                .frame(width: 44, height: 44).background(GlideTheme.accent.opacity(0.09), in: .rect(cornerRadius: 12))
+                        HStack(spacing: 9) {
+                            Image(systemName: server.kind.symbol).font(.body.weight(.medium)).foregroundStyle(GlideTheme.accent)
+                                .frame(width: 32, height: 32).background(GlideTheme.accent.opacity(0.09), in: .rect(cornerRadius: 9))
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(server.name).font(.headline).lineLimit(2)
-                                Text(server.kind.title + (library.selectedID == server.id ? " · 当前" : ""))
+                                Text(server.name).font(.subheadline.weight(.semibold)).lineLimit(3).truncationMode(.middle).layoutPriority(1)
+                                Text(server.kind.title)
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 4)
-                            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
-                        }.multilineTextAlignment(.leading).padding(.vertical, 12).contentShape(.rect)
-                    }.buttonStyle(.plain).accessibilityIdentifier("workspace.source." + server.id.uuidString)
-                    if server.id != library.servers.last?.id { Divider().padding(.leading, 58) }
+                            if library.selectedID == server.id {
+                                Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(GlideTheme.accent)
+                            } else {
+                                Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
+                            }
+                        }.multilineTextAlignment(.leading).padding(.vertical, 9).frame(minHeight: 52).contentShape(.rect)
+                    }.buttonStyle(.plain).accessibilityAddTraits(library.selectedID == server.id ? .isSelected : []).accessibilityIdentifier("workspace.source." + server.id.uuidString)
+                    if server.id != library.servers.last?.id { Divider().padding(.leading, 41) }
                 }
-            }.padding(.horizontal, 14).background(GlideTheme.panel, in: .rect(cornerRadius: 18))
+            }.padding(.horizontal, 10).background(GlideTheme.panel, in: .rect(cornerRadius: 14))
         }
     }
 }

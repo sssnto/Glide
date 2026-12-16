@@ -1,14 +1,36 @@
 import SwiftUI
 
+extension MediaDensity {
+    var title: String {
+        switch self {
+        case .compact: "紧凑"
+        case .standard: "标准"
+        case .spacious: "宽松"
+        }
+    }
+}
+
+struct MediaDensityPicker: View {
+    @AppStorage(MediaDensity.key) private var density = MediaDensity.standard
+
+    var body: some View {
+        Picker("浏览密度", selection: $density) {
+            ForEach(MediaDensity.allCases, id: \.self) { value in
+                Text(value.title).tag(value)
+            }
+        }.accessibilityIdentifier("library.density")
+    }
+}
+
 private struct MediaGridSpace: Equatable {
     var width: Double = 0
-    var hasDivision = false
     var vertical: DisplayDivision?
 }
 
 /// The content keeps one identity while its columns adapt to the proposal and reserved regions.
 struct AdaptiveMediaGrid<Content: View>: View {
-    var minimum: CGFloat
+    var kind: MediaGridKind = .poster
+    @AppStorage(MediaDensity.key) private var density = MediaDensity.standard
     var spacing: CGFloat = 12
     var rowSpacing: CGFloat = 18
     var singleColumn = false
@@ -16,14 +38,16 @@ struct AdaptiveMediaGrid<Content: View>: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.layoutDirection) private var layoutDirection
     @State private var space = MediaGridSpace()
-    private var columns: [GridItem] {
-        let plan = MediaGridPlan.make(width: space.width, minimum: minimum, spacing: spacing, singleColumn: singleColumn || dynamicTypeSize.isAccessibilitySize,
-                                      hasDivision: space.hasDivision, verticalDivision: space.vertical)
-        if plan.widths.isEmpty { return singleColumn || dynamicTypeSize.isAccessibilitySize ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: minimum), spacing: spacing, alignment: .top)] }
-        return zip(plan.widths, plan.spacings).map { GridItem(.fixed($0.0), spacing: $0.1, alignment: .top) }
-    }
     var body: some View {
+        let single = singleColumn || dynamicTypeSize.isAccessibilitySize
+        let minimum = density.minimum(for: kind, width: space.width, largeText: dynamicTypeSize >= .xxLarge)
+        let plan = MediaGridPlan.make(width: space.width, minimum: minimum, spacing: spacing,
+                                      singleColumn: single, verticalDivision: space.vertical)
+        let columns = plan.widths.isEmpty
+            ? [GridItem(single ? .flexible() : .adaptive(minimum: minimum), spacing: spacing, alignment: .top)]
+            : zip(plan.widths, plan.spacings).map { GridItem(.fixed($0.0), spacing: $0.1, alignment: .top) }
         LazyVGrid(columns: columns, alignment: .leading, spacing: rowSpacing, content: content)
+            .padding(.leading, plan.leadingInset)
             // Measure the offered width, not the old fixed columns' intrinsic
             // width, so restored system bars can reduce the content proposal.
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
@@ -31,8 +55,7 @@ struct AdaptiveMediaGrid<Content: View>: View {
                 var result = MediaGridSpace(width: proxy.size.width)
 #if GLIDE_DUO_SDK
                 if #available(iOS 27.1, *) {
-                    let regions = proxy.reservedRegions(kind: .division, options: .includeInactive)
-                    result.hasDivision = !regions.isEmpty
+                    let regions = proxy.reservedRegions(kind: .division)
                     if let region = regions.first(where: { $0.isActive && $0.frame.height > $0.frame.width }) {
                         if layoutDirection == .rightToLeft {
                             result.vertical = DisplayDivision(lower: max(0, proxy.size.width - region.frame.maxX - region.margins.leading),

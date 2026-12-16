@@ -52,7 +52,7 @@ struct WorkspaceTaskRoot: View {
                     }.id(detail.id)
                 }
             }
-            .padding(.top, wide && detail != nil ? WorkspaceTabInset.height : 0)
+            .padding(.top, wide && detail != nil ? WorkspaceTabInset.additionalTop(in: proxy) : 0)
             .onChange(of: wide) { _, expanded in if !expanded { detail = nil } }
             .onChange(of: library.servers) { _, servers in
                 if let detail, !servers.contains(detail.server) { self.detail = nil }
@@ -88,35 +88,10 @@ struct WorkspaceTasksView:View {
 
         List {
             Section {
-                HStack(spacing: 12) {
-                    metric(.active, value: activeCount, symbol: "arrow.triangle.2.circlepath")
-                    Divider().overlay(.white.opacity(0.2))
-                    metric(.attention, value: attentionCount, symbol: "exclamationmark.circle")
-                }
-                .listRowBackground(cleanupGradient)
-                .listRowSeparatorTint(.white.opacity(0.24))
-                CleanupShortcut(library: library)
-            }
-            Section {
-                NavigationLink { DownloadsView(library: library) } label: {
-                    Label("离线片库", systemImage: "arrow.down.circle")
-                }.accessibilityIdentifier("workspace.offline")
+                TaskScopePicker(selection: $filter, active: activeCount, attention: attentionCount,
+                                total: downloadsSnapshot.count + feed.rotations.count + feed.files.count)
+                    .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 ForEach(sources) { server in
-                    NavigationLink { FileActionHistoryView(library: library, server: server) } label: {
-                        Label {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text("文件整理")
-                                    if let date = feed.status[server.id]?.lastSuccess {
-                                        Text("上次更新 " + date.formatted(date: .omitted, time: .standard))
-                                            .font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                                    }
-                                }
-                                Spacer()
-                                Text(server.name).font(.subheadline).lineLimit(1).foregroundStyle(.secondary)
-                            }
-                        } icon: { Image(systemName: "folder.badge.gearshape") }
-                    }.accessibilityIdentifier("workspace.files." + server.id.uuidString)
                     if let status = feed.status[server.id], !status.failures.isEmpty {
                         HStack {
                             Label(server.name + " 的" + status.failures.joined(separator: "、") + "任务暂未更新",
@@ -128,11 +103,6 @@ struct WorkspaceTasksView:View {
                         }
                     }
                 }
-            }
-            Section {
-                Picker("任务筛选",selection:$filter) {
-                    ForEach(WorkspaceTaskFilter.allCases) { value in Text(value.rawValue).tag(value) }
-                }.pickerStyle(.segmented).listRowBackground(Color.clear).listRowInsets(EdgeInsets(top:4,leading:0,bottom:4,trailing:0))
             }
             if downloadTasks.isEmpty && rotationTasks.isEmpty && fileTasks.isEmpty && !feed.refreshing && !feed.hasFailures {
                 Section {
@@ -168,8 +138,31 @@ struct WorkspaceTasksView:View {
                     }
                 }
             }
+            Section("管理") {
+                CleanupShortcut(library: library)
+                NavigationLink { DownloadsView(library: library) } label: {
+                    Label("离线片库", systemImage: "arrow.down.circle")
+                }.accessibilityIdentifier("workspace.offline")
+                ForEach(sources) { server in
+                    NavigationLink { FileActionHistoryView(library: library, server: server) } label: {
+                        Label {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("文件整理")
+                                    if let date = feed.status[server.id]?.lastSuccess {
+                                        Text("上次更新 " + date.formatted(date: .omitted, time: .standard))
+                                            .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                                    }
+                                }
+                                Spacer()
+                                Text(server.name).font(.subheadline).lineLimit(2).truncationMode(.middle).foregroundStyle(.secondary)
+                            }
+                        } icon: { Image(systemName: "folder.badge.gearshape") }
+                    }.accessibilityIdentifier("workspace.files." + server.id.uuidString)
+                }
+            }
             if let message=downloads.storageError { Section { Text(message).font(.footnote).foregroundStyle(.secondary) } }
-        }.listSectionSpacing(16).scrollContentBackground(.hidden).background(GlideTheme.background).navigationTitle("任务").navigationBarTitleDisplayMode(.inline)
+        }.listSectionSpacing(12).contentMargins(.top, 8, for: .scrollContent).scrollContentBackground(.hidden).background(GlideTheme.background).navigationTitle("任务").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement:.topBarTrailing) { WorkspaceSettingsButton { settingsOpen=true } } }
             .overlay(alignment:.bottom) { if feed.refreshing && feed.rotations.isEmpty && feed.files.isEmpty { ProgressView().padding(12).background(.regularMaterial,in:Capsule()).padding() } }
             .sheet(isPresented:$settingsOpen) { WorkspaceSettingsSheet(library:library) }
@@ -194,26 +187,39 @@ struct WorkspaceTasksView:View {
         }
     }
 
-    private func metric(_ target: WorkspaceTaskFilter, value: Int, symbol: String) -> some View {
-        let color = target == .attention && value > 0 ? Color.orange : Color.mint
-        return Button { filter = target } label: {
-            HStack(spacing: 8) {
-                Image(systemName: symbol).foregroundStyle(color)
-                Text(target.rawValue).font(.subheadline.weight(.medium))
-                Spacer(minLength: 0)
-                Text(value, format: .number).font(.system(.title2, design: .rounded).bold()).monospacedDigit()
-            }
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, minHeight: 40)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain).accessibilityIdentifier("tasks.metric." + target.rawValue)
-        .accessibilityAddTraits(filter == target ? .isSelected : [])
-    }
-
     private static func isActive(_ entry:OfflineDownload)->Bool { ["准备资料","等待下载","下载中","校验中"].contains(entry.state) }
     private static func needsAttention(_ entry:OfflineDownload)->Bool { ["已暂停","下载失败","已中断","文件已移除"].contains(entry.state) }
 }
+private struct TaskScopePicker: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Binding var selection: WorkspaceTaskFilter
+    let active: Int
+    let attention: Int
+    let total: Int
+
+    private func count(_ scope: WorkspaceTaskFilter) -> Int {
+        switch scope {
+        case .active: active
+        case .attention: attention
+        case .all: total
+        }
+    }
+
+    var body: some View {
+        let picker = Picker("任务筛选", selection: $selection) {
+            ForEach(WorkspaceTaskFilter.allCases) { scope in
+                Text("\(scope.rawValue) \(count(scope))").tag(scope)
+                    .accessibilityLabel(scope.rawValue).accessibilityValue("\(count(scope))")
+            }
+        }.accessibilityIdentifier("tasks.scope")
+        if typeSize.isAccessibilitySize {
+            picker.pickerStyle(.menu).frame(minHeight: 44)
+        } else {
+            picker.pickerStyle(.segmented)
+        }
+    }
+}
+
 private enum WorkspaceTaskFilter:String,CaseIterable,Identifiable {
     case active="进行中",attention="需处理",all="全部"
     var id:String { rawValue }
@@ -241,12 +247,15 @@ private struct WorkspaceRotationRow:View {
         HStack(alignment:.top,spacing:12) {
             Image(systemName:"rotate.right").font(.title3).foregroundStyle(.tint).frame(width:44,height:44).background(GlideTheme.accent.opacity(0.08),in:.rect(cornerRadius:10))
             VStack(alignment:.leading,spacing:6) {
-                HStack { Text("批量旋转").font(.subheadline.weight(.semibold));Spacer();Text(task.batch.stateTitle).font(.caption).foregroundStyle(.secondary) }
+                HStack { Text("批量旋转").font(.subheadline.weight(.semibold));Spacer();RotationOutcome(batch: task.batch) }
                 Text(task.server.name).font(.caption).foregroundStyle(.secondary)
-                ProgressView(value:Double(task.batch.finishedCount),total:Double(max(1,task.batch.total)))
+                if task.batch.active {
+                    ProgressView(value: Double(task.batch.finishedCount), total: Double(max(1, task.batch.total)))
+                        .accessibilityLabel("处理进度")
+                }
                 Text("已保存 \(task.batch.completed) · 待处理 \(task.batch.remaining) · 共 \(task.batch.total) 个").font(.caption).foregroundStyle(.secondary)
                 if let item=task.batch.current { Text(item.title).font(.caption).lineLimit(1) }
-                if task.batch.needsVerification>0 || task.batch.failed>0 { Text("需核对 \(task.batch.needsVerification) · 未完成 \(task.batch.failed)").font(.caption).foregroundStyle(.orange) }
+                if task.batch.needsVerification>0 || task.batch.failed>0 { Text("需核对 \(task.batch.needsVerification) · 未完成 \(task.batch.failed)").font(.caption).foregroundStyle(GlideTheme.warning) }
             }
         }.padding(.vertical,5).accessibilityElement(children:.combine)
     }

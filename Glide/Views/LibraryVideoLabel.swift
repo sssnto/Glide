@@ -33,7 +33,12 @@ struct LibraryVideoLabel: View {
             if video.demoIndex != nil || list {
                 VideoArtwork(video: video, contentMode: video.demoIndex == nil ? .fit : .fill, server: server)
                     .aspectRatio(1.42, contentMode: .fit)
-            } else { VideoPreviewArtwork(video: video, server: server) }
+            } else {
+                // Mixed personal recordings keep the complete frame in a shorter, stable canvas.
+                VideoArtwork(video: video, contentMode: .fit, server: server)
+                    .aspectRatio(1, contentMode: .fit)
+                    .background(GlideTheme.panel)
+            }
         }
         .overlay(alignment: .bottomTrailing) {
             if !list && video.duration > 0 {

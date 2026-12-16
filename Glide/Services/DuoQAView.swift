@@ -98,7 +98,7 @@ struct GridLayoutQAView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 16) {
                             Text("原创节目").font(.headline)
-                            AdaptiveMediaGrid(minimum: 110) {
+                            AdaptiveMediaGrid(kind: .poster) {
                                 ForEach(0..<30, id: \.self) { index in
                                     Button {
                                         if !selected.insert(index).inserted { selected.remove(index) }

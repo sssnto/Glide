@@ -2,13 +2,51 @@ import SwiftUI
 
 // iPad's floating tab bar can overlap the navigation titles of adjacent stacks.
 enum WorkspaceTabInset {
-    static var height: CGFloat {
-        if #available(iOS 18, *) { return 56 }
-        return 0
+    static func additionalTop(in geometry: GeometryProxy) -> CGFloat {
+        // Native stacks can extend under the iPad tab strip. A custom header
+        // may already be placed entirely below it, so never pay twice.
+        guard #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .pad else { return 0 }
+        let tabHeight: CGFloat = 56
+        return geometry.frame(in: .global).minY >= tabHeight ? 0 : tabHeight
+    }
+}
+
+struct LibrarySelectionActiveKey: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}
+
+private struct SidebarVisibility: EnvironmentKey {
+    static let defaultValue: Binding<Bool>? = nil
+}
+
+extension EnvironmentValues {
+    var librarySidebar: Binding<Bool>? {
+        get { self[SidebarVisibility.self] }
+        set { self[SidebarVisibility.self] = newValue }
+    }
+}
+
+struct LibrarySidebarButton: View {
+    @Environment(\.librarySidebar) private var visibility
+    var body: some View {
+        if let visibility {
+            Button {
+                visibility.wrappedValue.toggle()
+            } label: {
+                Label(visibility.wrappedValue ? "收起来源栏" : "显示来源栏", systemImage: "sidebar.left")
+                    .labelStyle(.iconOnly).frame(width: 44, height: 44)
+            }
+            .accessibilityIdentifier("library.sidebar.toggle")
+        }
     }
 }
 
 struct AdaptiveLibraryRoot: View {
+    @State private var selectingMedia = false
+    @SceneStorage("glide.browserSidebar") private var sidebarVisible = true
     var library: LibraryStore
     @SceneStorage("glide.selectedSection") private var selectedSection = AppSection.home.rawValue
     @State private var personalPlayback: Video?
@@ -64,24 +102,27 @@ struct AdaptiveLibraryRoot: View {
         GeometryReader { geometry in
             let wide = geometry.size.width >= 800 && sizeClass == .regular && !typeSize.isAccessibilitySize
             HStack(spacing: 0) {
-                if wide {
+                if wide && sidebarVisible {
                     ScrollView {
-                        VStack(alignment: .leading, spacing: 22) {
+                        VStack(alignment: .leading, spacing: 14) {
                             WatchSources(library: library, manage: { managingSources = true }, select: selectSource)
                             WatchPlacesView(library: library, stacked: true, openLibrary: nil) { item in
                                 guard library.beginVisit(item) else { missingLocation = true; return }
                                 libraryVisit = UUID()
                             }
-                        }.padding(16)
+                        }.padding(12)
                     }
-                    .frame(width: min(300, geometry.size.width * 0.31))
+                    .frame(width: min(250, geometry.size.width * 0.26))
                     .background(GlideTheme.background).accessibilityIdentifier("library.sidebar")
                     Divider()
                 }
                 LibraryView(library: library).id(libraryVisit)
+                    .environment(\.librarySidebar, wide ? $sidebarVisible : nil)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .padding(.top, wide ? WorkspaceTabInset.height : 0)
+            .padding(.top, wide && !selectingMedia ? WorkspaceTabInset.additionalTop(in: geometry) : 0)
+            .background(GlideTheme.background)
+            .onPreferenceChange(LibrarySelectionActiveKey.self) { selectingMedia = $0 }
         }
         .sheet(isPresented: $managingSources) { SourcesView(library: library, onBrowse: selectSource) }
         .alert("目录已不可用", isPresented: $missingLocation) {
@@ -101,7 +142,10 @@ struct AdaptiveLibraryRoot: View {
             Tab("片库", systemImage: "square.stack.fill", value: AppSection.library) { browser }
             Tab("收藏", systemImage: "heart.fill", value: AppSection.personal) { personal }
             Tab("任务", systemImage: "arrow.down.circle", value: AppSection.tasks) { WorkspaceTaskRoot(library: library) }
-        }.tabViewStyle(.sidebarAdaptable)
+        }
+        // The library already owns a collapsible source column. A second
+        // system sidebar would reserve a third of the landscape window.
+        .tabViewStyle(.tabBarOnly)
     }
     private var legacyTabs: some View {
         TabView(selection:selection) {

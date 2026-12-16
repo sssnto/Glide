@@ -95,6 +95,7 @@
 		86FEAEB217E4FAB9639C5EBC /* Glide/Core/StreamLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FDCD04F4148E3D10837A02E /* Glide/Core/StreamLink.swift */; };
 		873110B72D3B1946CAAFFBF2 /* Glide/Services/SubtitleSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 493E6526664CEAEE663E52B3 /* Glide/Services/SubtitleSession.swift */; };
 		88EB11E1C3A3A2E1EBE23B15 /* Glide/Services/PlaybackPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1CD7D3E610F1423AA6DF331 /* Glide/Services/PlaybackPreferences.swift */; };
+		B281727118242C8B8957CE6B /* Glide/Views/CatalogBrowserBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB69A8DD11567F532D9DBC1B /* Glide/Views/CatalogBrowserBar.swift */; };
 		89A001E7E8964E5E80A2B05C /* Glide/Views/CatalogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84E64E4554E3A4F3B9BCE64D /* Glide/Views/CatalogView.swift */; };
 		89CE92216022821CF74E8761 /* Glide/Core/WatchWorkspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EF650CCB1E182D47C59FF26 /* Glide/Core/WatchWorkspace.swift */; };
 		91CFBAD1BA8FA689843C8EF8 /* Glide/Core/MediaBatchSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55F5DCAA64B88963C4D50011 /* Glide/Core/MediaBatchSelection.swift */; };
@@ -327,6 +328,7 @@
 		7DC596BA4F074EC994F8F463 /* Glide/Core/OfflineMediaFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Core/OfflineMediaFiles.swift; sourceTree = SOURCE_ROOT; };
 		833DFA19D6F321A5B2DDFB04 /* Glide/Views/AdaptivePlayerLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Views/AdaptivePlayerLayout.swift; sourceTree = SOURCE_ROOT; };
 		84BC83AB31913AAE638DBED4 /* Glide/Views/PinnedDirectoriesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Views/PinnedDirectoriesView.swift; sourceTree = SOURCE_ROOT; };
+		EB69A8DD11567F532D9DBC1B /* Glide/Views/CatalogBrowserBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Views/CatalogBrowserBar.swift; sourceTree = SOURCE_ROOT; };
 		84E64E4554E3A4F3B9BCE64D /* Glide/Views/CatalogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Views/CatalogView.swift; sourceTree = SOURCE_ROOT; };
 		84F0194F26D3F54AB3867F78 /* Glide/Views/PlaybackLoopView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Views/PlaybackLoopView.swift; sourceTree = SOURCE_ROOT; };
 		8578B6522F09556CEB28A9D3 /* Glide/Views/ClipEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glide/Views/ClipEditorView.swift; sourceTree = SOURCE_ROOT; };
@@ -565,6 +567,7 @@
 				D4665A6C84E41B7B11425724 /* Glide/Views/WatchSpotlight.swift */,
 				4EF650CCB1E182D47C59FF26 /* Glide/Core/WatchWorkspace.swift */,
 				55F5DCAA64B88963C4D50011 /* Glide/Core/MediaBatchSelection.swift */,
+				EB69A8DD11567F532D9DBC1B /* Glide/Views/CatalogBrowserBar.swift */,
 				84E64E4554E3A4F3B9BCE64D /* Glide/Views/CatalogView.swift */,
 				523D1112864C447E05FDE029 /* Glide/Views/DownloadsView.swift */,
 				CD1615754FB7D1A905E5BFAA /* Glide/Views/LibraryView.swift */,
@@ -922,6 +925,7 @@
 				20328AA89B39FFC8F0905A2B /* Glide/Views/WatchSpotlight.swift in Sources */,
 				89CE92216022821CF74E8761 /* Glide/Core/WatchWorkspace.swift in Sources */,
 				91CFBAD1BA8FA689843C8EF8 /* Glide/Core/MediaBatchSelection.swift in Sources */,
+				B281727118242C8B8957CE6B /* Glide/Views/CatalogBrowserBar.swift in Sources */,
 				89A001E7E8964E5E80A2B05C /* Glide/Views/CatalogView.swift in Sources */,
 				BEC22994B25EAE002C91E353 /* Glide/Views/DownloadsView.swift in Sources */,
 				BEC9895E7CD59401433424F9 /* Glide/Views/LibraryView.swift in Sources */,
@@ -1006,7 +1010,7 @@
 				CLANG_ENABLE_OBJC_ARC = YES;
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 8;
 				DEVELOPMENT_TEAM = FR9RTRV9BC;
 				GENERATE_INFOPLIST_FILE = NO;
 				GLIDE_DISPLAY_NAME = "Glide 兼容验证";
@@ -1061,7 +1065,7 @@
 				CLANG_ENABLE_OBJC_ARC = YES;
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 8;
 				DEVELOPMENT_TEAM = FR9RTRV9BC;
 				GENERATE_INFOPLIST_FILE = NO;
 				GLIDE_DISPLAY_NAME = Glide;
@@ -1101,7 +1105,7 @@
 				CLANG_ENABLE_OBJC_ARC = YES;
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 8;
 				DEVELOPMENT_TEAM = FR9RTRV9BC;
 				GENERATE_INFOPLIST_FILE = NO;
 				GLIDE_DISPLAY_NAME = Glide;

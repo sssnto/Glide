@@ -30,15 +30,51 @@ struct AdaptiveDisplayTests {
     }
     @Test func activeDivisionUsesAsymmetricSidesAndKeepsGutterClear() {
         let plan = MediaGridPlan.make(width: 900, minimum: 130, verticalDivision: DisplayDivision(lower: 400, upper: 450))
-        #expect(plan.widths.count == 4)
+        #expect(plan.widths.count == 5)
         #expect(abs(plan.widths[0] - 194) < 0.001)
-        #expect(abs(plan.widths[2] - 219) < 0.001)
+        #expect(abs(plan.widths[2] - 142) < 0.001)
         #expect(plan.spacings[1] == 50)
         #expect(abs(plan.widths.reduce(0,+) + plan.spacings.reduce(0,+) - 900) < 0.001)
     }
-    @Test func inactiveFoldPrefersEvenColumnsAndAccessibilityOneColumn() {
-        #expect(MediaGridPlan.make(width: 860, minimum: 140, hasDivision: true).widths.count == 4)
-        #expect(MediaGridPlan.make(width: 860, minimum: 140, singleColumn: true, hasDivision: true).widths == [860])
+    @Test func posterDensityFollowsUsableSpace() {
+        func count(_ width: Double, _ density: MediaDensity = .standard, largeText: Bool = false) -> Int {
+            let minimum = density.minimum(for: .poster, width: width, largeText: largeText)
+            return MediaGridPlan.make(width: width, minimum: minimum).widths.count
+        }
+        #expect(count(350) == 3)
+        #expect(count(564) == 4)
+        #expect(count(564, .compact) == 5)
+        #expect(count(564, .spacious) == 3)
+        #expect(count(564, largeText: true) == 3)
+        #expect(MediaGridPlan.make(width: 564, minimum: 140).widths == [180, 180, 180])
+        #expect(MediaGridPlan.make(width: 860, minimum: 140, singleColumn: true).widths == [860])
+    }
+
+    @Test func wideningTheGridNeverRemovesColumns() {
+        for kind in [MediaGridKind.folder, .poster, .video] {
+            for density in MediaDensity.allCases {
+                var last = 0
+                for width in 250...1100 {
+                    let offered = Double(width)
+                    let minimum = density.minimum(for: kind, width: offered)
+                    let plan = MediaGridPlan.make(width: offered, minimum: minimum)
+                    #expect(plan.widths.count >= last)
+                    #expect(abs(plan.widths.reduce(0,+) + plan.spacings.reduce(0,+) - offered) < 0.001)
+                    last = plan.widths.count
+                }
+            }
+        }
+    }
+
+    @Test func asymmetricDivisionUsesBothSidesIndependently() {
+        let hinge = DisplayDivision(lower: 158, upper: 182)
+        let grid = MediaGridPlan.make(width: 564, minimum: 124, verticalDivision: hinge)
+        #expect(grid.widths == [158, 185, 185])
+        #expect(grid.spacings == [24, 12, 0])
+        let list = MediaGridPlan.make(width: 564, minimum: 124, singleColumn: true, verticalDivision: hinge)
+        #expect(list.widths == [382] && list.leadingInset == 182)
+        let sliver = MediaGridPlan.make(width: 564, minimum: 124, verticalDivision: .init(lower: 20, upper: 44))
+        #expect(sliver.leadingInset == 44 && sliver.widths.count == 3)
     }
     @Test func invalidGeometryAndLargeFiniteInputsAreBounded() {
         for width in [0, -1, Double.nan, .infinity] { #expect(MediaGridPlan.make(width: width, minimum: 100).widths.isEmpty) }

@@ -30,6 +30,7 @@ enum GlideTheme {
     static let separator = Color(uiColor: .separator)
     static let outline = Color(uiColor: .separator).opacity(0.45)
     static let accent = adaptive(0x006D60, 0x69E2C5, contrast: .label)
+    static let warning = adaptive(0x934608, 0xFFBF73, contrast: .label)
     static let onAccent = adaptive(0xFFFFFF, 0x062322, contrast: .systemBackground)
 
     enum Typography {
@@ -256,7 +257,6 @@ struct RoundControl: View {
 }
 
 struct LibraryFolderTile: View {
-    @ScaledMetric(relativeTo: .subheadline) private var titleHeight = 36
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     var title: String
     var server: MediaServer
@@ -289,7 +289,6 @@ struct LibraryFolderTile: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(GlideTheme.Typography.itemTitle).foregroundStyle(GlideTheme.text)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2).multilineTextAlignment(.leading)
-                .frame(minHeight: dynamicTypeSize.isAccessibilitySize ? nil : titleHeight, alignment: .topLeading)
             Label(kindTitle, systemImage: isLibrary ? "square.stack.3d.up" : "folder")
                 .font(GlideTheme.Typography.caption).foregroundStyle(GlideTheme.muted)
         }.frame(maxWidth: .infinity, alignment: .leading)

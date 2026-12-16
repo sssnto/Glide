@@ -26,6 +26,7 @@ struct SettingsView: View {
                 Picker("显示模式", selection: $appearance) {
                     ForEach(GlideAppearance.allCases) { mode in Text(mode.title).tag(mode.rawValue) }
                 }.accessibilityIdentifier("settings.appearance")
+                MediaDensityPicker()
             }
             Section {
                 Toggle("允许蜂窝网络播放", isOn: $cellular)
@@ -75,6 +76,7 @@ struct SettingsView: View {
         }
             .sheet(isPresented:$sourcesOpen) { SourcesView(library:library) }
             .tint(GlideTheme.accent)
+            .listSectionSpacing(16).scrollContentBackground(.hidden).background(GlideTheme.background)
             .font(.body).navigationTitle("设置").navigationBarTitleDisplayMode(.inline).accessibilityIdentifier("settings.screen")
     }
     private func languagePicker(_ title: String, selection: Binding<String>, allowOff: Bool) -> some View {

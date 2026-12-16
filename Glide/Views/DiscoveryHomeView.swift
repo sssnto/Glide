@@ -55,7 +55,7 @@ struct DiscoveryHomeView: View {
                 let wide = geometry.size.width >= 740 && !typeSize.isAccessibilitySize
                 let feed = WatchWorkspace(history: library.continueWatching, current: library.videos)
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 24) {
+                    LazyVStack(alignment: .leading, spacing: 16) {
                         if library.servers.isEmpty && feed.resume == nil {
                             WatchWelcome(library: library, store: store, wide: wide, open: openLibrary,
                                 connect: { sheet = .connect($0) }, manage: { sheet = .sources },
@@ -68,8 +68,8 @@ struct DiscoveryHomeView: View {
                             Label(message, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(.secondary)
                         }
                     }
-                    .padding(.horizontal, wide ? 32 : 18)
-                    .padding(.top, wide && library.servers.isEmpty && feed.resume == nil ? max(14, (geometry.size.height - 550) * 0.35) : 14)
+                    .padding(.horizontal, wide ? 22 : GlideTheme.Layout.pagePadding)
+                    .padding(.top, wide && library.servers.isEmpty && feed.resume == nil ? max(14, (geometry.size.height - 550) * 0.35) : 8)
                     .padding(.bottom, 32)
                     .frame(maxWidth: 1140).frame(maxWidth: .infinity)
                 }
@@ -131,13 +131,13 @@ struct DiscoveryHomeView: View {
         let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 26)) : AnyLayout(VStackLayout(spacing: 18))
         layout {
             if wide {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 14) {
                     WatchSources(library: library, manage: { sheet = .sources }, select: browse)
                     places(stacked: true)
                     WatchShortcuts(library: library, store: store, wide: true)
                 }.frame(width: 232)
             }
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 14) {
                 if let error = library.error, let selected = library.selectedServer {
                     WatchReloadNotice(name: selected.name, error: error, date: library.directoryScanDate,
                         reload: { Task { await library.refreshDirectory() } }, downloads: { sheet = .downloads })
@@ -148,7 +148,6 @@ struct DiscoveryHomeView: View {
                                showQueue: { sheet = .lineup($0) }) { item, lineup, start in
                         playing = selection(item, queue: lineup, start: start)
                     }.id(video.id)
-                    if !wide { WatchShortcuts(library: library, store: store, wide: false) }
                     if library.error != nil { offline }
                     if queue.following.isEmpty, !feed.shelf.isEmpty {
                         WatchShelf(title: library.selectedID == nil ? "演示短片" : library.currentDirectoryName,
@@ -162,7 +161,10 @@ struct DiscoveryHomeView: View {
                         WatchFolderStrip(library: library, server: server, openLibrary: openLibrary)
                     }
                 }
-                if !wide { places(stacked: false) }
+                if !wide {
+                    places(stacked: false)
+                    if feed.lead != nil { WatchShortcuts(library: library, store: store, wide: false) }
+                }
                 if library.error == nil { offline }
                 if !feed.upNext.isEmpty {
                     WatchShelf(title: "继续观看", videos: feed.upNext.map(\.video), library: library,

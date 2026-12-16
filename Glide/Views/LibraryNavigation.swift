@@ -36,6 +36,7 @@ enum LibraryFilter: String, CaseIterable {
 struct LibraryFilters: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Binding var selection: LibraryFilter
+    var compact = false
 
     var body: some View {
         if typeSize.isAccessibilitySize {
@@ -64,9 +65,13 @@ struct LibraryFilters: View {
                 ForEach(LibraryFilter.allCases, id: \.self) { filter in
                     let selected = filter == selection
                     Button { selection = filter } label: {
-                        Label(filter.title, systemImage: filter.symbol).font(.subheadline.weight(.medium))
+                        Group {
+                        if compact { Text(filter.title) }
+                        else { Label(filter.title, systemImage: filter.symbol) }
+                    }
+                        .font(.subheadline.weight(.medium))
                             .foregroundStyle(selected ? GlideTheme.onAccent : GlideTheme.text)
-                            .padding(.horizontal, 15).padding(.vertical, 9)
+                            .padding(.horizontal, compact ? 10 : 15).padding(.vertical, 8).frame(minWidth: 44)
                             .background(selected ? GlideTheme.accent : GlideTheme.panel, in: Capsule())
                             .frame(minHeight: 44).contentShape(.rect)
                     }
@@ -89,7 +94,7 @@ struct LibraryTrail: View {
 
     var body: some View {
         if library.hasParent, let server = library.selectedServer {
-            let names = path(for: server)
+            let names = Array(path(for: server).dropLast())
             HStack(spacing: 8) {
                 Button { Task { await library.back() } } label: {
                     Image(systemName: "arrow.turn.up.left").frame(width: 44, height: 44)
@@ -103,17 +108,12 @@ struct LibraryTrail: View {
                                 if depth != 0 {
                                     Image(systemName: "chevron.right").font(.caption2.bold()).foregroundStyle(.tertiary)
                                 }
-                                if depth == names.count - 1 {
-                                    Text(names[depth]).fontWeight(.semibold).foregroundStyle(GlideTheme.text)
-                                        .frame(minHeight: 44).id("current")
-                                } else {
-                                    Button(names[depth]) { Task { await library.jump(to: depth) } }
-                                        .frame(minHeight: 44).accessibilityIdentifier("directory.jump.\(depth)")
-                                }
+                                Button(names[depth]) { Task { await library.jump(to: depth) } }
+                                    .frame(minHeight: 44).accessibilityIdentifier("directory.jump.\(depth)").id(depth)
                             }
                         }.lineLimit(1)
                     }
-                    .onChange(of: names, initial: true) { _, _ in proxy.scrollTo("current", anchor: .trailing) }
+                    .onChange(of: names, initial: true) { _, _ in if let last = names.indices.last { proxy.scrollTo(last, anchor: .trailing) } }
                 }
                 if library.canPinDirectory {
                     Button { library.toggleDirectoryPin() } label: {

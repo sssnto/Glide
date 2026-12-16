@@ -1052,7 +1052,7 @@ struct PlayerView: View {
         .preferredColorScheme(.dark)
     }
     private func bottomControls(compact: Bool) -> some View {
-        VStack(alignment: .leading, spacing: compact ? 0 : 8) {
+        VStack(alignment: .leading, spacing: compact ? 0 : 5) {
             if let clip {
                 Text("片段 " + clip.moment.position.mediaTime + "–" + clip.end.mediaTime).font(.caption).monospacedDigit().foregroundStyle(.white.opacity(0.75)).accessibilityIdentifier("clip.range")
             }
@@ -1177,12 +1177,13 @@ struct PlayerView: View {
                 PlayerQuickActionLabel(title: "\(playback.rate.formatted())×", symbol: "speedometer")
             }.accessibilityLabel("播放速度").accessibilityIdentifier("player.quick.speed")
                 .simultaneousGesture(TapGesture().onEnded { holdControlsForQuickMenu() })
-            Menu { audioMenuItems } label: {
-                PlayerQuickActionLabel(title: playback.serverAudioOptions.count > 1 ? "音轨 · \(playback.serverAudioOptions.count)" : "音轨", symbol: "waveform")
-            }.accessibilityLabel("音轨").accessibilityValue(playback.audioMenuValue)
-                .accessibilityIdentifier("player.quick.audio")
-                .simultaneousGesture(TapGesture().onEnded { if playback.hasAudioOptions { holdControlsForQuickMenu() } })
-                .disabled(!playback.hasAudioOptions).opacity(playback.hasAudioOptions ? 1 : 0.45)
+            if playback.hasAudioOptions {
+                Menu { audioMenuItems } label: {
+                    PlayerQuickActionLabel(title: playback.serverAudioOptions.count > 1 ? "音轨 · \(playback.serverAudioOptions.count)" : "音轨", symbol: "waveform")
+                }.accessibilityLabel("音轨").accessibilityValue(playback.audioMenuValue)
+                    .accessibilityIdentifier("player.quick.audio")
+                    .simultaneousGesture(TapGesture().onEnded { holdControlsForQuickMenu() })
+            }
             Menu { subtitleMenuItems } label: {
                 PlayerQuickActionLabel(title: "字幕", symbol: "captions.bubble", active: subtitles.hasASS || subtitles.hasBitmap || !subtitles.cues.isEmpty || !playback.secondarySubtitles.cues.isEmpty || playback.selectedSubtitle != nil)
             }.accessibilityLabel("字幕").accessibilityValue(subtitleMenuValue)
@@ -1199,7 +1200,7 @@ struct PlayerView: View {
         .buttonStyle(.plain)
         .padding(.vertical, compact ? 0 : 5)
         .padding(.horizontal, compact ? 0 : 6)
-        .background(.white.opacity(compact ? 0 : 0.10), in: .capsule)
+        .background(.black.opacity(compact ? 0.22 : 0.38), in: .capsule)
         .foregroundStyle(.white)
     }
     private func changeMode(_ mode: PlaybackMode) {
@@ -1328,11 +1329,15 @@ private struct PlayerQuickActionLabel: View {
     var symbol: String
     var active = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     var body: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 3) {
             Image(systemName: symbol).font(.body.weight(.medium))
-            Text(title).font(.caption2.weight(.semibold)).lineLimit(1)
+            if verticalSizeClass != .compact || dynamicTypeSize.isAccessibilitySize {
+                Text(title).font(.caption2.weight(.semibold)).lineLimit(1)
+            }
         }
+        .accessibilityLabel(title)
         .foregroundStyle(active ? GlideTheme.mint : .white.opacity(0.92))
         .frame(minWidth: dynamicTypeSize.isAccessibilitySize ? 76 : 44, maxWidth: .infinity, minHeight: 44)
         .contentShape(Rectangle())

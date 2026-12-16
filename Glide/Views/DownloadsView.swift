@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct DownloadsView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     var library: LibraryStore
     @State private var downloads = DownloadStore.shared
     @State private var selection: PlaySelection?
@@ -29,8 +30,8 @@ struct DownloadsView: View {
                     }.accessibilityIdentifier("trip.open." + trip.id.uuidString)
                 }
             } header: { Text("随身片库") } footer: { Text("按时间和容量准备片库，出发前确认离线可用。") }
-            if let message { Text(message).foregroundStyle(.orange) }
-            if let error = downloads.storageError ?? trips.message { Text(error).foregroundStyle(.orange) }
+            if let message { Text(message).foregroundStyle(GlideTheme.warning) }
+            if let error = downloads.storageError ?? trips.message { Text(error).foregroundStyle(GlideTheme.warning) }
             Section {
                 HStack(alignment: .firstTextBaseline) {
                     Label("设备存储", systemImage: "internaldrive").font(GlideTheme.Typography.secondary)
@@ -54,25 +55,29 @@ struct DownloadsView: View {
                     .font(.footnote).foregroundStyle(GlideTheme.muted) }
             }.listRowBackground(Color.clear)
         }.scrollContentBackground(.hidden).background(GlideTheme.background)
-            .font(GlideTheme.Typography.body).navigationTitle("随身片库").navigationBarTitleDisplayMode(.inline).task { await downloads.reconcile() }
+            .listSectionSpacing(12).font(GlideTheme.Typography.body).navigationTitle("随身片库").navigationBarTitleDisplayMode(.inline).task { await downloads.reconcile() }
             .sheet(isPresented: $creatingTrip) { OfflineTripComposer(library: library) }
             .fullScreenCover(item: $selection) { item in
                 PlayerView(library: library, queue: item.queue, scopeName: item.scopeName, cinematic: true)
             }
     }
     private func downloadRow(_ entry: OfflineDownload) -> some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .top, spacing: 12) {
             OfflineDownloadArtwork(entry: entry)
-                .frame(width: 60, height: 84).clipShape(RoundedRectangle(cornerRadius: 8))
+                .frame(width: typeSize.isAccessibilitySize ? 44 : 60, height: typeSize.isAccessibilitySize ? 64 : 84).clipShape(RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 6) {
-                Text(entry.video.title).font(GlideTheme.Typography.itemTitle).lineLimit(2)
+                Text(entry.video.title).font(GlideTheme.Typography.itemTitle)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 3).truncationMode(.middle)
+                    .textSelection(.enabled)
                 HStack {
                     Text(entry.state).font(.caption).foregroundStyle(GlideTheme.accent)
                         .accessibilityIdentifier("download.state." + (entry.video.remoteID ?? entry.id))
                     Spacer()
                     if entry.state == "下载中" { Text(entry.progress, format: .percent.precision(.fractionLength(0))).font(.caption) }
                 }
-                HStack(spacing: 6) {
+                let facts = typeSize >= .xxLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                    : AnyLayout(HStackLayout(spacing: 6))
+                facts {
                     if let bytes = entry.expectedBytes { Text(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)) }
                     if entry.video.duration > 0 { Text(entry.video.duration.mediaTime) }
                 }.font(GlideTheme.Typography.caption).foregroundStyle(GlideTheme.muted)
@@ -85,7 +90,7 @@ struct DownloadsView: View {
                     Button(entry.state == "已暂停" ? "继续下载" : "重试下载") { Task { await downloads.resume(entry.id, library: library) } }
                         .frame(minHeight: 44).accessibilityIdentifier("download.resume." + (entry.video.remoteID ?? entry.id))
                 }
-                if let message = entry.message { Text(message).font(.caption).foregroundStyle(.orange) }
+                if let message = entry.message { Text(message).font(.caption).foregroundStyle(GlideTheme.warning) }
                 if let url = downloads.localURL(videoID: entry.id) {
                     Button {
                         _ = url

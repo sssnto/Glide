@@ -7,6 +7,7 @@ struct CatalogView: View {
     var folder: MediaFolder
     @State private var rotationInline = RotationInlineSelection()
     @State private var rotationQueueOpen = false
+    @State private var unifiedOpen = false
     @State private var items: [CatalogItem] = []
     @State private var loading = false
     @State private var error: String?
@@ -27,8 +28,6 @@ struct CatalogView: View {
     @State private var rotationIDs: [String] = []
     @State private var visiblePosterID: String?
     @State private var retainedPosterID: String?
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     private var shows: Bool { LibraryExperience(collectionType: folder.collectionType) == .shows }
     private var preferencesKey: String { "catalogOrder." + server.id.uuidString + folder.id }
     private var requestKey: Request {
@@ -37,24 +36,7 @@ struct CatalogView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(spacing: 12) {
-                        Text("\(total) 部" + (shows ? "节目" : "电影"))
-                            .font(.subheadline.weight(.medium)).foregroundStyle(GlideTheme.muted)
-                        Spacer(minLength: 8)
-                        Menu {
-                            ForEach(CatalogSort.allCases.filter { !shows || $0 != .size }) { sort in
-                                Button { order.sort = sort; saveOrder() } label: { Label(sort.title, systemImage: order.sort == sort ? "checkmark" : "line.3.horizontal.decrease") }
-                            }
-                            Divider()
-                            Button(order.descending ? "改为升序" : "改为降序") { order.descending.toggle(); saveOrder() }
-                        } label: {
-                            Label(order.sort.title, systemImage: "arrow.up.arrow.down")
-                                .font(.caption.weight(.medium)).frame(minHeight: 44)
-                        }
-                        .accessibilityLabel("排序：" + order.sort.title + (order.descending ? "，降序" : "，升序"))
-                        .accessibilityIdentifier("catalog.sort")
-                    }
+                VStack(alignment: .leading, spacing: 6) {
                     if let progress = sizeProgress {
                         HStack(spacing: 14) {
                             ProgressView(value: Double(progress.read), total: Double(progress.total)) {
@@ -70,7 +52,7 @@ struct CatalogView: View {
                         }
                     }
                     if !loading && error == nil && items.isEmpty { ContentUnavailableView("没有匹配的作品", systemImage: "film") }
-                    AdaptiveMediaGrid(minimum: horizontalSizeClass == .compact ? 104 : 140) {
+                    AdaptiveMediaGrid(kind: .poster, rowSpacing: 14) {
                         ForEach(items) { item in
                             Group {
                                 if rotationInline.active {
@@ -102,9 +84,7 @@ struct CatalogView: View {
                         }
                     }
                     .frame(maxWidth: .infinity, minHeight: 56)
-
-
-                }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24).frame(maxWidth: 1100).frame(maxWidth: .infinity)
+                }.padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 24).frame(maxWidth: 1100).frame(maxWidth: .infinity)
             }.scrollPosition(id: $visiblePosterID)
                 .onChange(of: visiblePosterID) { _, id in if let id { retainedPosterID = id } }
                 .onAppear {
@@ -113,26 +93,17 @@ struct CatalogView: View {
                     }
                 }
                 .background(GlideTheme.background).navigationTitle(folder.name).navigationBarTitleDisplayMode(.inline)
-                .searchable(text: $query, prompt: shows ? "搜索节目" : "搜索电影")
-                .toolbar {
-                    ToolbarItem(placement:.topBarTrailing) {
-                        if server.kind == .jellyfin,!shows,!rotationInline.active {
-                            Button("选择") { rotationInline.begin() }.accessibilityLabel("选择视频以批量旋转").accessibilityIdentifier("rotation.inline.begin")
-                        }
-                    }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        if server.kind == .jellyfin {
-                            if rotationInline.active { Button("取消选择") { rotationInline.end() }.accessibilityIdentifier("rotation.inline.cancel") }
-                            else { Menu {
-                                if !shows { Button("批量旋转", systemImage: "checkmark.circle") { rotationInline.begin() } }
-                                Button("旋转任务", systemImage: "list.bullet.rectangle") { rotationQueueOpen = true }
-                            } label: { Label("旋转视频", systemImage: "ellipsis.circle") }.accessibilityIdentifier("rotation.batch.menu") }
-                        }
-                    }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        NavigationLink { UnifiedLibraryView(library: library) } label: { Label("跨来源搜索", systemImage: "magnifyingglass") }
-                    }
-                    ToolbarItem(placement: .topBarLeading) { Button { Task { await library.jump(to: 0) } } label: { Label("媒体库", systemImage: "chevron.left") }.accessibilityIdentifier("catalog.back") }
+                .toolbar(.hidden, for: .navigationBar)
+                .scrollDismissesKeyboard(.interactively)
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    CatalogBrowserBar(query: $query, order: $order, title: folder.name, total: total,
+                                      shows: shows, jellyfin: server.kind == .jellyfin, selection: rotationInline,
+                                      back: { Task { await library.jump(to: 0) } },
+                                      openQueue: { rotationQueueOpen = true }, searchAll: { unifiedOpen = true },
+                                      saveOrder: saveOrder)
+                }
+                .navigationDestination(isPresented: $unifiedOpen) {
+                    UnifiedLibraryView(library: library).toolbar(.visible, for: .navigationBar)
                 }
                 .modifier(RotationStatusWatcher(store: library.rotationQueue, server: server, ids: rotationIDs))
                 .modifier(RotationInlineControls(library:library,server:server,selection:rotationInline,loaded: rotationInline.active ? items.map { $0.video(server:server) } : []))
@@ -198,7 +169,6 @@ struct CatalogPosterCard: View {
     var videoPreview=false
     var showFileSize=false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @ScaledMetric(relativeTo: .subheadline) private var titleHeight = 36
     private var cardFacts: String {
         [item.ProductionYear.map(String.init), item.RunTimeTicks.flatMap { $0 > 0 ? ($0 < 600_000_000 ? "\($0 / 10_000_000) 秒" : "\($0 / 600_000_000) 分钟") : nil }]
             .compactMap { $0 }.joined(separator: " · ")
@@ -219,14 +189,14 @@ struct CatalogPosterCard: View {
             else { CatalogArtwork(item: item, server: server, pixels: 420) }
         }
             .overlay(alignment: .topTrailing) {
-                if item.UserData?.Played == true {
+                if !videoPreview, item.UserData?.Played == true {
                     Image(systemName: "checkmark.circle.fill").font(.caption)
                         .foregroundStyle(GlideTheme.mint).padding(6).background(.black.opacity(0.72), in: Circle()).padding(6)
                         .accessibilityLabel("已看")
                 }
             }
             .overlay(alignment: .bottomTrailing) {
-                if let rating = item.CommunityRating {
+                if !videoPreview, let rating = item.CommunityRating {
                     Text("★ " + rating.formatted(.number.precision(.fractionLength(1))))
                         .font(.caption2.weight(.semibold)).monospacedDigit().padding(.horizontal, 6).padding(.vertical, 4)
                         .foregroundStyle(.white)
@@ -237,15 +207,10 @@ struct CatalogPosterCard: View {
     private var metadata: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(item.Name).font(GlideTheme.Typography.itemTitle).lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                .frame(minHeight: titleHeight, alignment: .topLeading)
             VideoRotationStatus(server: server, itemID: item.id)
             if showFileSize { Text(MediaFileSize.label(item.fileSize)).font(.caption2).foregroundStyle(.secondary).monospacedDigit() }
             if !cardFacts.isEmpty {
                 Text(cardFacts).font(.caption2).foregroundStyle(GlideTheme.muted).lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-            }
-            if let video = item.MediaSources?.first?.MediaStreams?.first(where: { $0.Type == "Video" }) {
-                Text(CatalogMediaPresentation.videoSummary(video)).font(.caption2).foregroundStyle(GlideTheme.muted)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -385,12 +350,16 @@ struct CatalogDetailView: View {
                     Button { startSeries() } label: { primaryPlayLabel(seriesPlayTitle) }
                         .disabled(seriesTarget == nil).accessibilityIdentifier("detail.seriesPlay")
                 } else {
+                    let video = item.video(server: server)
+                    let canResume = WatchProgress.canResume(position: library.resumePosition(video), duration: video.duration)
                     Button { start() } label: {
-                        primaryPlayLabel(WatchProgress.canResume(position: library.resumePosition(item.video(server: server)), duration: item.video(server: server).duration) ? "继续观看" : "开始播放")
+                        primaryPlayLabel(canResume ? "继续观看" : "开始播放")
                     }.disabled(loading || detail == nil || starting).accessibilityIdentifier("detail.play")
-                    Button("从头播放") { start(resumeAt: 0) }
-                        .font(.subheadline.weight(.medium)).frame(minWidth: 78, minHeight: 48)
-                        .disabled(loading || detail == nil || starting)
+                    if canResume {
+                        Button("从头播放") { start(resumeAt: 0) }
+                            .font(.subheadline.weight(.medium)).frame(minWidth: 78, minHeight: 48)
+                            .disabled(loading || detail == nil || starting)
+                    }
                 }
             }.padding(.horizontal, 16).padding(.vertical, 10).frame(maxWidth: 900).frame(maxWidth: .infinity)
         }.background(GlideTheme.background)
@@ -732,8 +701,6 @@ struct CatalogArtwork: View {
 }
 
 struct FacetMediaView: View {
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     var library: LibraryStore
     var server: MediaServer
     var facet: CatalogFacet
@@ -748,7 +715,7 @@ struct FacetMediaView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 Text("同" + (facet.kind == .tag ? "标签" : "类型") + "作品 · 共 \(total) 部").font(.subheadline).foregroundStyle(GlideTheme.muted)
-                AdaptiveMediaGrid(minimum: horizontalSizeClass == .compact ? 104 : 140) {
+                AdaptiveMediaGrid(kind: .poster, rowSpacing: 14) {
                     ForEach(items) { item in
                         NavigationLink { CatalogDetailView(library: library, server: server, initial: item) } label: {
                             CatalogPosterCard(item: item, server: server)
@@ -784,6 +751,7 @@ struct FacetMediaView: View {
 }
 
 struct SimilarMediaSection: View {
+    @AppStorage(MediaDensity.key) private var density = MediaDensity.standard
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     var library: LibraryStore
     var server: MediaServer
@@ -804,7 +772,7 @@ struct SimilarMediaSection: View {
                 LazyHStack(alignment: .top, spacing: 16) {
                     ForEach(items) { related in
                         NavigationLink { CatalogDetailView(library: library, server: server, initial: related) } label: {
-                            CatalogPosterCard(item: related, server: server).frame(width: dynamicTypeSize.isAccessibilitySize ? 300 : 118)
+                            CatalogPosterCard(item: related, server: server).frame(width: dynamicTypeSize.isAccessibilitySize ? 300 : density.minimum(for: .poster, width: 490, largeText: dynamicTypeSize >= .xxLarge))
                         }.buttonStyle(.plain).accessibilityIdentifier("similar." + related.id)
                     }
                 }

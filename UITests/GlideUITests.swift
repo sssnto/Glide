@@ -169,6 +169,152 @@ extension GlideUITests {
         XCTAssertTrue(app.staticTexts["片长 00:12"].firstMatch.exists)
         workspaceShot("09 Library Accessibility",app)
     }
+    @MainActor func testCatalogDensityAndSidebar() async throws {
+        guard ProcessInfo.processInfo.environment["GLIDE_WORKSPACE_FIXTURE"] == "1" else {
+            throw XCTSkip("Local gallery fixture only")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        var previous: CGFloat = 0
+        for density in ["compact", "standard", "spacious"] {
+            app.launchArguments = ["--glide-jellyfin-fixture", "--glide-ui-audit", "-appAppearance", "dark",
+                                   "-glide.mediaDensity", density]
+            app.launch()
+            await openProfessionalMovieCatalog(app)
+            let card = app.buttons["catalog.demo0"]
+            XCTAssertTrue(card.waitForExistence(timeout: 12))
+            let toggle = app.buttons["library.sidebar.toggle"]
+            let width = card.frame.width
+            XCTAssertGreaterThan(width, previous, "Increasing density size must enlarge a poster on reference devices")
+            if density == "standard" {
+                let wide = app.windows.firstMatch.frame.width >= 800
+                if wide { XCTAssertTrue(toggle.waitForExistence(timeout: 4)) }
+                XCTAssertLessThanOrEqual(width, wide ? 158 : 134)
+            }
+            previous = width
+            workspaceShot("Density " + density, app)
+            if density == "standard", toggle.exists {
+                let sidebar = app.scrollViews["library.sidebar"]
+                XCTAssertTrue(sidebar.exists)
+                toggle.tap()
+                XCTAssertTrue(sidebar.waitForNonExistence(timeout: 6))
+                XCTAssertTrue(card.isHittable)
+                workspaceShot("Expanded catalog", app)
+                toggle.tap()
+                XCTAssertTrue(sidebar.waitForExistence(timeout: 6))
+                XCTAssertEqual(card.frame.width, width, accuracy: 1)
+            }
+            app.terminate()
+        }
+    }
+
+    @MainActor func testCatalogDensityMenu() async throws {
+        guard ProcessInfo.processInfo.environment["GLIDE_WORKSPACE_FIXTURE"] == "1" else {
+            throw XCTSkip("Local gallery fixture only")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--glide-jellyfin-fixture", "--glide-ui-audit", "-appAppearance", "dark"]
+        app.launch()
+        await openProfessionalMovieCatalog(app)
+        let card = app.buttons["catalog.demo0"]
+        XCTAssertTrue(card.waitForExistence(timeout: 12))
+        func choose(_ title: String) {
+            app.buttons["rotation.batch.menu"].tap()
+            let choice = app.buttons[title].firstMatch
+            if !choice.waitForExistence(timeout: 2) {
+                let density = app.buttons.matching(NSPredicate(format: "identifier == 'library.density' OR label CONTAINS '浏览密度'")).firstMatch
+                XCTAssertTrue(density.waitForExistence(timeout: 4), app.debugDescription)
+                density.tap()
+            }
+            XCTAssertTrue(choice.waitForExistence(timeout: 5), app.debugDescription)
+            choice.tap()
+            XCTAssertTrue(card.waitForExistence(timeout: 5))
+        }
+        choose("紧凑")
+        let small = card.frame.width
+        choose("标准")
+        XCTAssertGreaterThan(card.frame.width, small)
+    }
+
+    @MainActor func testWideCatalogRotation() async throws {
+        guard ProcessInfo.processInfo.environment["GLIDE_WORKSPACE_FIXTURE"] == "1",
+              UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("Local iPad gallery only") }
+        continueAfterFailure = false
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication()
+        app.launchArguments = ["--glide-jellyfin-fixture", "--glide-ui-audit", "-appAppearance", "dark"]
+        app.launch()
+        await openProfessionalMovieCatalog(app)
+        let card = app.buttons["catalog.demo0"]
+        XCTAssertTrue(card.waitForExistence(timeout: 12))
+        XCUIDevice.shared.orientation = .landscapeRight
+        let rotated = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            app.frame.width > app.frame.height && card.isHittable
+        }, object: app)
+        let result = await XCTWaiter.fulfillment(of: [rotated], timeout: 12)
+        XCTAssertEqual(result, .completed)
+        XCTAssertTrue(app.buttons["library.sidebar.toggle"].isHittable)
+        XCTAssertLessThan(card.frame.minX, app.frame.width * 0.32, "Only the app source column should take horizontal space")
+        XCTAssertLessThan(card.frame.width, 166)
+        XCTAssertLessThan(card.frame.minY, 170)
+        // XCUIApplication.screenshot can retain the pre-rotation crop on iPad.
+        func captureLandscape(_ title: String) {
+            let shot = XCUIScreen.main.screenshot()
+            XCTAssertGreaterThan(shot.image.size.width, shot.image.size.height)
+            let metrics = XCTAttachment(string: "Window \(app.windows.firstMatch.frame), first card \(card.frame)")
+            metrics.name = title + " layout"
+            metrics.lifetime = .keepAlways
+            add(metrics)
+            let attachment = XCTAttachment(screenshot: shot)
+            attachment.name = title
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        captureLandscape("Wide standard")
+        app.buttons["rotation.inline.begin"].tap()
+        card.tap()
+        XCTAssertEqual(card.value as? String, "已选择")
+        XCTAssertLessThan(card.frame.minY, 120, "Hidden tabs must release their top inset")
+        captureLandscape("Wide selection")
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(app.buttons["rotation.inline.cancel"].waitForExistence(timeout: 6))
+        XCTAssertEqual(card.value as? String, "已选择")
+        app.buttons["rotation.inline.cancel"].tap()
+    }
+
+    @MainActor func testCatalogSearchAndReturn() async throws {
+        guard ProcessInfo.processInfo.environment["GLIDE_WORKSPACE_FIXTURE"] == "1" else {
+            throw XCTSkip("Local catalog only")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--glide-jellyfin-fixture", "--glide-ui-audit", "-appAppearance", "dark"]
+        app.launch()
+        await openProfessionalMovieCatalog(app)
+        let movie = app.buttons["catalog.demo0"]
+        XCTAssertTrue(movie.waitForExistence(timeout: 10))
+        app.buttons["library.search.open"].tap()
+        let field = app.textFields["library.search"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("no such film\n")
+        XCTAssertTrue(movie.waitForNonExistence(timeout: 10))
+        app.buttons["清除搜索"].tap()
+        XCTAssertTrue(movie.waitForExistence(timeout: 10))
+        app.buttons["取消"].tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
+        app.buttons["catalog.sort"].tap()
+        app.buttons["名称"].firstMatch.tap()
+        XCTAssertTrue(movie.waitForExistence(timeout: 10))
+        movie.tap()
+        XCTAssertTrue(app.buttons["detail.play"].waitForExistence(timeout: 10))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(movie.waitForExistence(timeout: 10))
+        app.buttons["catalog.back"].tap()
+        XCTAssertTrue(app.buttons["folder.fixture-movies"].waitForExistence(timeout: 10))
+    }
+
     @MainActor func testWorkspaceV2CatalogAndInlineSelection() async throws {
         guard ProcessInfo.processInfo.environment["GLIDE_WORKSPACE_FIXTURE"] == "1" else { throw XCTSkip("Authored localhost catalog only") }
         continueAfterFailure=false
@@ -212,8 +358,10 @@ extension GlideUITests {
         workspaceShot("13 Storage Overview", app)
         select.tap()
         XCTAssertTrue(review.isEnabled)
+        XCTAssertTrue(review.label.contains("2 项备份，共 3 个文件"))
         review.tap()
         XCTAssertTrue(app.alerts.buttons["取消"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.alerts.staticTexts["永久删除 2 项备份，共 3 个文件？"].exists)
         workspaceShot("14 Cleanup Confirmation", app)
         app.alerts.buttons["取消"].tap()
         XCTAssertTrue(app.buttons["cleanup.item.backup1"].exists)
@@ -227,7 +375,7 @@ extension GlideUITests {
         workspaceShot("15 Cleanup Result", app)
         app.buttons["cleanup.item.trash1"].tap()
         review.tap()
-        XCTAssertTrue(app.alerts.staticTexts["永久删除 2 个文件？"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.alerts.staticTexts["永久删除 1 项回收视频，共 2 个文件？"].waitForExistence(timeout: 5))
         app.alerts.buttons["永久删除"].tap()
         XCTAssertTrue(app.staticTexts["没有可清理的文件"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["cleanup.item.trash1"].exists)
@@ -243,7 +391,7 @@ extension GlideUITests {
         XCTAssertTrue(active.waitForExistence(timeout:20),app.debugDescription)
         XCTAssertTrue(active.label.contains("已保存 2 · 待处理 3 · 共 5 个"),active.label)
         workspaceShot("11 Active Rotation Task",app)
-        app.segmentedControls.buttons["需处理"].tap()
+        app.segmentedControls.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "需处理")).firstMatch.tap()
         let attention=app.buttons["workspace.rotation.00000000-0000-0000-0000-000000000002"]
         XCTAssertTrue(attention.waitForExistence(timeout:8))
         XCTAssertTrue(attention.label.contains("需核对 1 · 未完成 1"),attention.label)
@@ -348,7 +496,7 @@ extension GlideUITests {
         XCTAssertFalse(app.otherElements["player.canvas"].exists)
         XCTAssertTrue(preview.exists)
         let proof = XCTAttachment(screenshot: app.screenshot()); proof.name = "Inline home grid selection"; proof.lifetime = .keepAlways; add(proof)
-        app.buttons["rotation.inline.cancelBottom"].tap()
+        app.buttons["rotation.inline.cancel"].tap()
         XCTAssertFalse(app.buttons["rotation.batch.submit"].exists)
     }
     @MainActor func testJellyfinServerRotationSaveAndRestore() throws {
@@ -2566,7 +2714,7 @@ final class GlideUITests: XCTestCase {
         XCTAssertTrue(movies.waitForExistence(timeout: 10)); movies.tap()
         let movie = app.buttons["catalog.demo0"]
         XCTAssertTrue(movie.waitForExistence(timeout: 10)); movie.tap()
-        XCTAssertTrue(app.buttons["从头播放"].waitForExistence(timeout: 10)); app.buttons["从头播放"].tap()
+        playFixtureFromBeginning(app)
         let canvas = app.otherElements["player.canvas"]
         let firstFrame = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "已显示画面"), object: canvas)
         let frameResult = await XCTWaiter.fulfillment(of: [firstFrame], timeout: 20)
@@ -2952,7 +3100,7 @@ final class GlideUITests: XCTestCase {
         // The same local account is reused while the fixture changes modes.
         if !movie.exists { app.scrollViews.firstMatch.swipeDown() }
         XCTAssertTrue(movie.waitForExistence(timeout: 10)); movie.tap()
-        XCTAssertTrue(app.buttons["从头播放"].waitForExistence(timeout: 10)); app.buttons["从头播放"].tap()
+        playFixtureFromBeginning(app)
         let canvas = app.otherElements["player.canvas"]
         let firstFrame = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "已显示画面"), object: canvas)
         let frameResult = await XCTWaiter.fulfillment(of: [firstFrame], timeout: 20)
@@ -3068,7 +3216,7 @@ final class GlideUITests: XCTestCase {
         XCTAssertEqual(cardWait, .completed)
         recoveryCard.tap()
         XCTAssertTrue(app.buttons["detail.play"].waitForExistence(timeout: 10))
-        app.buttons["从头播放"].tap()
+        playFixtureFromBeginning(app)
         let delivery = app.staticTexts["player.delivery"]
         let allowedDeliveries = masterFixture ? ["服务器流（方式待确认）", "视频转码"] : ["视频转码"]
         let converted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value IN %@", allowedDeliveries), object: delivery)
@@ -3824,7 +3972,7 @@ final class GlideUITests: XCTestCase {
         XCTAssertTrue(app.buttons["关闭字幕"].waitForExistence(timeout: 5))
         capture("04 Subtitle Tracks")
         app.buttons["服务器默认"].tap()
-        app.buttons["从头播放"].tap()
+        playFixtureFromBeginning(app)
         let canvas = app.otherElements["player.canvas"]
         let displayed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "已显示画面"), object: canvas)
         let result = await XCTWaiter.fulfillment(of: [displayed], timeout: 20)
@@ -4027,6 +4175,18 @@ final class GlideUITests: XCTestCase {
     }
 
     /// Source selection restores its saved directory; accept either the library root or catalog.
+    @MainActor private func playFixtureFromBeginning(_ app: XCUIApplication) {
+        let primary = app.buttons["detail.play"]
+        XCTAssertTrue(primary.waitForExistence(timeout: 10))
+        let restart = app.buttons["从头播放"]
+        if restart.exists {
+            restart.tap()
+        } else {
+            XCTAssertTrue(primary.label.contains("开始播放"))
+            primary.tap()
+        }
+    }
+
     @MainActor private func openProfessionalMovieCatalog(_ app: XCUIApplication) async {
         let movie = app.buttons["catalog.demo0"]
         let folder = app.buttons["folder.fixture-movies"]
@@ -4865,7 +5025,7 @@ extension GlideUITests {
         XCTAssertTrue(b.waitForExistence(timeout: 8))
         XCTAssertEqual(b.value as? String, "已选择")
         XCTAssertEqual(a.value as? String, "未选择")
-        app.buttons["rotation.inline.cancelBottom"].tap()
+        app.buttons["rotation.inline.cancel"].tap()
         XCTAssertTrue(app.buttons["rotation.inline.begin"].waitForExistence(timeout: 5))
         jump.tap()
         XCTAssertTrue(root.waitForExistence(timeout: 8))
