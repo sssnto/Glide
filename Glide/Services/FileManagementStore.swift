@@ -15,7 +15,7 @@ struct FileManagementClient {
         let (data, response) = try await MediaClient.shared.session.data(for: request)
         guard let http = response as? HTTPURLResponse, data.count < 2_000_000 else { throw FileManagementFailure("invalid_response") }
         if !(200..<300).contains(http.statusCode) {
-            throw FileManagementFailure((try? JSONDecoder().decode(Failure.self, from: data))?.errorCode ?? ([404, 405].contains(http.statusCode) ? "plugin_missing" : "permission_denied"))
+            throw FileManagementFailure(status: http.statusCode, responseCode: (try? JSONDecoder().decode(Failure.self, from: data))?.errorCode)
         }
         return try JSONDecoder().decode(T.self, from: data)
     }

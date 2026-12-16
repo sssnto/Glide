@@ -1,10 +1,22 @@
 import SwiftUI
 
+// iPad's floating tab bar can overlap the navigation titles of adjacent stacks.
+enum WorkspaceTabInset {
+    static var height: CGFloat {
+        if #available(iOS 18, *) { return 56 }
+        return 0
+    }
+}
+
 struct AdaptiveLibraryRoot: View {
     var library: LibraryStore
     @SceneStorage("glide.selectedSection") private var selectedSection = AppSection.home.rawValue
     @State private var personalPlayback: Video?
     @State private var libraryVisit = UUID()
+    @State private var managingSources = false
+    @State private var missingLocation = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var sizeClass
 #if DEBUG
     @State private var appliedLaunchDestination=false
 #endif
@@ -48,14 +60,47 @@ struct AdaptiveLibraryRoot: View {
         }
     }
 
-    private var browser: some View { LibraryView(library: library).id(libraryVisit) }
+    private var browser: some View {
+        GeometryReader { geometry in
+            let wide = geometry.size.width >= 800 && sizeClass == .regular && !typeSize.isAccessibilitySize
+            HStack(spacing: 0) {
+                if wide {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 22) {
+                            WatchSources(library: library, manage: { managingSources = true }, select: selectSource)
+                            WatchPlacesView(library: library, stacked: true, openLibrary: nil) { item in
+                                guard library.beginVisit(item) else { missingLocation = true; return }
+                                libraryVisit = UUID()
+                            }
+                        }.padding(16)
+                    }
+                    .frame(width: min(300, geometry.size.width * 0.31))
+                    .background(GlideTheme.background).accessibilityIdentifier("library.sidebar")
+                    Divider()
+                }
+                LibraryView(library: library).id(libraryVisit)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .padding(.top, wide ? WorkspaceTabInset.height : 0)
+        }
+        .sheet(isPresented: $managingSources) { SourcesView(library: library, onBrowse: selectSource) }
+        .alert("目录已不可用", isPresented: $missingLocation) {
+            Button("知道了", role: .cancel) {}
+        } message: { Text("请从媒体来源重新选择目录。") }
+    }
+
+    private func selectSource(_ server: MediaServer?) {
+        if let server { library.beginBrowsing(server.id) }
+        else { library.showDemo() }
+        libraryVisit = UUID()
+    }
 
     @available(iOS 18, *) private var adaptiveTabs: some View {
         TabView(selection: selection) {
             Tab("观看", systemImage: "play.rectangle.fill", value: AppSection.home) { watch }
             Tab("片库", systemImage: "square.stack.fill", value: AppSection.library) { browser }
             Tab("收藏", systemImage: "heart.fill", value: AppSection.personal) { personal }
-            Tab("任务", systemImage: "arrow.down.circle", value: AppSection.tasks) { NavigationStack { WorkspaceTasksView(library:library) } }
+            Tab("任务", systemImage: "arrow.down.circle", value: AppSection.tasks) { WorkspaceTaskRoot(library: library) }
         }.tabViewStyle(.sidebarAdaptable)
     }
     private var legacyTabs: some View {
@@ -63,7 +108,7 @@ struct AdaptiveLibraryRoot: View {
             watch.tabItem { Label("观看",systemImage:"play.rectangle.fill") }.tag(AppSection.home)
             browser.tabItem { Label("片库",systemImage:"square.stack.fill") }.tag(AppSection.library)
             personal.tabItem { Label("收藏",systemImage:"heart.fill") }.tag(AppSection.personal)
-            NavigationStack { WorkspaceTasksView(library:library) }.tabItem { Label("任务",systemImage:"arrow.down.circle") }.tag(AppSection.tasks)
+            WorkspaceTaskRoot(library: library).tabItem { Label("任务",systemImage:"arrow.down.circle") }.tag(AppSection.tasks)
         }
     }
     private var personal: some View {

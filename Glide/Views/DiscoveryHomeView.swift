@@ -8,6 +8,7 @@ struct DiscoveryPlayback: Identifiable {
     var channelID: UUID?
     var startID: String?
     var loadMore: (() async throws -> [Video])?
+    var fromWatch = false
 }
 
 struct DiscoveryPlayer: View {
@@ -20,7 +21,7 @@ struct DiscoveryPlayer: View {
                    initialResumeAt: selection.resumeAt, loadFullQueue: selection.loadMore, channelMode: selection.channelID != nil,
                    onFirstFrame: { video in
                        if let channel = selection.channelID { store.recordStart(channelID: channel, videoID: video.id) }
-                   }, onQueueFinished: onQueueFinished, returnLabel: selection.channelID != nil ? "返回频道" : selection.title == "继续观看" ? "返回观看" : selection.title == "观看历史" ? "返回观看历史":"返回选片")
+                   }, onQueueFinished: onQueueFinished, returnLabel: selection.channelID != nil ? "返回频道" : (selection.fromWatch || selection.title == "继续观看") ? "返回观看" : selection.title == "观看历史" ? "返回观看历史":"返回选片")
     }
 }
 
@@ -33,10 +34,19 @@ struct DiscoveryHomeView: View {
     @State private var playing: DiscoveryPlayback?
     @State private var pendingPlayback: DiscoveryPlayback?
     @State private var sheet: Sheet?
-
-    private enum Sheet: Hashable, Identifiable {
-        case sources, history, settings, connect(SourceKind)
-        var id: Self { self }
+    @State private var visitFailed = false
+    private enum Sheet: Identifiable {
+        case sources, history, settings, downloads, lineup(WatchLineup), connect(SourceKind)
+        var id: String {
+            switch self {
+            case .sources: "sources"
+            case .history: "history"
+            case .settings: "settings"
+            case .downloads: "downloads"
+            case .lineup: "lineup"
+            case .connect(let kind): kind.rawValue
+            }
+        }
     }
 
     var body: some View {
@@ -50,39 +60,9 @@ struct DiscoveryHomeView: View {
                             WatchWelcome(library: library, store: store, wide: wide, open: openLibrary,
                                 connect: { sheet = .connect($0) }, manage: { sheet = .sources },
                                 demo: { if let first = library.videos.first { play(first, resume: nil) } })
+                            offline
                         } else {
-                            let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 28)) : AnyLayout(VStackLayout(spacing: 20))
-                            layout {
-                                if wide {
-                                    VStack(spacing: 22) {
-                                        WatchSources(library: library, manage: { sheet = .sources }, select: browse)
-                                        WatchShortcuts(library: library, store: store, wide: true)
-                                    }.frame(width: 244)
-                                }
-                                VStack(alignment: .leading, spacing: 20) {
-                                    if let video = feed.lead {
-                                        WatchSpotlight(video: video, resume: feed.resume, library: library) {
-                                            play(video, resume: feed.resume)
-                                        }
-                                    } else {
-                                        WatchLibraryCover(name: library.selectedServer?.name ?? "片库", action: openLibrary)
-                                    }
-                                    if let error = library.error, let selected = library.selectedServer {
-                                        Label(error, systemImage: "wifi.exclamationmark").font(.footnote).foregroundStyle(.secondary)
-                                        Button("重新连接 " + selected.name) { Task { await library.refreshDirectory() } }
-                                    }
-                                    if !feed.upNext.isEmpty {
-                                        WatchShelf(title: "继续观看", videos: feed.upNext.map(\.video), library: library,
-                                                   actionTitle: "观看历史", open: { sheet = .history }, history: feed.upNext, play: play)
-                                    }
-                                    if !wide { WatchShortcuts(library: library, store: store, wide: false) }
-                                    if !feed.shelf.isEmpty {
-                                        WatchShelf(title: library.selectedID == nil ? "演示短片" : library.currentDirectoryName,
-                                                   videos: feed.shelf, library: library, actionTitle: "查看片库", open: openLibrary, play: play)
-                                    }
-                                    if !wide { WatchSources(library: library, manage: { sheet = .sources }, select: browse) }
-                                }.frame(maxWidth: .infinity, alignment: .leading)
-                            }
+                            connected(feed, wide: wide)
                         }
                         if let message = store.message ?? library.storageMessage {
                             Label(message, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(.secondary)
@@ -110,9 +90,22 @@ struct DiscoveryHomeView: View {
                 ToolbarItem(placement: .topBarTrailing) { WorkspaceSettingsButton { sheet = .settings } }
             }
             .task { await library.refreshContinueWatching() }
+            .alert("无法打开最近目录", isPresented: $visitFailed) {
+                Button("知道了", role: .cancel) {}
+            } message: { Text("来源或访问权限已改变，请从片库重新选择目录。") }
             .sheet(item: $sheet, onDismiss: finishSheet) { destination in
                 switch destination {
                 case .settings: WorkspaceSettingsSheet(library: library)
+                case .downloads:
+                    NavigationStack {
+                        DownloadsView(library: library)
+                            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { sheet = nil } } }
+                    }
+                case .lineup(let queue):
+                    WatchQueueSheet(lineup: queue, library: library) { video in
+                        pendingPlayback = selection(video, queue: queue, start: startPosition(video))
+                        sheet = nil
+                    }
                 case .connect(let kind): AddSourceView(library: library, initialKind: kind)
                 case .sources: SourcesView(library: library, onBrowse: browse)
                 case .history:
@@ -134,20 +127,94 @@ struct DiscoveryHomeView: View {
         playing = pendingPlayback
     }
 
+    @ViewBuilder private func connected(_ feed: WatchWorkspace, wide: Bool) -> some View {
+        let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 26)) : AnyLayout(VStackLayout(spacing: 18))
+        layout {
+            if wide {
+                VStack(alignment: .leading, spacing: 18) {
+                    WatchSources(library: library, manage: { sheet = .sources }, select: browse)
+                    places(stacked: true)
+                    WatchShortcuts(library: library, store: store, wide: true)
+                }.frame(width: 232)
+            }
+            VStack(alignment: .leading, spacing: 18) {
+                if let error = library.error, let selected = library.selectedServer {
+                    WatchReloadNotice(name: selected.name, error: error, date: library.directoryScanDate,
+                        reload: { Task { await library.refreshDirectory() } }, downloads: { sheet = .downloads })
+                }
+                if let video = feed.lead {
+                    let queue = library.lineup(for: video)
+                    let start = feed.resume?.finished == true ? 0 : startPosition(video)
+                    WatchSpotlight(video: video, resume: feed.resume, library: library, wide: wide,
+                        showQueue: queue.videos.count > 1 ? { sheet = .lineup(queue) } : nil,
+                        restart: { playing = selection(video, queue: queue, start: 0) },
+                        action: { playing = selection(video, queue: queue, start: start) })
+                    if !wide { WatchShortcuts(library: library, store: store, wide: false) }
+                    if library.error != nil { offline }
+                    if !queue.following.isEmpty {
+                        WatchNext(lineup: queue, library: library, showAll: { sheet = .lineup(queue) }) { next in
+                            playing = selection(next, queue: queue, start: startPosition(next))
+                        }
+                    } else if !feed.shelf.isEmpty {
+                        WatchShelf(title: library.selectedID == nil ? "演示短片" : library.currentDirectoryName,
+                                   videos: feed.shelf, library: library, actionTitle: "查看片库", open: openLibrary, play: play)
+                    }
+                } else {
+                    WatchLibraryCover(name: library.hasParent ? library.currentDirectoryName : library.selectedServer?.name ?? "片库",
+                                      action: openLibrary)
+                    if library.error != nil { offline }
+                    if let server = library.selectedServer, !library.folders.isEmpty {
+                        WatchFolderStrip(library: library, server: server, openLibrary: openLibrary)
+                    }
+                }
+                if !wide { places(stacked: false) }
+                if library.error == nil { offline }
+                if !feed.upNext.isEmpty {
+                    WatchShelf(title: "继续观看", videos: feed.upNext.map(\.video), library: library,
+                               actionTitle: "观看历史", open: { sheet = .history }, history: feed.upNext, play: play)
+                }
+                if !wide {
+                    WatchSources(library: library, manage: { sheet = .sources }, select: browse)
+                    if feed.lead == nil { WatchShortcuts(library: library, store: store, wide: false) }
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var offline: some View {
+        WatchOfflineShelf(open: { sheet = .downloads }) { video in
+            playing = DiscoveryPlayback(videos: [video], title: "离线播放", fromWatch: true)
+        }
+    }
+
+    private func places(stacked: Bool) -> some View {
+        WatchPlacesView(library: library, stacked: stacked, openLibrary: openLibrary) { place in
+            guard library.beginVisit(place) else { visitFailed = true; return }
+            openLibrary()
+        }
+    }
+
+    private func startPosition(_ video: Video) -> Double {
+        let position = library.resumePosition(video)
+        return WatchProgress.canResume(position: position, duration: video.duration) ? position : 0
+    }
+
     private func play(_ video: Video, resume: ContinueWatchingItem?) {
-        let position = resume.map { $0.finished ? 0 : library.resumePosition(video) }
-        let inDirectory = resume == nil && library.videos.contains { $0.id == video.id }
+        playing = selection(video, queue: library.lineup(for: video), start: resume?.finished == true ? 0 : startPosition(video))
+    }
+
+    private func selection(_ video: Video, queue: WatchLineup, start: Double) -> DiscoveryPlayback {
         let scope = library.scopeKey
-        let loader: (() async throws -> [Video])? = inDirectory && library.hasMore ? {
+        let loader: (() async throws -> [Video])? = queue.scope == .directory && library.hasMore ? {
             guard scope == library.scopeKey else { throw CancellationError() }
             let videos = try await library.collectPlaybackVideos { _ in }
             try Task.checkCancellation()
             guard scope == library.scopeKey else { throw CancellationError() }
             return videos
         } : nil
-        playing = DiscoveryPlayback(videos: inDirectory ? library.videos : [video],
-            title: resume == nil ? library.currentDirectoryName : "继续观看", resumeAt: position,
-            startID: video.id, loadMore: loader)
+        let title = queue.scope == .directory ? library.currentDirectoryName : video.seriesTitle ?? "继续观看"
+        return DiscoveryPlayback(videos: queue.videos, title: title, resumeAt: start,
+            startID: video.id, loadMore: loader, fromWatch: true)
     }
 
     private func browse(_ server: MediaServer?) {

@@ -104,6 +104,7 @@ struct DownloadsView: View {
 
 private struct OfflineDownloadArtwork: View {
     let entry: OfflineDownload
+    var width: CGFloat = 84
     @State private var image: UIImage?
     @Environment(\.displayScale) private var displayScale
     var body: some View {
@@ -114,9 +115,50 @@ private struct OfflineDownloadArtwork: View {
         }.task(id: entry.filename + (entry.coverRevision?.uuidString ?? "")) {
             image = nil
             guard let data = await entry.coverData() else { return }
-            let decoded = try? await ArtworkCache.shared.image(data: data, pixels: Int(84 * displayScale))
+            let decoded = try? await ArtworkCache.shared.image(data: data, pixels: Int(width * displayScale))
             guard !Task.isCancelled else { return }
             image = decoded
+        }
+    }
+}
+
+// This child alone observes download progress. Only open a verified local copy,
+// even when the originating source happens to be online again.
+struct WatchOfflineShelf: View {
+    let open: () -> Void
+    let play: (Video) -> Void
+    @State private var message: String?
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let items = DownloadStore.shared.entries.lazy.filter { $0.state == "已完成" }.prefix(6)
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 5) {
+                WorkspaceHeading(title: "离线播放", actionTitle: "全部下载", action: open)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 12) {
+                        ForEach(Array(items)) { item in
+                            Button {
+                                do {
+                                    let video = try DownloadStore.shared.offlineVideo(item.id)
+                                    message = nil
+                                    play(video)
+                                } catch { message = error.localizedDescription }
+                            } label: {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    OfflineDownloadArtwork(entry: item, width: 180)
+                                        .frame(height: 108).frame(maxWidth: .infinity)
+                                        .background(GlideTheme.panel)
+                                        .clipShape(.rect(cornerRadius: 14))
+                                    Label(item.video.title, systemImage: "arrow.down.circle.fill")
+                                        .font(.subheadline.weight(.medium)).lineLimit(2)
+                                }.frame(width: typeSize.isAccessibilitySize ? 248 : 180, alignment: .leading)
+                            }.buttonStyle(.plain).accessibilityIdentifier("watch.offline." + item.id)
+                        }
+                    }
+                }
+                if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
+            }
         }
     }
 }

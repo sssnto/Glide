@@ -75,3 +75,77 @@ enum FileVideoIndex {
         return result
     }
 }
+
+/// The strip and the player share one ordered scope. In particular, another
+/// history entry is never implicitly queued after a film.
+struct WatchLineup {
+    enum Scope: Equatable { case single, directory, series }
+    let scope: Scope
+    let videos: [Video]
+    let index: Int
+    var following: ArraySlice<Video> { videos.dropFirst(index + 1) }
+
+    init(lead: Video, directory: [Video], episodes: [String: [Video]]) {
+        if let key = ContinuousWatching.seriesKey(lead) {
+            let sameSeries = (episodes[key] ?? []).filter {
+                ContinuousWatching.seriesKey($0) == key && ($0.seasonNumber == 0) == (lead.seasonNumber == 0)
+            }
+            if let offset = sameSeries.firstIndex(where: { $0.id == lead.id }) {
+                scope = .series
+                videos = sameSeries
+                index = offset
+                return
+            }
+        } else if lead.mediaType != "Episode", !directory.isEmpty,
+                  directory.first?.sourceID == lead.sourceID,
+                  let offset = directory.firstIndex(where: { $0.id == lead.id }) {
+            scope = .directory
+            videos = directory
+            index = offset
+            return
+        }
+        scope = .single
+        videos = [lead]
+        index = 0
+    }
+}
+
+/// A small, device-local list independent of the full library snapshot.
+/// Relative local paths survive a security-scoped bookmark changing its root.
+struct WatchPlaces: Codable, Equatable {
+    private(set) var entries: [DirectoryBookmark] = []
+
+    static func accepts(_ item: DirectoryBookmark, server: MediaServer) -> Bool {
+        guard item.sourceID == server.id, item.accountID == nil || item.accountID == server.userID else { return false }
+        switch server.kind {
+        case .webDAV, .smb:
+            return item.jellyPath.isEmpty && item.localPath == nil && item.davPath.allSatisfy {
+                $0.user == nil && $0.password == nil && $0.query == nil && $0.fragment == nil &&
+                DirectoryScope.contains(root: server.address, child: $0)
+            }
+        case .local:
+            guard let relative = item.localPath else { return false }
+            return !relative.hasPrefix("/") && !relative.split(separator: "/").contains { $0 == "." || $0 == ".." }
+        case .jellyfin, .emby:
+            return item.davPath.isEmpty && item.localPath == nil
+        }
+    }
+
+    mutating func visit(_ item: DirectoryBookmark, on server: MediaServer) {
+        guard Self.accepts(item, server: server), !item.name.isEmpty else { return }
+        var clean = item
+        clean.mode = nil
+        clean.options = nil
+        if server.kind == .local { clean.davPath = [] }
+        // File sources with progress recording disabled only remember the
+        // latest location, matching the browser's existing restore behavior.
+        entries.removeAll {
+            $0.id == clean.id || ($0.sourceID == server.id && server.kind.isFileSource && server.remembersPlayback != true)
+        }
+        entries.insert(clean, at: 0)
+        entries = Array(entries.prefix(6))
+    }
+
+    mutating func forget(_ id: String) { entries.removeAll { $0.id == id } }
+    mutating func removeSource(_ id: UUID) { entries.removeAll { $0.sourceID == id } }
+}

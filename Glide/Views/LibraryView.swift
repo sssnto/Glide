@@ -161,6 +161,12 @@ struct LibraryView: View {
                         if let error = library.error {
                             VStack(alignment: .leading, spacing: 12) {
                                 Label(error, systemImage: "wifi.exclamationmark").font(.subheadline)
+                                if let date = library.directoryScanDate {
+                                    Text("上次读取 " + date.formatted(date: .abbreviated, time: .shortened))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                                Button("看已下载", systemImage: "arrow.down.circle") { sheet = .downloads }
+                                    .accessibilityIdentifier("library.offline")
                                 HStack(spacing: 12) {
                                     Button("重新加载") { Task { await library.reload() } }.buttonStyle(.bordered)
                                     Button("管理媒体源") { sheet = .sources }.buttonStyle(.borderedProminent)

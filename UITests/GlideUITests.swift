@@ -252,6 +252,12 @@ extension GlideUITests {
         attention.tap()
         XCTAssertTrue(app.navigationBars["旋转任务详情"].waitForExistence(timeout:10))
         XCTAssertFalse(app.buttons["重试未完成的视频"].exists,"Unverified commits must retain their existing safe recovery flow")
+        if app.windows.firstMatch.frame.width >= 800 && UIDevice.current.userInterfaceIdiom == .pad {
+            XCTAssertTrue(app.buttons["收起详情"].waitForExistence(timeout: 5))
+            XCTAssertTrue(attention.isHittable)
+            workspaceShot("Tasks side by side 204", app)
+            app.buttons["收起详情"].tap()
+        }
     }
     @MainActor private func openServerTasks(_ app: XCUIApplication) {
         app.launch()
@@ -4477,5 +4483,99 @@ extension GlideUITests {
         XCTAssertTrue(app.textFields["sources.smbShare"].waitForExistence(timeout: 8), app.debugDescription)
         app.buttons["取消"].firstMatch.tap()
         XCTAssertTrue(app.buttons["welcome.folder"].waitForExistence(timeout: 8))
+    }
+}
+
+extension GlideUITests {
+    @MainActor func testWatchLineupStartsRequestedVideoAndReturns() throws {
+        guard ProcessInfo.processInfo.environment["GLIDE_V2_FIXTURE"] == "1" else { throw XCTSkip("Demo bundle only") }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--glide-v2-preview", "-appAppearance", "light", "-controlsDelay", "120"]
+        app.launch()
+        let resume = app.buttons["workspace.resume.demo-0"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 20))
+        XCTAssertTrue(resume.label.contains("00:04"))
+        let favorite = app.buttons["watch.favorite"]
+        let old = favorite.label
+        favorite.tap()
+        XCTAssertTrue(favorite.wait(for: \.label, toEqual: old == "收藏视频" ? "取消收藏" : "收藏视频", timeout: 4))
+        favorite.tap()
+        workspaceShot("Watch 204", app)
+        let queue = app.navigationBars["播放队列"]
+        workspaceOpen(app.buttons["播放队列"].firstMatch, until: queue)
+        workspaceShot("Watch queue 204", app)
+        let chosen = app.buttons["watch.queue.demo-1"].firstMatch
+        XCTAssertTrue(chosen.waitForExistence(timeout: 6))
+        chosen.tap()
+        let canvas = app.otherElements["player.canvas"].firstMatch
+        clipWaitLabel(canvas, contains: "已显示画面", seconds: 25)
+        XCTAssertTrue(app.buttons["上一个视频"].exists)
+        XCTAssertTrue(app.buttons["下一个视频"].exists)
+        workspaceShot("Watch playing second", app)
+        let back = app.buttons["返回观看"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        back.tap()
+        XCTAssertTrue(resume.waitForExistence(timeout: 10))
+    }
+
+    @MainActor func testWatchRecentFolderReopensAfterRestart() throws {
+        guard ProcessInfo.processInfo.environment["GLIDE_WORKSPACE_FIXTURE"] == "1" else { throw XCTSkip("Local fixture only") }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--glide-jellyfin-fixture", "--glide-ui-audit", "-appAppearance", "light"]
+        app.launch()
+        let root = app.buttons["folder.fixture-library"]
+        let back = app.buttons["directory.back"]
+        if !root.waitForExistence(timeout: 5), back.waitForExistence(timeout: 6) { back.tap() }
+        XCTAssertTrue(root.waitForExistence(timeout: 12))
+        root.tap()
+        let videos = app.staticTexts.matching(NSPredicate(format: "label == %@", "3 个视频 · 包含子目录")).firstMatch
+        XCTAssertTrue(videos.waitForExistence(timeout: 12))
+        workspaceShot("Library directory 204", app)
+        XCTAssertTrue(back.waitForExistence(timeout: 4))
+        back.tap()
+        XCTAssertTrue(root.waitForExistence(timeout: 8))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(root.waitForExistence(timeout: 12))
+        app.buttons.matching(identifier: "观看").firstMatch.tap()
+        let place = app.buttons["watch.recent.Fixture Library"].firstMatch
+        XCTAssertTrue(place.waitForExistence(timeout: 8))
+        if !place.isHittable { app.swipeUp() }
+        workspaceShot("Watch places 204", app)
+        place.tap()
+        XCTAssertTrue(videos.waitForExistence(timeout: 10))
+        app.buttons["directory.back"].tap()
+        XCTAssertTrue(root.waitForExistence(timeout: 10))
+    }
+}
+
+extension GlideUITests {
+    @MainActor func testSourceRetryKeepsOtherTaskResults() async throws {
+        guard ProcessInfo.processInfo.environment["GLIDE_WORKSPACE_FIXTURE"] == "1" else { throw XCTSkip("Local fixture only") }
+        func outage(_ enabled: Bool) async throws {
+            var req = URLRequest(url: URL(string: "http://127.0.0.1:8768/debug/task-outage")!)
+            req.httpMethod = "POST"
+            req.httpBody = try JSONEncoder().encode(["enabled": enabled])
+            let (_, response) = try await URLSession.shared.data(for: req)
+            XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 204)
+        }
+        try await outage(true)
+        let app = XCUIApplication()
+        app.launchArguments = ["--glide-jellyfin-fixture", "--glide-ui-audit", "-appAppearance", "light"]
+        openServerTasks(app)
+        let retry = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "tasks.retry.")).firstMatch
+        let failed = retry.waitForExistence(timeout: 18)
+        try await outage(false)
+        XCTAssertTrue(failed)
+        guard failed else { return }
+        let active = app.buttons["workspace.rotation.00000000-0000-0000-0000-000000000001"]
+        XCTAssertTrue(active.waitForExistence(timeout: 6))
+        workspaceShot("Source failure 204", app)
+        retry.tap()
+        XCTAssertTrue(retry.waitForNonExistence(timeout: 12))
+        XCTAssertTrue(active.exists)
+        workspaceShot("Source recovered 204", app)
     }
 }

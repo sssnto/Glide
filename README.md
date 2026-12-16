@@ -2,9 +2,9 @@
 
 Glide 是 iPhone 与 iPad 上的 SwiftUI 私人媒体播放器，连接本地视频、Jellyfin、Emby、SMB 和 WebDAV，提供系统与兼容播放、统一搜索、离线行程、精彩片段和方向整理。
 
-当前工程版本为 **2.0.3（3）**。工作区重构沿用 iOS 17 起的兼容范围和原有数据格式，保留双内核、来源、离线与服务器整理能力。版本号对应本地工程，实际上架状态以商店为准。
+当前工程版本为 **2.0.4（4）**。工作区重构沿用 iOS 17 起的兼容范围和原有数据格式，保留双内核、来源、离线与服务器整理能力。版本号对应本地工程，实际上架状态以商店为准。
 
-[2.0.3 重构与封面回归验证](Docs/Testing/Glide-2.0.3-Refactor/README.md) · [iPhone 首次连接](Docs/Testing/Glide-2.0.3-Refactor/phone_final.jpg) · [iPad 布局](Docs/Testing/Glide-2.0.3-Refactor/pad_final.jpg)
+[2.0.4 观看、目录和任务实测](Docs/Testing/Glide-2.0.4-Watch/README.md) · [2.0.3 重构与封面回归验证](Docs/Testing/Glide-2.0.3-Refactor/README.md) · [iPhone 首次连接](Docs/Testing/Glide-2.0.3-Refactor/phone_final.jpg) · [iPad 布局](Docs/Testing/Glide-2.0.3-Refactor/pad_final.jpg)
 
 [官网](https://glide.sssnto.cn/) · [支持](https://glide.sssnto.cn/support.html) · [隐私政策](https://glide.sssnto.cn/privacy.html) · [App Store](https://apps.apple.com/app/id6814679647)
 
@@ -22,9 +22,11 @@ Glide 是 iPhone 与 iPad 上的 SwiftUI 私人媒体播放器，连接本地视
 
 ## 当前工作区
 
-- **观看**优先展示可播放的一项内容，其他可见视频去重。按时间选片、私人频道和链接播放集中在首屏。
+- **观看**显示续播位置、剩余时长和接下来的视频。可直接选播队列中的任意一项，长按主卡可从头播放。支持查看最近目录和离线播放，保留按时间选片、私人频道和链接播放。
+- **最近目录**在本机保存最近成功打开的 6 个子目录。长按可从列表移除。文件来源关闭播放记录时仅保留该来源的上次位置，删除来源会移除对应的最近目录。
+- **iPad** 在宽度足够时显示片库来源侧栏，服务器任务可并排查看详情。窄窗口和辅助大字号使用单栏。
 - **片库**支持网格与列表切换。文件切换来源后就能看到读取状态，电影和剧集保留作品详情及原位勾选。
-- **收藏**保留视频、历史、片段集、时刻与离线入口。**任务**可直接点按进行中或需处理的计数筛选。
+- **收藏**保留视频、历史、片段集、时刻与离线入口。**任务**可直接点按进行中或需处理的计数筛选，单个来源更新失败时可单独重试。
 - **播放器**会根据可用宽度排列控件，跳转秒数跟随设置。系统外观、深色模式和辅助字号继续可用。
 
 ## 2.0 历史设计与验收

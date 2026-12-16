@@ -107,12 +107,22 @@ struct FileActionBatch: Codable, Identifiable {
 struct FileManagementFailure: LocalizedError {
     let code: String
     init(_ code: String) { self.code = code }
+
+    // A proxy can return a bare response. A 5xx must not discard a pending write.
+    init(status: Int, responseCode: String?) {
+        if status >= 500 || [408, 429].contains(status) { code = "server_unavailable" }
+        else if let responseCode, !responseCode.isEmpty { code = responseCode }
+        else if [401, 403].contains(status) { code = "permission_denied" }
+        else if [404, 405].contains(status) { code = "plugin_missing" }
+        else { code = "invalid_response" }
+    }
     var errorDescription: String? { Self.message(code) }
     static func message(_ code: String) -> String {
         switch code {
         case "plugin_missing", "protocol_unsupported": "请将 Glide Toolkit 更新至 1.2.0 或更新版本。"
         case "file_management_disabled", "permission_denied": "请让管理员在 Glide Toolkit 设置开启家庭视频文件整理，并单独授权当前用户。"
         case "server_preparing": "服务器正在恢复任务，请稍后重试。"
+        case "server_unavailable": "服务器暂时无法处理请求，请稍后刷新任务状态。"
         case "invalid_batch": "每批选择 1–500 个家庭视频，移动前请选择目标目录。"
         case "destination_exists", "atomic_publish_17": "目标目录已有同名文件，已保留两边文件，不会覆盖。"
         case "same_directory": "视频已经位于这个目录。"

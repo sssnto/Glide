@@ -41,7 +41,7 @@ struct WatchShortcuts: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let stacked = wide || typeSize.isAccessibilitySize
+        let stacked = wide || typeSize >= .xxLarge
         let layout = stacked ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
         layout {
             NavigationLink { TimePickView(library: library, store: store) } label: {
@@ -54,7 +54,9 @@ struct WatchShortcuts: View {
             NavigationLink { StreamLinksView(library: library) } label: {
                 ShortcutLabel(symbol: "link", title: "链接播放", detail: "网址或 STRM 文件", stacked: stacked)
             }.accessibilityIdentifier("workspace.links")
-        }.buttonStyle(.plain)
+        }
+        .buttonStyle(.plain)
+        .background(stacked ? Color.clear : GlideTheme.panel, in: .rect(cornerRadius: 18))
     }
 }
 
@@ -79,8 +81,8 @@ private struct ShortcutLabel: View {
             }
         }
         .padding(.horizontal, stacked ? 14 : 4).padding(.vertical, 12)
-        .frame(maxWidth: .infinity, minHeight: stacked ? 77 : 82)
-        .background(GlideTheme.panel, in: .rect(cornerRadius: 17))
+        .frame(maxWidth: .infinity, minHeight: stacked ? 70 : 64)
+        .background(stacked ? GlideTheme.panel : Color.clear, in: .rect(cornerRadius: 17))
         .contentShape(.rect).accessibilityElement(children: .combine)
     }
 }
@@ -94,6 +96,9 @@ struct WatchSources: View {
         VStack(alignment: .leading, spacing: 6) {
             WorkspaceHeading(title: "媒体来源", actionTitle: "管理", action: manage)
             VStack(spacing: 0) {
+                if library.servers.isEmpty {
+                    Button("连接媒体来源", systemImage: "plus", action: manage).frame(maxWidth: .infinity, minHeight: 54)
+                }
                 ForEach(library.servers) { server in
                     Button { select(server) } label: {
                         HStack(spacing: 14) {
@@ -101,12 +106,12 @@ struct WatchSources: View {
                                 .frame(width: 44, height: 44).background(GlideTheme.accent.opacity(0.09), in: .rect(cornerRadius: 12))
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(server.name).font(.headline).lineLimit(2)
-                                Text(server.kind.title).font(.caption).foregroundStyle(.secondary)
+                                Text(server.kind.title + (library.selectedID == server.id ? " · 当前" : ""))
+                                    .font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 4)
-                            if library.selectedID == server.id { Text("当前").font(.caption.bold()).foregroundStyle(GlideTheme.accent) }
                             Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
-                        }.padding(.vertical, 12).contentShape(.rect)
+                        }.multilineTextAlignment(.leading).padding(.vertical, 12).contentShape(.rect)
                     }.buttonStyle(.plain).accessibilityIdentifier("workspace.source." + server.id.uuidString)
                     if server.id != library.servers.last?.id { Divider().padding(.leading, 58) }
                 }

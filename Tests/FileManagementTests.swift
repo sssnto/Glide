@@ -3,6 +3,14 @@ import Testing
 @testable import GlideCore
 
 struct FileManagementTests {
+    @Test func temporaryFailuresCannotBeTreatedAsRevokedAccess() {
+        for status in [408,429,500,502,503,504] {
+            #expect(FileManagementFailure(status: status, responseCode: nil).code == "server_unavailable")
+        }
+        #expect(FileManagementFailure(status: 401, responseCode: nil).code == "permission_denied")
+        #expect(FileManagementFailure(status: 404, responseCode: nil).code == "plugin_missing")
+        #expect(FileManagementFailure(status: 409, responseCode: "file_changed").code == "file_changed")
+    }
     private func item(_ id: String) -> FileActionItem { FileActionItem(itemId: id, mediaSourceId: id + "-source", expectedVersion: "v1", title: id) }
     @Test func moveRequiresExplicitDestination() {
         let request = FileActionRequest(requestId: UUID(), operation: .move, items: [item("a")])

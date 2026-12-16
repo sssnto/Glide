@@ -15,7 +15,10 @@ final class LibraryStore {
     var selectedID: UUID?
     private(set) var rotationIDs: [String] = []
     var videos: [Video] = [] {
-        didSet { rotationIDs = selectedServer?.kind == .jellyfin ? videos.compactMap(\.remoteID) : [] }
+        didSet {
+            cachedLineup = nil
+            rotationIDs = selectedServer?.kind == .jellyfin ? videos.compactMap(\.remoteID) : []
+        }
     }
     var directories: [DAVEntry] = []
     var path: [URL] = []
@@ -46,6 +49,12 @@ final class LibraryStore {
     private(set) var scannedVideoCount = 0
     private(set) var scanStopped = false
     private(set) var directoryScanDate: Date?
+    private(set) var watchPlaces = WatchPlaces() {
+        didSet {
+            guard watchPlaces != oldValue, let data = try? JSONEncoder().encode(watchPlaces) else { return }
+            UserDefaults.standard.set(data, forKey: "watch.recent.v1")
+        }
+    }
     @ObservationIgnored private let directoryCache: DirectoryListingCache
     @ObservationIgnored private var directoryScanTask: Task<Void,Never>?
     func cancelDirectoryScan() {
@@ -83,7 +92,19 @@ final class LibraryStore {
     private var contentsKey: String?
     @ObservationIgnored var browserPositions: [String: String] = [:]
     private var snapshotKey: String { scopeKey + ":" + folderSort.rawValue + ":" + (selectedServer?.userID ?? "dav") }
-    private(set) var episodeCatalog: [String: [Video]] = [:]
+    private(set) var episodeCatalog: [String: [Video]] = [:] {
+        didSet { cachedLineup = nil }
+    }
+    @ObservationIgnored private var cachedLineup: (lead: Video, value: WatchLineup)?
+
+    func lineup(for lead: Video) -> WatchLineup {
+        // Read both observable inputs even on a hit. Arrays share storage until mutated.
+        let directory = videos, catalog = episodeCatalog
+        if let cachedLineup, cachedLineup.lead == lead { return cachedLineup.value }
+        let result = WatchLineup(lead: lead, directory: directory, episodes: catalog)
+        cachedLineup = (lead, result)
+        return result
+    }
     private var snapshotStore: RecoverableStore<LibrarySnapshot> {
         let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
 #if DEBUG
@@ -149,6 +170,14 @@ final class LibraryStore {
         } catch {
             storageBlocked = true
             storageMessage = "本机数据无法读取，已保留原文件和旧版记录。请勿卸载应用，可向支持反馈。"
+        }
+        if let data = UserDefaults.standard.data(forKey: "watch.recent.v1"),
+           let places = try? JSONDecoder().decode(WatchPlaces.self, from: data) {
+            for item in places.entries.reversed() {
+                if let server = servers.first(where: { $0.id == item.sourceID }) {
+                    watchPlaces.visit(item, on: server)
+                }
+            }
         }
         selectedID = UserDefaults.standard.string(forKey: "selectedServer").flatMap(UUID.init(uuidString:))
         if !servers.contains(where: { $0.id == selectedID }) { selectedID = nil }
@@ -291,6 +320,7 @@ final class LibraryStore {
         episodeCatalog = episodeCatalog.filter { !$0.key.hasPrefix(server.id.uuidString + ":") }
         Task { await MediaCache.shared.clear(server: server); await ArtworkCache.shared.clear() }
         bookmarks.removeAll { $0.sourceID == server.id }
+        watchPlaces.removeSource(server.id)
         directoryPreferences = directoryPreferences.filter { !$0.key.hasPrefix(server.id.uuidString + ":") }
         folderSortPreferences = folderSortPreferences.filter { !$0.key.hasPrefix(server.id.uuidString + ":") }
         Credentials.delete(server.id)
@@ -466,6 +496,8 @@ final class LibraryStore {
                 }
             }
             contentsKey = snapshotKey
+            if server.kind != .webDAV { directoryScanDate = Date() }
+            recordVisit()
             remember(videos)
             if server.kind == .webDAV { refreshArtworkAfterFileChange() }
             recordDirectoryEvent("scan-complete")
@@ -524,7 +556,7 @@ final class LibraryStore {
         if let snapshot = snapshots[snapshotKey] {
             loadID = UUID(); loading = false; loadingMore = false
             apply(snapshot);error=nil;scanStopped=false
-            contentsKey = snapshotKey;recordDirectoryEvent("memory-hit");return
+            contentsKey = snapshotKey;recordVisit();recordDirectoryEvent("memory-hit");return
         }
         if let server=selectedServer,server.kind == .webDAV {
             let generation=UUID();loadID=generation
@@ -536,7 +568,7 @@ final class LibraryStore {
                 videos = result
                 directories=cached.directories;folders=[];total=videos.count;nextIndex=0;folderNextIndex=0;folderTotal=0
                 directoryScanDate=cached.date;scannedVideoCount=videos.count;scanStopped=false;loading=false;loadingMore=false;error=nil;contentsKey=key
-                recordDirectoryEvent("disk-hit");return
+                recordVisit();recordDirectoryEvent("disk-hit");return
             }
             guard !Task.isCancelled, generation == loadID, key == snapshotKey else { return }
         }
@@ -653,6 +685,47 @@ final class LibraryStore {
         browseOptions = directoryPreferences[locationKey] ?? BrowseOptions()
         folderSort = folderSortPreferences[locationKey] ?? .nameAscending
     }
+    private func recordVisit() {
+        guard let server = selectedServer, hasParent else { return }
+        var local: String?
+        if server.kind == .local {
+            guard let url = path.last,
+                  let relative = try? LocalMediaIdentity.relativePath(root: server.address, file: url) else { return }
+            local = relative
+        }
+        let item = DirectoryBookmark(sourceID: server.id, name: currentDirectoryName, jellyPath: jellyPath,
+                                     davPath: local == nil ? path : [], accountID: server.userID, localPath: local)
+        if watchPlaces.entries.first != item { watchPlaces.visit(item, on: server) }
+    }
+
+    func forgetVisit(_ id: String) { watchPlaces.forget(id) }
+
+    // Set the destination in one step. The browser owns loading and cancellation.
+    func beginVisit(_ item: DirectoryBookmark) -> Bool {
+        guard let server = servers.first(where: { $0.id == item.sourceID }),
+              WatchPlaces.accepts(item, server: server) else { return false }
+        if server.kind == .local, let relative = item.localPath,
+           (try? LocalMediaIdentity.fileURL(root: server.address, relativePath: relative)) == nil { return false }
+        if selectedID == server.id && locationKey == item.id && error == nil {
+            recordVisit()
+            return true
+        }
+        selectLocation(item, server: server)
+        clearContents()
+        return true
+    }
+
+    private func selectLocation(_ item: DirectoryBookmark, server: MediaServer) {
+        retainContents()
+        selectedID = server.id
+        jellyPath = server.kind.isCatalogSource ? item.jellyPath : []
+        path = server.kind.isFileSource ? item.davPath : []
+        if server.kind == .local { path = localAncestors(item.localPath ?? "", root: server.address) }
+        UserDefaults.standard.set(server.id.uuidString, forKey: "selectedServer")
+        saveLocation()
+        restoreBrowseOptions()
+    }
+
     func toggleDirectoryPin() {
         guard canPinDirectory, let sourceID = selectedID else { return }
         if isDirectoryPinned { bookmarks.removeAll { $0.id == locationKey } }
@@ -674,19 +747,13 @@ final class LibraryStore {
         guard let server = servers.first(where: { $0.id == bookmark.sourceID }) else {
             error = "此固定目录的媒体来源已移除。"; return false
         }
-        if server.kind == .webDAV && !bookmark.davPath.allSatisfy({ DirectoryScope.contains(root: server.address, child: $0) }) {
+        if (server.kind == .webDAV || server.kind == .smb) && !bookmark.davPath.allSatisfy({ DirectoryScope.contains(root: server.address, child: $0) }) {
             error = "固定目录超出了此来源的访问范围。"; return false
         }
         guard bookmark.accountID == nil || bookmark.accountID == server.userID else {
             error = "此常用目录属于之前的账号，请重新选择目录。"; return false
         }
-        retainContents()
-        selectedID = server.id
-        jellyPath = server.kind.isCatalogSource ? bookmark.jellyPath : []
-        path = server.kind == .webDAV ? bookmark.davPath : []
-        if server.kind == .local { path = localAncestors(bookmark.localPath ?? "", root: server.address) }
-        UserDefaults.standard.set(server.id.uuidString, forKey: "selectedServer")
-        saveLocation(); restoreBrowseOptions()
+        selectLocation(bookmark, server: server)
         if let options = bookmark.options { browseOptions = options; directoryPreferences[locationKey] = options }
         if let mode = bookmark.mode { UserDefaults.standard.set(mode.rawValue, forKey: "playbackMode") }
         persistDirectorySettings(); clearContents(); await restoreOrReload()
@@ -782,6 +849,10 @@ final class LibraryStore {
     func removeStreamLinkRecords(_ videoID: String) {
         personalVideos[videoID] = nil; favorites.remove(videoID); positions[videoID] = nil; progressSnapshots[videoID] = nil
         persist()
+    }
+    func watchVideo(_ video: Video) -> Video {
+        guard video.artwork == nil else { return video }
+        return resolved(video)
     }
     private func resolved(_ video: Video) -> Video {
         var result = video
@@ -906,6 +977,9 @@ extension LibraryStore {
             if let previous { try Credentials.save(previous, for: original.id) }
             else { Credentials.delete(original.id) }
             throw MediaError.message(storageMessage ?? "来源未能保存。")
+        }
+        if original.remembersPlayback == true, candidate.kind.isFileSource, candidate.remembersPlayback != true {
+            watchPlaces.removeSource(candidate.id)
         }
         snapshots = snapshots.filter { !$0.key.hasPrefix(original.id.uuidString + ":") }
         browserPositions = browserPositions.filter { !$0.key.hasPrefix(original.id.uuidString + ":") }

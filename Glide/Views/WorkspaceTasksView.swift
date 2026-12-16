@@ -1,8 +1,71 @@
 import SwiftUI
 
+enum WorkspaceDetail: Identifiable {
+    case rotation(WorkspaceRotationTask)
+    case files(WorkspaceFileTask)
+
+    var id: String {
+        switch self {
+        case .rotation(let task): "rotation." + task.id
+        case .files(let task): "files." + task.id
+        }
+    }
+
+    var server: MediaServer {
+        switch self {
+        case .rotation(let task): task.server
+        case .files(let task): task.server
+        }
+    }
+
+    @ViewBuilder func view(_ library: LibraryStore) -> some View {
+        switch self {
+        case .rotation(let task): RotationBatchDetail(library: library, server: task.server, initial: task.batch)
+        case .files(let task): FileActionDetailView(library: library, server: task.server, initial: task.batch)
+        }
+    }
+}
+
+struct WorkspaceTaskRoot: View {
+    let library: LibraryStore
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var detail: WorkspaceDetail?
+
+    var body: some View {
+        GeometryReader { proxy in
+            let wide = proxy.size.width >= 800 && sizeClass == .regular && !typeSize.isAccessibilitySize
+            HStack(spacing: 0) {
+                NavigationStack {
+                    WorkspaceTasksView(library: library, inspect: wide ? { detail = $0 } : nil, selected: detail?.id)
+                }
+                .frame(width: wide && detail != nil ? min(480, proxy.size.width * 0.48) : nil)
+                if wide, let detail, library.servers.contains(detail.server) {
+                    Divider()
+                    NavigationStack {
+                        detail.view(library)
+                            .toolbar {
+                                ToolbarItem(placement: .confirmationAction) {
+                                    Button("收起详情") { self.detail = nil }
+                                }
+                            }
+                    }.id(detail.id)
+                }
+            }
+            .padding(.top, wide && detail != nil ? WorkspaceTabInset.height : 0)
+            .onChange(of: wide) { _, expanded in if !expanded { detail = nil } }
+            .onChange(of: library.servers) { _, servers in
+                if let detail, !servers.contains(detail.server) { self.detail = nil }
+            }
+        }
+    }
+}
+
 /// A cross-source, read-only overview. Mutating queue actions stay in the existing detail flow.
 struct WorkspaceTasksView:View {
     let library:LibraryStore
+    var inspect: ((WorkspaceDetail) -> Void)?
+    var selected: String?
     @State private var downloads=DownloadStore.shared
     @State private var feed = WorkspaceTaskFeed()
     @State private var filter=WorkspaceTaskFilter.active
@@ -42,12 +105,28 @@ struct WorkspaceTasksView:View {
                     NavigationLink { FileActionHistoryView(library: library, server: server) } label: {
                         Label {
                             HStack {
-                                Text("文件整理")
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("文件整理")
+                                    if let date = feed.status[server.id]?.lastSuccess {
+                                        Text("上次更新 " + date.formatted(date: .omitted, time: .standard))
+                                            .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                                    }
+                                }
                                 Spacer()
                                 Text(server.name).font(.subheadline).lineLimit(1).foregroundStyle(.secondary)
                             }
                         } icon: { Image(systemName: "folder.badge.gearshape") }
                     }.accessibilityIdentifier("workspace.files." + server.id.uuidString)
+                    if let status = feed.status[server.id], !status.failures.isEmpty {
+                        HStack {
+                            Label(server.name + " 的" + status.failures.joined(separator: "、") + "任务暂未更新",
+                                  systemImage: "wifi.exclamationmark").font(.footnote).foregroundStyle(.secondary)
+                            Spacer()
+                            Button("重试") { Task { await feed.retry(server, library: library) } }
+                                .buttonStyle(.bordered).disabled(feed.inFlight[server.id] != nil)
+                                .accessibilityIdentifier("tasks.retry." + server.id.uuidString)
+                        }
+                    }
                 }
             }
             Section {
@@ -55,7 +134,7 @@ struct WorkspaceTasksView:View {
                     ForEach(WorkspaceTaskFilter.allCases) { value in Text(value.rawValue).tag(value) }
                 }.pickerStyle(.segmented).listRowBackground(Color.clear).listRowInsets(EdgeInsets(top:4,leading:0,bottom:4,trailing:0))
             }
-            if downloadTasks.isEmpty && rotationTasks.isEmpty && fileTasks.isEmpty && !feed.refreshing {
+            if downloadTasks.isEmpty && rotationTasks.isEmpty && fileTasks.isEmpty && !feed.refreshing && !feed.hasFailures {
                 Section {
                     ContentUnavailableView(filter == .active ? "当前没有进行中的任务":filter == .attention ? "当前没有待处理任务":"还没有任务",systemImage:filter == .attention ? "checkmark.circle":"tray",description:Text("下载、服务器旋转和文件整理任务会集中显示在这里。"))
                 }.listRowBackground(Color.clear)
@@ -71,7 +150,7 @@ struct WorkspaceTasksView:View {
             if !rotationTasks.isEmpty {
                 Section("服务器旋转 · \(rotationTasks.count)") {
                     ForEach(rotationTasks) { task in
-                        NavigationLink { RotationBatchDetail(library:library,server:task.server,initial:task.batch) } label: {
+                        taskLink(.rotation(task)) {
                             WorkspaceRotationRow(task:task)
                         }.accessibilityIdentifier("workspace.rotation."+task.batch.batchId.uuidString)
                     }
@@ -80,7 +159,7 @@ struct WorkspaceTasksView:View {
             if !fileTasks.isEmpty {
                 Section("服务器文件整理 · \(fileTasks.count)") {
                     ForEach(fileTasks) { task in
-                        NavigationLink { FileActionDetailView(library:library,server:task.server,initial:task.batch) } label: {
+                        taskLink(.files(task)) {
                             VStack(alignment:.leading,spacing:4) {
                                 Text(task.server.name).font(.caption).foregroundStyle(.secondary)
                                 FileActionSummary(batch:task.batch)
@@ -88,9 +167,6 @@ struct WorkspaceTasksView:View {
                         }.accessibilityIdentifier("workspace.fileBatch."+task.batch.id.uuidString)
                     }
                 }
-            }
-            if !feed.errors.isEmpty {
-                Section("连接状态") { ForEach(Array(feed.errors.enumerated()), id: \.offset) { _, message in Text(message).font(.footnote).foregroundStyle(.secondary) } }
             }
             if let message=downloads.storageError { Section { Text(message).font(.footnote).foregroundStyle(.secondary) } }
         }.listSectionSpacing(16).scrollContentBackground(.hidden).background(GlideTheme.background).navigationTitle("任务").navigationBarTitleDisplayMode(.inline)
@@ -104,6 +180,18 @@ struct WorkspaceTasksView:View {
                 guard visible, phase == .active else { return }
                 await feed.poll(library: library)
             }
+    }
+
+    @ViewBuilder private func taskLink<Label: View>(_ item: WorkspaceDetail, @ViewBuilder label: () -> Label) -> some View {
+        if let inspect {
+            Button { inspect(item) } label: {
+                HStack { label(); Spacer(minLength: 2); Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary) }
+                    .contentShape(.rect)
+            }.buttonStyle(.plain)
+                .listRowBackground(selected == item.id ? GlideTheme.accent.opacity(0.13) : GlideTheme.panel)
+        } else {
+            NavigationLink { item.view(library) } label: { label() }
+        }
     }
 
     private func metric(_ target: WorkspaceTaskFilter, value: Int, symbol: String) -> some View {

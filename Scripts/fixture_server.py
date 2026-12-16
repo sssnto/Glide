@@ -148,6 +148,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path = urlsplit(self.path).path
         data = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))) or '{}')
+        if workspace_fixture and path == '/debug/task-outage' and self.client_address[0] == '127.0.0.1':
+            metrics['fail_file_tasks'] = bool(data.get('enabled'))
+            return self.send(204)
         if workspace_fixture and path == '/debug/reset-cleanup' and self.client_address[0] == '127.0.0.1':
             with cleanup_lock:
                 cleanup_items[:] = cleanup_samples
@@ -274,6 +277,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.send(200,json.dumps(dict(items=items[:1],skipped=0,verifiedRotation=True,next=items[0]['id'] if len(items)>1 else None)).encode())
                     return self.send(200,json.dumps(dict(items=cleanup_items,skipped=0,verifiedRotation=True)).encode())
             if path.endswith('/FileManagement/Capabilities'):
+                if metrics.get('fail_file_tasks'): return self.send(503)
                 return self.send(200,json.dumps(dict(protocolVersion=1,pluginVersion='1.3.0.0',available=True,ready=True,maximumItems=500,softDelete=True,sameLibraryOnly=True)).encode())
             if path.endswith('/FileManagement/Batches'): return self.send(200,b'[]')
             if path.endswith('/Capabilities'):

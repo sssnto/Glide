@@ -86,3 +86,67 @@ extension WatchWorkspaceTests {
         #expect(library.positions["v"] == nil && library.personalVideos["v"] == nil)
     }
 }
+
+extension WatchWorkspaceTests {
+    @Test func lineupKeepsCurrentPositionAndDoesNotQueueUnrelatedHistory() {
+        let items = ["a","b","c","d"].map(video)
+        let feed = WatchLineup(lead: items[1], directory: items, episodes: [:])
+        #expect(feed.scope == .directory)
+        #expect(feed.following.map(\.id) == ["c","d"])
+        #expect(feed.videos[feed.index] == items[1])
+        let isolated = WatchLineup(lead: video("other"), directory: items, episodes: [:])
+        #expect(isolated.scope == .single && isolated.following.isEmpty)
+        #expect(WatchLineup(lead: items[3], directory: items, episodes: [:]).following.isEmpty)
+    }
+
+    @Test func episodesDoNotIncludeExtrasOrAnotherServer() throws {
+        let source = UUID()
+        func episode(_ id: String, _ season: Int = 1, _ server: UUID? = nil) -> Video {
+            Video(id: id, title: id, subtitle: "", sourceID: server ?? source, mediaType: "Episode", seriesID: "show", seasonNumber: season)
+        }
+        let lead = episode("one")
+        let key = try #require(ContinuousWatching.seriesKey(lead))
+        let catalog = [key: [episode("first special",0),lead,episode("other",1,UUID()),episode("two"),episode("extra",0)]]
+        let lineup = WatchLineup(lead: lead, directory: [lead, video("film")], episodes: catalog)
+        #expect(lineup.scope == .series && lineup.following.map(\.id) == ["two"])
+        let specials = WatchLineup(lead: episode("first special",0), directory: [], episodes: catalog)
+        #expect(specials.following.map(\.id) == ["extra"])
+        #expect(WatchLineup(lead: lead, directory: [lead,video("film")], episodes: [:]).scope == .single)
+    }
+
+    @Test func recentDirectoriesAreBoundedReorderableAndAccountScoped() throws {
+        var source = MediaServer(name: "Test", kind: .jellyfin, address: URL(string: "https://example.invalid")!, username: "", userID: "one")
+        func entry(_ name: String) -> DirectoryBookmark {
+            DirectoryBookmark(sourceID: source.id, name: name, jellyPath: [.init(id: name, name: name)], davPath: [], mode: .random, accountID: "one")
+        }
+        var places = WatchPlaces()
+        for i in 1...9 { places.visit(entry(String(i)), on: source) }
+        places.visit(entry("6"), on: source)
+        #expect(places.entries.map(\.name) == ["6","9","8","7","5","4"])
+        #expect(places.entries.first?.mode == nil)
+        let data = try JSONEncoder().encode(places)
+        #expect(try JSONDecoder().decode(WatchPlaces.self, from: data) == places)
+        source.userID = "two"
+        #expect(!WatchPlaces.accepts(entry("6"), server: source))
+        places.forget(entry("9").id)
+        #expect(places.entries.count == 5)
+        places.removeSource(source.id)
+        #expect(places.entries.isEmpty)
+    }
+
+    @Test func networkPlacesValidateRootsAndRespectFilePrivacy() {
+        for kind in [SourceKind.smb, .webDAV] {
+            let scheme = kind == .smb ? "smb" : "https"
+            let root = URL(string: scheme + "://example.invalid/media/")!
+            let server = MediaServer(name: "Share", kind: kind, address: root, username: "")
+            var places = WatchPlaces()
+            for path in ["media/a","media/b","other/c","media/b?token=secret"] {
+                let url = URL(string: scheme + "://example.invalid/" + path)!
+                let item = DirectoryBookmark(sourceID: server.id, name: url.lastPathComponent, jellyPath: [], davPath: [url])
+                places.visit(item, on: server)
+            }
+            #expect(places.entries.map(\.name) == ["b"])
+            #expect(places.entries.first?.davPath.last?.query == nil)
+        }
+    }
+}
