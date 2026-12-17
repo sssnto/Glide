@@ -38,6 +38,47 @@ actor MediaCache {
         server.id.uuidString + "-" + server.kind.rawValue + "-" + (server.userID ?? "dav")
     }
 
+    // Revision-addressed images survive catalog invalidation. Both the small
+    // per-folder reference and the shared JPEG still count toward the disk cap.
+    static func rotationScope(_ server: MediaServer) -> String {
+        "rotation-" + scope(server)
+    }
+
+    private func coverKey(_ server: MediaServer, _ folder: MediaFolder) -> String {
+        ["folder-cover-v1", server.address.absoluteString, folder.id, folder.primaryImageTag ?? ""]
+            .joined(separator: "\u{0}")
+    }
+
+    func savedCover(server: MediaServer, folder: MediaFolder) -> FolderRotationCover? {
+        guard server.kind == .jellyfin, folder.checksRotationCover,
+              let bytes = cachedData(scope: Self.rotationScope(server), key: coverKey(server, folder), ttl: .infinity),
+              let cover = try? JSONDecoder().decode(FolderRotationCover.self, from: bytes),
+              cover.folderId == folder.id, cover.valid else { return nil }
+        return cover
+    }
+
+    /// A successful empty lookup revokes the previous association. A timeout
+    /// must leave it untouched. Never persist a URL or authentication header.
+    func updateCover(_ cover: FolderRotationCover?, server: MediaServer, folder: MediaFolder, epoch: Int) {
+        let scope = Self.rotationScope(server)
+        guard !Task.isCancelled, server.kind == .jellyfin, folder.checksRotationCover,
+              self.epoch(scope: scope) == epoch else { return }
+        let key = coverKey(server, folder)
+        if let cover {
+            guard cover.valid, cover.folderId == folder.id, savedCover(server: server, folder: folder) != cover,
+                  let data = try? JSONEncoder().encode(cover) else { return }
+            try? store(data, scope: scope, key: key)
+        } else if savedCover(server: server, folder: folder) != nil {
+            discard(scope: scope, key: key)
+        }
+    }
+
+    func discard(scope: String, key: String, matching data: Data? = nil) {
+        if let data, cachedData(scope: scope, key: key, ttl: .infinity) != data { return }
+        memory.removeObject(forKey: (scope + ":" + key) as NSString)
+        try? FileManager.default.removeItem(at: file(scope: scope, key: key))
+    }
+
     private func file(scope: String, key: String) -> URL {
         let hash = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
         return root.appendingPathComponent(scope).appendingPathComponent(hash)
@@ -98,11 +139,15 @@ actor MediaCache {
     /// Keep disk contents, authentication epochs and in-flight reads intact.
     func discardMemory() { memory.removeAllObjects() }
 
-    func clear(server: MediaServer) {
-        let scope = Self.scope(server)
+    func clear(server: MediaServer, preservingRotationCovers: Bool = false) {
+        clear(scope: Self.scope(server))
+        if !preservingRotationCovers { clear(scope: Self.rotationScope(server)) }
+        memory.removeAllObjects()
+    }
+
+    private func clear(scope: String) {
         versions[scope, default: 0] += 1
         for (id, task) in flights where id.scope == scope { task.cancel() }
-        memory.removeAllObjects()
         try? FileManager.default.removeItem(at: root.appendingPathComponent(scope))
     }
 

@@ -4843,12 +4843,55 @@ extension GlideUITests {
         workspaceShot(indexed ? "Historical folder index" : "Legacy rotated folder", app)
         XCTAssertTrue(isPortrait(folder))
         XCTAssertFalse(isPortrait(locked))
-        let (data, _) = try await URLSession.shared.data(from: URL(string:"http://127.0.0.1:8768/debug/metrics")!)
-        let metrics = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String:Any])
-        if indexed {
-            XCTAssertGreaterThan(metrics["historyLookups"] as? Int ?? 0, 0)
-            XCTAssertGreaterThan(metrics["/mock/jellyfin/GlideToolkit/Items/historic/RotationPreview"] as? Int ?? 0, 0)
+        func counts() async throws -> (lookups: Int, previews: Int, originals: Int) {
+            let (data, _) = try await URLSession.shared.data(from: URL(string:"http://127.0.0.1:8768/debug/metrics")!)
+            let metrics = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String:Any])
+            let item = indexed ? "historic" : "demo2"
+            return (metrics[indexed ? "historyLookups" : "coverChecks"] as? Int ?? 0,
+                    metrics["/mock/jellyfin/GlideToolkit/Items/\(item)/RotationPreview"] as? Int ?? 0,
+                    metrics["/mock/jellyfin/Items/fixture-parent/Images/Primary"] as? Int ?? 0)
         }
+        if indexed {
+            let initial = try await counts()
+            revealLibraryAction("directory.refresh", in: app)
+            app.buttons["directory.refresh"].tap()
+            let until = Date().addingTimeInterval(8)
+            var refreshed = try await counts()
+            while refreshed.lookups == initial.lookups, Date() < until {
+                try await Task.sleep(for: .milliseconds(150))
+                refreshed = try await counts()
+            }
+            XCTAssertGreaterThan(refreshed.lookups, initial.lookups)
+            XCTAssertTrue(folder.waitForExistence(timeout: 8))
+            XCTAssertTrue(isPortrait(folder))
+            XCTAssertEqual(refreshed.previews, initial.previews)
+            XCTAssertEqual(refreshed.originals, initial.originals)
+        }
+        app.terminate()
+        let before = try await counts()
+        XCTAssertGreaterThan(before.lookups, 0)
+        XCTAssertGreaterThan(before.previews, 0)
+
+        // Keep the directory list online, but fail both revision lookup and
+        // preview download. No in-memory image or original poster can help.
+        request.httpBody = Data(#"{"state":"portrait","indexed":\#(indexed),"offline":true}"#.utf8)
+        let (_, offline) = try await URLSession.shared.data(for: request)
+        XCTAssertEqual((offline as? HTTPURLResponse)?.statusCode, 204)
+        app.launchArguments.append("--glide-keep-cover-cache")
+        app.launch()
+        if !folder.waitForExistence(timeout: 3), root.waitForExistence(timeout: 6) { root.tap() }
+        XCTAssertTrue(folder.waitForExistence(timeout: 10), app.debugDescription)
+        let deadline = Date().addingTimeInterval(3)
+        while Date() < deadline, !isPortrait(folder) { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertTrue(isPortrait(folder))
+        XCTAssertFalse(isPortrait(locked))
+        workspaceShot(indexed ? "Persisted folder after restart" : "Persisted legacy folder after restart", app)
+        let after = try await counts()
+        XCTAssertGreaterThan(after.lookups, before.lookups)
+        XCTAssertEqual(after.previews, before.previews)
+        XCTAssertEqual(after.originals, before.originals)
+        request.httpBody = Data(#"{"state":"portrait","indexed":\#(indexed)}"#.utf8)
+        _ = try await URLSession.shared.data(for: request)
     }
 
     @MainActor func testFolderCoverTracksRotationAndRestore() async throws {

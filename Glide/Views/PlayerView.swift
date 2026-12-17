@@ -695,7 +695,7 @@ struct PlayerView: View {
         rotationResumeTask?.cancel()
         rotationResumeTask = Task { @MainActor in
             if closed, let server = library.servers.first(where: { $0.id == context.video.sourceID }) {
-                await MediaCache.shared.clear(server: server)
+                await MediaCache.shared.clear(server: server, preservingRotationCovers: true)
                 if saved {
                     library.refreshArtworkAfterFileChange()
                     if let id = context.video.remoteID { await library.rotationQueue.refreshItems(server, ids: [id]) }

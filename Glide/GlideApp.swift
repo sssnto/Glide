@@ -163,7 +163,8 @@ extension LibraryStore {
             let (token, _) = try await MediaClient.shared.signIn(server: fixture, password: "demo")
             try Credentials.save(token, for: fixture.id)
             // The synthetic server changes its catalog between recovery scenarios.
-            await MediaCache.shared.clear(server: fixture)
+            await MediaCache.shared.clear(server: fixture, preservingRotationCovers:
+                ProcessInfo.processInfo.arguments.contains("--glide-keep-cover-cache"))
             if ProcessInfo.processInfo.arguments.contains("--glide-subtitle-reset") {
                 try SubtitleSource.store.remove(sourceID: fixture.id)
             }

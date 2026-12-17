@@ -7,6 +7,8 @@ import Observation
 
 @MainActor @Observable final class FolderCoverRecord {
     var source: FolderCoverSource = .checking
+    var checkedCandidates: [String]?
+    @ObservationIgnored var lastLookup: (version: String, date: Date)?
 }
 
 @MainActor @Observable final class RotationQueueStore {
@@ -51,8 +53,8 @@ import Observation
         UserDefaults.standard.set(revision, forKey: "folderCover." + owner)
     }
 
-    func folderRecord(_ server: MediaServer, id: String) -> FolderCoverRecord {
-        let identity = scope(server) + ":" + key(id)
+    func folderRecord(_ server: MediaServer, folder: MediaFolder) -> FolderCoverRecord {
+        let identity = [scope(server), server.address.absoluteString, key(folder.id), folder.primaryImageTag ?? ""].joined(separator: "|")
         if let record = folderRecords[identity] { return record }
         let record = FolderCoverRecord()
         folderRecords[identity] = record
@@ -65,6 +67,8 @@ import Observation
         let owner = scope(server)
         guard server.kind == .jellyfin, folder.checksRotationCover,
               unavailableUntil[owner] ?? .distantPast < Date() else { return }
+        if let recent = folderRecord(server, folder: folder).lastLookup,
+           recent.version == folderVersion(server), Date().timeIntervalSince(recent.date) < 15 { return }
         waitingCovers[owner, default: [:]][folder.id] = CoverRequest(folder: folder, candidates: candidates)
         guard coverWorkers[owner] == nil else { return }
         coverWorkers[owner] = Task { [weak self] in
@@ -79,28 +83,41 @@ import Observation
                 return
             }
             while let requests = waitingCovers.removeValue(forKey: owner), !requests.isEmpty {
-                var folders: [String] = [], videos: [String] = []
+                var folders: [MediaFolder] = [], videos: [String] = []
                 for request in requests.values {
                     if indexed && !request.folder.isLibrary {
-                        folders.append(request.folder.id)
+                        folders.append(request.folder)
                     } else {
-                        let record = folderRecord(server, id: request.folder.id)
-                        if record.source != .legacy { record.source = .legacy }
+                        let record = folderRecord(server, folder: request.folder)
+                        if record.source != .legacy {
+                            record.checkedCandidates = nil
+                            record.lastLookup = nil
+                            record.source = .legacy
+                        }
                         videos += request.candidates
                     }
                 }
-                if !videos.isEmpty { await refreshItems(server, ids: videos) }
+                if !videos.isEmpty, await refreshItems(server, ids: videos) {
+                    for request in requests.values where !request.candidates.isEmpty {
+                        let record = folderRecord(server, folder: request.folder)
+                        if record.source == .legacy { record.checkedCandidates = request.candidates }
+                    }
+                }
                 for start in stride(from: 0, to: folders.count, by: 100) {
                     let page = Array(folders[start..<min(start + 100, folders.count)])
+                    let version = folderVersion(server)
                     do {
                         let covers: [FolderRotationCover] = try await JellyfinRotationClient.request(
                             server: server, path: "Folders/RotationCovers", method: "POST",
-                            body: JSONEncoder().encode(["folderIds": page]))
+                            body: JSONEncoder().encode(["folderIds": page.map(\.id)]))
                         let byID = Dictionary(covers.filter(\.valid).map { (self.key($0.folderId), $0) },
                                               uniquingKeysWith: { first, _ in first })
-                        for id in page {
-                            let record = folderRecord(server, id: id)
-                            let source = FolderCoverSource.indexed(byID[key(id)])
+                        for folder in page {
+                            let record = folderRecord(server, folder: folder)
+                            record.lastLookup = (version, Date())
+                            let source = FolderCoverSource.indexed(byID[key(folder.id)].map {
+                                FolderRotationCover(folderId: folder.id, itemId: $0.itemId, revision: $0.revision)
+                            })
                             if record.source != source { record.source = source }
                         }
                     } catch {
@@ -147,8 +164,8 @@ import Observation
             if batches != result { batches = result }; available = true; error = nil
         } catch { if queueScope == owner { available = false; self.error = error.localizedDescription } }
     }
-    func refreshItems(_ server: MediaServer, ids: [String]) async {
-        guard server.kind == .jellyfin, !ids.isEmpty else { return }
+    @discardableResult func refreshItems(_ server: MediaServer, ids: [String]) async -> Bool {
+        guard server.kind == .jellyfin, !ids.isEmpty else { return false }
         let owner = scope(server)
         let unique = Array(Set(ids)).sorted()
         generation += 1
@@ -183,7 +200,8 @@ import Observation
             }
             if changedArtwork { invalidateFolderCovers(server) }
             if changed, journalValid { saved.states[owner] = map; try journal.save(saved) }
-        } catch { /* Browsing stays usable if an older plugin has no batch API. */ }
+            return true
+        } catch { return false }
     }
     func submit(_ server: MediaServer, videos: [Video], turns: Int, requestID: UUID) async throws -> RotationBatch {
         guard !busy else { throw JellyfinRotationFailure.code("file_busy") }

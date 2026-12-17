@@ -725,6 +725,6 @@ extension MediaClient {
     func setWatched(_ watched: Bool, video: Video, server: MediaServer) async throws {
         guard let user = server.userID, let id = video.remoteID, let token = Credentials.read(server.id) else { throw MediaError.message("请重新登录此来源。") }
         _ = try await request(ServerURL.endpoint(server.address, "Users/\(user)/PlayedItems/\(id)"), method: watched ? "POST" : "DELETE", headers: ["Authorization": authorization(token, server: server)])
-        await MediaCache.shared.clear(server: server)
+        await MediaCache.shared.clear(server: server, preservingRotationCovers: true)
     }
 }

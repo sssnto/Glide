@@ -66,7 +66,7 @@ struct FolderPreviewCandidate: Equatable, Sendable {
     let tag: String?
 }
 
-struct FolderRotationCover: Decodable, Equatable, Sendable {
+struct FolderRotationCover: Codable, Equatable, Sendable {
     let folderId: String
     let itemId: String
     let revision: String
@@ -75,6 +75,12 @@ struct FolderRotationCover: Decodable, Equatable, Sendable {
         !itemId.isEmpty && itemId.utf8.count <= 64 &&
             itemId.utf8.allSatisfy { (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0 == 45 } &&
             revision.utf8.count == 64 && revision.allSatisfy(\.isHexDigit)
+    }
+
+    func previewURL(on server: MediaServer) -> URL? {
+        guard server.kind == .jellyfin, valid else { return nil }
+        return ServerURL.endpoint(server.address, "GlideToolkit/Items/\(itemId)/RotationPreview",
+                                  query: ["revision": revision])
     }
 }
 

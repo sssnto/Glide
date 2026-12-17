@@ -188,10 +188,12 @@ class Handler(BaseHTTPRequestHandler):
         if cover_fixture and path == '/debug/cover' and self.client_address[0] == '127.0.0.1':
             metrics['cover_state'] = data.get('state', 'original')
             metrics['history_index'] = bool(data.get('indexed', False))
+            metrics['cover_offline'] = bool(data.get('offline', False))
             return self.send(204)
         if cover_fixture and path == prefix+'/GlideToolkit/Folders/RotationCovers':
             if not metrics.get('history_index'): return self.send(404)
             metrics['historyLookups'] = metrics.get('historyLookups', 0) + 1
+            if metrics.get('cover_offline'): return self.send(503)
             state = metrics.get('cover_state', 'original')
             matches = [dict(folderId=f, itemId='historic',revision=('b' if state == 'restored' else 'd')*64)
                        for f in data.get('folderIds', []) if f == 'fixture-parent' and state != 'original']
@@ -199,6 +201,7 @@ class Handler(BaseHTTPRequestHandler):
         if cover_fixture and path == prefix+'/GlideToolkit/Items/RotationStates':
             state = metrics.get('cover_state', 'original')
             metrics['coverChecks'] = metrics.get('coverChecks', 0) + 1
+            if metrics.get('cover_offline'): return self.send(503)
             records = [] if state == 'original' else [
                 dict(itemId=key, mediaSourceId=key, state="completed", stage="completed", progress=100,
                      restored=state == 'restored', revision={'restored':'b','portrait':'c'}.get(state,'a')*64)
@@ -330,6 +333,7 @@ class Handler(BaseHTTPRequestHandler):
         if workspace_fixture and path.startswith(prefix+'/GlideToolkit/'):
             if not self.jelly_auth(): return self.send(401)
             if cover_fixture and path in [prefix+'/GlideToolkit/Items/'+item+'/RotationPreview' for item in ('demo2','historic')]:
+                if metrics.get('cover_offline'): return self.send(503)
                 revision = parse_qs(urlsplit(self.path).query).get('revision', [''])[0]
                 if revision not in [x*64 for x in 'abcd']: return self.send(409)
                 return self.send(200, (hls/('rotated.jpg' if revision[0]=='a' else 'poster.jpg')).read_bytes(), 'image/jpeg')
