@@ -26,7 +26,7 @@ struct NetworkBufferQAProbe: View {
             Color.black.ignoresSafeArea()
             VideoSurface(presentation: playback.presentation, onLayer: playback.attachLayer,
                 identity: "network-probe", title: "原创 4K 验证", frameReady: playback.frameReady, locked: true, filled: false,
-                onSwipe: { _ in }, onToggle: {}, onSeek: { _ in }, onSpeedPreset: { _ in }, onHUD: { _ in })
+                onSwipe: { _ in }, onToggle: {}, onSeek: { _ in }, onHUD: { _ in })
             VStack {
                 Text(stage).accessibilityIdentifier("network.probe.status")
                 Text("已完成 \(checks.count) 项").font(.caption)
@@ -301,7 +301,7 @@ struct FeedWarmupQAProbe: View {
             Color.black.ignoresSafeArea()
             VideoSurface(presentation: playback.presentation, onLayer: playback.attachLayer,
                 identity: playback.current?.id ?? "feed-warmup", title: "原创预加载验证", frameReady: playback.frameReady,
-                locked: true, filled: false, onSwipe: { _ in }, onToggle: {}, onSeek: { _ in }, onSpeedPreset: { _ in }, onHUD: { _ in })
+                locked: true, filled: false, onSwipe: { _ in }, onToggle: {}, onSeek: { _ in }, onHUD: { _ in })
             VStack { Text(status).accessibilityIdentifier("feed.probe.status"); Text("通过 \(checks.count) 项"); Spacer() }.foregroundStyle(.white).padding(32)
         }.task { await run() }.onDisappear { playback.close(); UIApplication.shared.isIdleTimerDisabled = false }
     }

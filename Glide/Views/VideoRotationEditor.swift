@@ -135,7 +135,7 @@ struct VideoRotationEditor: View {
     private var rotationPreview: some View {
         GeometryReader { geometry in
             let swaps=model.turn.swapsAxes
-            VideoSurface(presentation:.native(model.player),onLayer:model.attachLayer,identity:model.selected?.id ?? "rotation-preview",title:"原文件方向预览",frameReady:model.previewReady,locked:true,filled:false,onSwipe:{ _ in },onToggle:{},onSeek:{ _ in },onSpeedPreset:{ _ in },onHUD:{ _ in })
+            VideoSurface(presentation:.native(model.player),onLayer:model.attachLayer,identity:model.selected?.id ?? "rotation-preview",title:"原文件方向预览",frameReady:model.previewReady,locked:true,filled:false,onSwipe:{ _ in },onToggle:{},onSeek:{ _ in },onHUD:{ _ in })
                 .frame(width:swaps ? geometry.size.height : geometry.size.width,height:swaps ? geometry.size.width : geometry.size.height)
                 .rotationEffect(.degrees(Double(model.turn.degrees)))
                 .position(x:geometry.size.width/2,y:geometry.size.height/2)

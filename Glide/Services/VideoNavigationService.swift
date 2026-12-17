@@ -6,11 +6,11 @@ import UIKit
 
 extension MediaClient {
     /// Bounded metadata/image reads, retaining existing same-origin authentication redirects.
-    func navigationData(_ url: URL, server: MediaServer, limit: Int) async throws -> Data {
+    func navigationData(_ url: URL, server: MediaServer, limit: Int, timeout: TimeInterval = 20) async throws -> Data {
         guard let token = Credentials.read(server.id) else { throw MediaError.message("请重新登录来源。") }
         var request = URLRequest(url: url)
         request.setValue(authorization(token, server: server), forHTTPHeaderField: "Authorization")
-        request.allowsCellularAccess = await PlaybackPreferences.cellularPlayback; request.timeoutInterval = 20
+        request.allowsCellularAccess = await PlaybackPreferences.cellularPlayback; request.timeoutInterval = timeout
         let (bytes, response) = try await session.bytes(for: request)
         defer { bytes.task.cancel() }
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw MediaError.message("无法读取章节或缩略图，请检查来源权限与服务器设置。") }
@@ -23,15 +23,15 @@ extension MediaClient {
         }
         return result
     }
-    func navigationMetadata(video: Video, server: MediaServer) async throws -> VideoNavigationMetadata {
+    func navigationMetadata(video: Video, server: MediaServer, timeout: TimeInterval = 20) async throws -> VideoNavigationMetadata {
         guard let item = video.remoteID, let user = server.userID else { throw MediaError.message("来源账号或视频标识无效。") }
         let url = ServerURL.endpoint(server.address, "Users/\(user)/Items/\(item)", query: ["Fields": "MediaSources,Chapters,Trickplay"])
         let data: Data
-        do { data = try await navigationData(url, server: server, limit: 2 * 1024 * 1024) }
+        do { data = try await navigationData(url, server: server, limit: 2 * 1024 * 1024, timeout: timeout) }
         catch {
             try Task.checkCancellation()
             let fallback = ServerURL.endpoint(server.address, "Items/\(item)", query: ["UserId": user, "Fields": "MediaSources,Chapters,Trickplay"])
-            data = try await navigationData(fallback, server: server, limit: 2 * 1024 * 1024)
+            data = try await navigationData(fallback, server: server, limit: 2 * 1024 * 1024, timeout: timeout)
         }
         return try JSONDecoder().decode(VideoNavigationMetadata.self, from: data)
     }
@@ -157,7 +157,7 @@ struct ContentMapFrame { var image: UIImage; var time: Double }
     private var trickplay: TrickplayInfo?
     private var active = 0
     private var lifetime = UUID()
-    private let sheets: NSCache<NSString, UIImage> = { let cache = NSCache<NSString, UIImage>(); cache.totalCostLimit = 64 * 1024 * 1024; cache.countLimit = 1; return cache }()
+    private let sheets = TrickplaySheets()
     func prepare(video: Video, library: LibraryStore, resource: PlaybackResource, duration: Double) async {
         let token = UUID(); lifetime = token
         self.resource = resource
@@ -217,25 +217,8 @@ struct ContentMapFrame { var image: UIImage; var time: Double }
             let result = try await withTaskCancellationHandler { try await generator.image(at: CMTime(seconds: time, preferredTimescale: 600)) } onCancel: { generator.cancelAllCGImageGeneration() }
             image = UIImage(cgImage: result.image); generatedTime = result.actualTime.seconds
         } else if let info = trickplay, let sample, let server, let remoteID {
-            let sheetKey = "\(reference.revision):\(sample.sheet)" as NSString
-            let sheet: UIImage
-            if let cached = sheets.object(forKey: sheetKey) { sheet = cached }
-            else {
-                let endpoint = ServerURL.endpoint(server.address, "Videos/\(remoteID)/Trickplay/\(info.Width)/\(sample.sheet).jpg", query: ["MediaSourceId": reference.mediaSourceID ?? ""])
-                let bytes = try await MediaClient.shared.navigationData(endpoint, server: server, limit: 8 * 1024 * 1024)
-                guard let source = CGImageSourceCreateWithData(bytes as CFData, nil), let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-                      let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int,
-                      width == info.Width * info.TileWidth, height == info.Height * info.TileHeight,
-                      let decoded = UIImage(data: bytes) else { throw MediaError.message("服务器缩略图尺寸与索引不符。") }
-                sheet = decoded; sheets.setObject(sheet, forKey: sheetKey, cost: width * height * 4)
-            }
-            guard let crop = sheet.cgImage?.cropping(to: CGRect(x: sample.x, y: sample.y, width: info.Width, height: info.Height)) else { throw MediaError.message("服务器缩略图索引无效。") }
-            // Detach the small crop from the sprite's backing store so visible
-            // thumbnails cannot each retain an entire decoded sprite sheet.
-            let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true
-            image = UIGraphicsImageRenderer(size: CGSize(width: info.Width, height: info.Height), format: format).image { _ in
-                UIImage(cgImage: crop).draw(in: CGRect(x: 0, y: 0, width: info.Width, height: info.Height))
-            }
+            image = try await sheets.frame(info: info, sample: sample, server: server, remoteID: remoteID,
+                                           sourceID: reference.mediaSourceID ?? "")
         } else { throw MediaError.message("此视频暂无可用的画面预览。") }
         try Task.checkCancellation(); guard token == lifetime else { throw CancellationError() }
         if let data = image.jpegData(compressionQuality: 0.75), let saved = try? JSONEncoder().encode(CachedMapFrame(data: data, time: generatedTime)) {
@@ -243,5 +226,79 @@ struct ContentMapFrame { var image: UIImage; var time: Double }
         }
         return ContentMapFrame(image: image, time: generatedTime)
     }
-    func cancel() { lifetime = UUID(); sheets.removeAllObjects() }
+    func cancel() { lifetime = UUID(); sheets.clear() }
+}
+
+/// One sheet per session, shared decoding rules for the content map and seek preview.
+@MainActor private final class TrickplaySheets {
+    private let sheets: NSCache<NSString, UIImage> = { let cache = NSCache<NSString, UIImage>(); cache.totalCostLimit = 64 * 1024 * 1024; cache.countLimit = 1; return cache }()
+    func clear() { sheets.removeAllObjects() }
+    func frame(info: TrickplayInfo, sample: TrickplayInfo.Tile, server: MediaServer, remoteID: String,
+               sourceID: String, timeout: TimeInterval = 20) async throws -> UIImage {
+        let sheetKey = "\(server.id):\(remoteID):\(sourceID):\(info.Width):\(sample.sheet)" as NSString
+        let sheet: UIImage
+        if let cached = sheets.object(forKey: sheetKey) { sheet = cached }
+        else {
+            let endpoint = ServerURL.endpoint(server.address, "Videos/\(remoteID)/Trickplay/\(info.Width)/\(sample.sheet).jpg", query: ["MediaSourceId": sourceID])
+            let bytes = try await MediaClient.shared.navigationData(endpoint, server: server, limit: 8 * 1024 * 1024, timeout: timeout)
+            try Task.checkCancellation()
+            guard let source = CGImageSourceCreateWithData(bytes as CFData, nil), let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+                  let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int,
+                  width == info.Width * info.TileWidth, height == info.Height * info.TileHeight,
+                  let decoded = UIImage(data: bytes) else { throw MediaError.message("服务器缩略图尺寸与索引不符。") }
+            // Decode the sheet asynchronously so the first crop doesn't block the finger.
+            sheet = await decoded.byPreparingForDisplay() ?? decoded
+            try Task.checkCancellation()
+            sheets.setObject(sheet, forKey: sheetKey, cost: width * height * 4)
+        }
+        guard let crop = sheet.cgImage?.cropping(to: CGRect(x: sample.x, y: sample.y, width: info.Width, height: info.Height)) else { throw MediaError.message("服务器缩略图索引无效。") }
+        // Detach the small crop from the sprite's backing store so visible
+        // thumbnails cannot each retain an entire decoded sprite sheet.
+        let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true
+        return UIGraphicsImageRenderer(size: CGSize(width: info.Width, height: info.Height), format: format).image { _ in
+            UIImage(cgImage: crop).draw(in: CGRect(x: 0, y: 0, width: info.Width, height: info.Height))
+        }
+    }
+}
+
+/// Allocated per playback attempt. Preview work never changes the transport or opens a player.
+@MainActor final class PlaybackPreviewFrames {
+    private let sheets = TrickplaySheets()
+    private var checkedMap = false
+    private var map: TrickplayInfo?
+    private var lastTile: (TrickplayInfo.Tile, UIImage)?
+    private var failedSheet: Int?
+
+    func frame(at time: Double, video: Video, server: MediaServer?, resource: PlaybackResource,
+               engine: any PlaybackEngine) async -> UIImage? {
+        guard !Task.isCancelled, time.isFinite, time >= 0 else { return nil }
+        if !resource.url.isFileURL, let server, server.kind == .jellyfin,
+           let source = resource.mediaSourceID, let remoteID = video.remoteID {
+            if !checkedMap {
+                let metadata = try? await MediaClient.shared.navigationMetadata(video: video, server: server, timeout: 1.5)
+                guard !Task.isCancelled else { return nil }
+                map = metadata?.trickplay(sourceID: source)
+                checkedMap = true
+            }
+            if let map, let tile = map.tile(at: time), failedSheet != tile.sheet {
+                if let lastTile, lastTile.0 == tile { return lastTile.1 }
+                do {
+                    let image = try await sheets.frame(info: map, sample: tile, server: server,
+                                                       remoteID: remoteID, sourceID: source, timeout: 2)
+                    try Task.checkCancellation()
+                    lastTile = (tile, image)
+                    return image
+                } catch {
+                    guard !Task.isCancelled else { return nil }
+                    failedSheet = tile.sheet
+                }
+            }
+        }
+        guard !Task.isCancelled else { return nil }
+        if resource.url.isFileURL, !engine.descriptor.capabilities.contains(.timelinePreview) {
+            defer { withExtendedLifetime(resource) {} }
+            return await NativePlaybackEngine.previewImage(asset: AVURLAsset(url: resource.url), at: time)
+        }
+        return await engine.preview(at: time)
+    }
 }

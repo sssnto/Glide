@@ -93,10 +93,26 @@ struct PlaybackSessionTests {
         #expect(swipe.update(x: 4, y: -40, velocityY: -900, currentID: "a") == .move(1))
     }
 
-    @Test func horizontalSpeedDoesNotTurnIntoQueueMovement() {
+    @Test func horizontalScrubLocksAxisAndReportsReversals() {
         var swipe = PlaybackSwipe(itemID: "a")
-        #expect(swipe.update(x: 90, y: 10, velocityY: 0, currentID: "a") == .speed(2))
-        #expect(swipe.update(x: 12, y: 180, velocityY: 1000, currentID: "a") == nil)
-        #expect(swipe.update(x: -90, y: 0, velocityY: 0, currentID: "a") == .speed(1))
+        #expect(swipe.update(x: 10, y: 0, velocityY: 0, currentID: "a") == nil)
+        #expect(swipe.update(x: 90, y: 10, velocityY: 0, currentID: "a") == .scrub(90))
+        #expect(swipe.update(x: 12, y: 180, velocityY: 1000, currentID: "a") == .scrub(12))
+        #expect(swipe.update(x: -90, y: 0, velocityY: 0, currentID: "a") == .scrub(-90))
+        #expect(swipe.update(x: 0, y: 0, velocityY: 0, currentID: "a") == .scrub(0))
+        #expect(swipe.update(x: 80, y: 0, velocityY: 0, currentID: "b") == nil)
+    }
+
+    @Test func scrubbingUsesTheVisibleRangeAndOneFixedOrigin() throws {
+        let range = try #require(ScrubRange(position: 15, duration: 60))
+        #expect(range.translated(by: 0.5) == range.clamp(45))
+        #expect(range.translated(by: -0.25) == 0)
+        #expect(range.translated(by: 0) == 15)
+        #expect(range.translated(by: -2) == 0)
+        #expect(range.translated(by: 2) == 60)
+        #expect(range.translated(by: .nan) == 15)
+        #expect(ScrubRange(position: .nan, duration: 2) == nil)
+        #expect(ScrubRange(position: 3, duration: .infinity) == nil)
+        #expect(ScrubRange(position: 4, duration: 0) == nil)
     }
 }

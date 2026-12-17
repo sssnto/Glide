@@ -39,7 +39,7 @@ struct DualSubtitleQAProbe: View {
         GeometryReader { geometry in
             ZStack {
                 Color.black.ignoresSafeArea()
-                VideoSurface(presentation: playback.presentation, onLayer: { playback.attachLayer($0) }, identity: playback.current?.id ?? "dual-qa", title: "Dual Subtitle QA", frameReady: playback.frameReady, locked: true, filled: false, onSwipe: { _ in }, onToggle: {}, onSeek: { _ in }, onSpeedPreset: { _ in }, onHUD: { _ in })
+                VideoSurface(presentation: playback.presentation, onLayer: { playback.attachLayer($0) }, identity: playback.current?.id ?? "dual-qa", title: "Dual Subtitle QA", frameReady: playback.frameReady, locked: true, filled: false, onSwipe: { _ in }, onToggle: {}, onSeek: { _ in }, onHUD: { _ in })
                 PlayerSubtitleOverlay(playback: playback, cues: playback.subtitles.cues, delay: playback.subtitles.delay, bottomInset: geometry.size.height * 0.18, secondaryCues: playback.secondarySubtitles.cues, secondaryDelay: playback.secondarySubtitles.delay)
                 VStack { Text(stage).accessibilityIdentifier("dual.probe.status"); Text("通过 \(checks.count) 项"); if let failure { Text(failure) }; Spacer() }.padding(36).foregroundStyle(.white)
             }

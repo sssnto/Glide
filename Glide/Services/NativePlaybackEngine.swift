@@ -324,18 +324,23 @@ import UIKit
         }
     }
     func preview(at time: Double) async -> UIImage? {
-        guard let asset, let resource, resource.url.isFileURL else { return nil }
+        guard let asset, let resource, resource.url.isFileURL || resource.webDAV || resource.mediaSourceID != nil else { return nil }
         let token = lifetime.load
         defer { withExtendedLifetime(resource) {} }
+        let image = await Self.previewImage(asset: asset, at: time)
+        return lifetime.accepts(token) ? image : nil
+    }
+    static func previewImage(asset: AVURLAsset, at time: Double) async -> UIImage? {
+        guard !Task.isCancelled, time.isFinite else { return nil }
         let generator = AVAssetImageGenerator(asset: asset)
-        generator.appliesPreferredTrackTransform = true; generator.maximumSize = CGSize(width: 336, height: 188)
-        generator.requestedTimeToleranceBefore = CMTime(seconds: 1, preferredTimescale: 600)
-        generator.requestedTimeToleranceAfter = CMTime(seconds: 1, preferredTimescale: 600)
+        generator.appliesPreferredTrackTransform = true; generator.maximumSize = CGSize(width: 420, height: 420)
+        generator.requestedTimeToleranceBefore = CMTime(seconds: asset.url.isFileURL ? 0.20 : 0.75, preferredTimescale: 600)
+        generator.requestedTimeToleranceAfter = CMTime(seconds: asset.url.isFileURL ? 0.20 : 0.75, preferredTimescale: 600)
         do {
             let result = try await withTaskCancellationHandler {
                 try await generator.image(at: CMTime(seconds: max(0, time), preferredTimescale: 600))
             } onCancel: { generator.cancelAllCGImageGeneration() }
-            guard !Task.isCancelled, lifetime.accepts(token) else { return nil }
+            guard !Task.isCancelled else { return nil }
             return UIImage(cgImage: result.image)
         } catch { return nil }
     }

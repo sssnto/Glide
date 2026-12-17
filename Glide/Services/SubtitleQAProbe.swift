@@ -71,7 +71,7 @@ struct SubtitleQAProbe: View {
         GeometryReader { geometry in
             ZStack {
                 Color.black.ignoresSafeArea()
-                VideoSurface(presentation: playback.presentation, onLayer: { playback.attachLayer($0) }, identity: playback.current?.id ?? "subtitle-qa", title: "Subtitle QA", frameReady: playback.frameReady, locked: true, filled: false, onSwipe: { _ in }, onToggle: {}, onSeek: { _ in }, onSpeedPreset: { _ in }, onHUD: { _ in }, subtitleSession: playback.subtitles, secondarySubtitleSession: playback.secondarySubtitles,
+                VideoSurface(presentation: playback.presentation, onLayer: { playback.attachLayer($0) }, identity: playback.current?.id ?? "subtitle-qa", title: "Subtitle QA", frameReady: playback.frameReady, locked: true, filled: false, onSwipe: { _ in }, onToggle: {}, onSeek: { _ in }, onHUD: { _ in }, subtitleSession: playback.subtitles, secondarySubtitleSession: playback.secondarySubtitles,
                 subtitleClock: { playback.subtitleRenderTime }, subtitleVideoMatrix: playback.subtitleVideoMatrix, subtitleSourceSize: playback.subtitleVideoSize)
                 PlayerSubtitleOverlay(playback: playback, cues: playback.subtitles.overlayCues, delay: playback.subtitles.delay, bottomInset: geometry.size.height * 0.18)
                 VStack { Text(stage).accessibilityIdentifier("subtitle.probe.status"); Text("通过 \(checks.count) 项"); if let failure { Text(failure) }; Spacer() }.foregroundStyle(.white).padding(36)

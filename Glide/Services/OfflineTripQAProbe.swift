@@ -13,7 +13,7 @@ struct OfflineTripQAProbe: View {
         VStack(spacing: 16) {
             Text("Glide 1.12.0 离线验证").font(.headline)
             Text(status).accessibilityIdentifier("trip.probe.status")
-            VideoSurface(presentation: playback.presentation, onLayer: playback.attachLayer, identity: playback.current?.id ?? "probe", title: playback.current?.title ?? "原创视频", frameReady: playback.frameReady, locked: true, filled: false, onSwipe: { _ in }, onToggle: {}, onSeek: { _ in }, onSpeedPreset: { _ in }, onHUD: { _ in }, subtitleSession: playback.subtitles, secondarySubtitleSession: playback.secondarySubtitles, subtitleClock: { playback.subtitleRenderTime })
+            VideoSurface(presentation: playback.presentation, onLayer: playback.attachLayer, identity: playback.current?.id ?? "probe", title: playback.current?.title ?? "原创视频", frameReady: playback.frameReady, locked: true, filled: false, onSwipe: { _ in }, onToggle: {}, onSeek: { _ in }, onHUD: { _ in }, subtitleSession: playback.subtitles, secondarySubtitleSession: playback.secondarySubtitles, subtitleClock: { playback.subtitleRenderTime })
                 .frame(height: 260)
             Text("已通过 \(checks.count) 项").accessibilityIdentifier("trip.probe.count")
             if let failure { Text(failure).font(.caption).foregroundStyle(.red) }

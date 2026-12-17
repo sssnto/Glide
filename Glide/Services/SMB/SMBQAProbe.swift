@@ -15,7 +15,7 @@ struct SMBQAProbe: View {
             Color.black.ignoresSafeArea()
             VideoSurface(presentation: playback.presentation, onLayer: { playback.attachLayer($0) },
                 identity: playback.current?.id ?? "smb", title: "SMB QA", frameReady: playback.frameReady,
-                locked: true, filled: false, onSwipe: { _ in }, onToggle: {}, onSeek: { _ in }, onSpeedPreset: { _ in }, onHUD: { _ in })
+                locked: true, filled: false, onSwipe: { _ in }, onToggle: {}, onSeek: { _ in }, onHUD: { _ in })
             VStack {
                 Text(stage).accessibilityIdentifier("smb.probe.status"); Text("通过 \(checks.count) 项")
                 if let failedMessage {

@@ -4,8 +4,7 @@ import UIKit
 /// Playback time and buffered ranges invalidate this subtree, not the player menus.
 struct PlayerTimeline: View {
     var playback: PlaybackController
-    var identity: String
-    @Binding var scrubTarget: Double?
+    let scrub: TimelineScrub
     var onScrubStart: () -> Void
     var onScrubEnd: () -> Void
     private var deliveryTitle: String {
@@ -20,8 +19,8 @@ struct PlayerTimeline: View {
         if resource.url.isFileURL { return "离线播放" }
         return playback.loading && playback.frameReady ? "正在缓冲" : resource.delivery.title
     }
-    private var lowerBound: Double { playback.clip?.moment.position ?? 0 }
-    private var visibleDuration: Double { playback.clip?.length ?? playback.duration }
+    private var lowerBound: Double { playback.timelineStart }
+    private var visibleDuration: Double { playback.timelineLength }
     private var visibleRanges: [BufferedRange] {
         guard playback.clip != nil else { return playback.bufferedRanges }
         return playback.bufferedRanges.compactMap { range in
@@ -31,13 +30,22 @@ struct PlayerTimeline: View {
     }
     var body: some View {
         VStack(spacing: 0) {
-            BufferedSeekBar(value: max(0, (scrubTarget ?? playback.time) - lowerBound),
+            BufferedSeekBar(value: scrub.target ?? max(0, playback.time - lowerBound),
                             duration: visibleDuration, ranges: visibleRanges,
-                            onScrubStart: { onScrubStart(); scrubTarget = playback.time },
-                            onScrubChange: { scrubTarget = $0 + lowerBound },
-                            onScrubEnd: { target in scrubTarget = nil; playback.seek(target + lowerBound); onScrubEnd() })
+                            onScrubStart: {
+                                if scrub.begin(.bar, position: playback.time - lowerBound, duration: visibleDuration) { onScrubStart() }
+                            }, onScrubChange: scrub.updateBar,
+                            onScrubEnd: { target in
+                                scrub.updateBar(target)
+                                guard let value = scrub.finish(.bar) else { return }
+                                playback.seek(value + lowerBound)
+                                onScrubEnd()
+                            }, onScrubCancel: {
+                                if scrub.finish(.bar) != nil { onScrubEnd() }
+                            })
+                .anchorPreference(key: TimelineAnchor.self, value: .bounds) { $0 }
             HStack(spacing: 12) {
-                Text(max(0, (scrubTarget ?? playback.time) - lowerBound).mediaTime).accessibilityIdentifier("player.elapsed")
+                Text((scrub.target ?? max(0, playback.time - lowerBound)).mediaTime).accessibilityIdentifier("player.elapsed")
                 Spacer(minLength: 8)
                 Text(deliveryTitle).font(.caption2).lineLimit(1)
                     .foregroundStyle(.white.opacity(0.82))
@@ -50,12 +58,6 @@ struct PlayerTimeline: View {
             .foregroundStyle(.white.opacity(0.87))
             .padding(.horizontal, 2)
         }
-        .overlay(alignment: .top) {
-            if let target = scrubTarget, playback.canPreview {
-                TimelinePreview(identity: identity, time: target, provider: playback.previewFrame)
-                    .frame(maxWidth: .infinity).offset(y: -132).allowsHitTesting(false)
-            }
-        }
     }
 }
 
@@ -66,6 +68,7 @@ struct BufferedSeekBar: UIViewRepresentable {
     var onScrubStart: () -> Void
     var onScrubChange: (Double) -> Void
     var onScrubEnd: (Double) -> Void
+    var onScrubCancel: () -> Void
     var sharedTimeline = false
     func makeUIView(context: Context) -> BufferedSeekControl {
         let control = BufferedSeekControl()
@@ -80,6 +83,7 @@ struct BufferedSeekBar: UIViewRepresentable {
         view.onStart = onScrubStart
         view.onChange = onScrubChange
         view.onEnd = onScrubEnd
+        view.onCancel = onScrubCancel
     }
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: BufferedSeekControl, context: Context) -> CGSize? {
         CGSize(width: proposal.width ?? 300, height: 44)
@@ -90,6 +94,7 @@ final class BufferedSeekControl: UIControl {
     var onStart: (() -> Void)?
     var onChange: ((Double) -> Void)?
     var onEnd: ((Double) -> Void)?
+    var onCancel: (() -> Void)?
     private var value: Double = 0
     private var duration: Double = 0
     private var ranges: [BufferedRange] = []
@@ -148,7 +153,12 @@ final class BufferedSeekControl: UIControl {
         if let touch { update(touch) }
         finishTracking()
     }
-    override func cancelTracking(with event: UIEvent?) { finishTracking() }
+    override func cancelTracking(with event: UIEvent?) {
+        guard scrubbing else { return }
+        scrubbing = false
+        onCancel?()
+        setNeedsDisplay()
+    }
     private func update(_ touch: UITouch) {
         value = min(1, max(0, (touch.location(in: self).x - 15) / max(1, bounds.width - 30))) * duration
         onChange?(value)

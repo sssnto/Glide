@@ -2792,7 +2792,7 @@ final class GlideUITests: XCTestCase {
         let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: settings)
         XCTAssertEqual(XCTWaiter.wait(for: [hidden], timeout: 5), .completed)
         canvas.tap()
-        XCTAssertTrue(settings.waitForExistence(timeout: 2), "A tap after speed swipes must show controls while video is playing")
+        XCTAssertTrue(settings.waitForExistence(timeout: 2), "A tap after horizontal scrubbing must show controls while video is playing")
         let start = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
         let slightMove = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.54, dy: 0.45))
         start.press(forDuration: 0.1, thenDragTo: slightMove)
@@ -2879,14 +2879,14 @@ final class GlideUITests: XCTestCase {
         let speedMenu = app.buttons["player.speed.menu"]
         for _ in 0..<4 { if speedMenu.isHittable { break }; settings.swipeUp() }
         XCTAssertTrue(speedMenu.waitForExistence(timeout: 5))
-        XCTAssertTrue(speedMenu.label.contains("2×"), "Right swipe selects double speed")
+        XCTAssertTrue(speedMenu.label.contains("1×"), "Right swipe must preserve playback rate")
         app.buttons["player.settings.done"].tap()
         canvas.swipeLeft(velocity: .slow)
         if !app.buttons["播放设置"].exists { canvas.tap() }
         app.buttons["播放设置"].tap()
         for _ in 0..<4 { if speedMenu.isHittable { break }; settings.swipeUp() }
         XCTAssertTrue(speedMenu.waitForExistence(timeout: 5))
-        XCTAssertTrue(speedMenu.label.contains("1×"), "Left swipe restores normal speed")
+        XCTAssertTrue(speedMenu.label.contains("1×"), "Left swipe must preserve playback rate")
         app.buttons["player.settings.done"].tap()
         if !app.buttons["返回片库"].exists { canvas.tap() }
         if app.buttons["暂停"].waitForExistence(timeout: 5) { app.buttons["暂停"].tap() }
@@ -4556,7 +4556,7 @@ extension GlideUITests {
     }
     @MainActor func testJellyfinTrickplayAndChapterNavigation() async throws {
         let app = try mapApp(player: false)
-        app.terminate(); app.launchArguments = ["--glide-map-fixture", "--glide-jellyfin-fixture", "-controlsDelay", "120"]
+        app.terminate(); app.launchArguments = ["--glide-map-fixture", "--glide-jellyfin-fixture", "--glide-v3-timing", "-controlsDelay", "120"]
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["片库"].waitForExistence(timeout: 15)); app.tabBars.buttons["片库"].tap()
         let movies = app.buttons["folder.fixture-movies"]
@@ -4572,6 +4572,10 @@ extension GlideUITests {
         XCTAssertTrue(app.buttons["detail.play"].waitForExistence(timeout: 10)); app.buttons["detail.play"].tap()
         waitForMapPlayer(app)
         if app.buttons["暂停"].exists { app.buttons["暂停"].tap() }
+        let seek = app.descendants(matching: .any)["player.seekBar"].firstMatch
+        seek.movePlaybackThumb(to: 0.5, hold: 1.5)
+        let preview = app.otherElements["player.canvas"].value as? String ?? ""
+        XCTAssertTrue(preview.contains("previews=") && !preview.contains("previews=0;"), preview)
         app.buttons["player.navigation"].tap()
         let frame = app.buttons["map.frame.0"]
         XCTAssertTrue(frame.waitForExistence(timeout: 15))
@@ -5058,12 +5062,13 @@ extension GlideUITests {
 }
 
 extension GlideUITests {
-    @MainActor private func openDemoPlayer() throws -> XCUIApplication {
+    @MainActor private func openDemoPlayer(extra: [String] = []) throws -> XCUIApplication {
         guard ProcessInfo.processInfo.environment["GLIDE_V2_FIXTURE"] == "1" else { throw XCTSkip("Demo bundle only") }
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["--glide-v2-preview", "--glide-v3-timing", "-appAppearance", "light", "-controlsDelay", "120",
                                "-preferredAudioLanguage", "", "-preferredSubtitleLanguage", "", "-forcedSubtitlesOnly", "NO", "-localPlaybackEngine", "avPlayer"]
+        app.launchArguments += extra
         app.launch()
         let resume = app.buttons["workspace.resume.demo-0"]
         XCTAssertTrue(resume.waitForExistence(timeout: 20))
@@ -5118,6 +5123,43 @@ extension GlideUITests {
         XCTAssertTrue(app.buttons["返回观看"].firstMatch.isHittable)
         app.buttons["返回观看"].firstMatch.tap()
         XCTAssertTrue(app.buttons["workspace.resume.demo-0"].waitForExistence(timeout: 8))
+    }
+
+    @MainActor func testTimelineAndCanvasScrub() throws {
+        let app = try openDemoPlayer(extra: ["--glide-duo-continuity", "--glide-duo-paused"])
+        waitForDemo(0, opens: 1, in: app)
+        let canvas = app.otherElements["player.canvas"].firstMatch
+        let toggle = app.buttons["player.toggle"].firstMatch
+        let bar = app.descendants(matching: .any)["player.seekBar"].firstMatch
+        let elapsed = app.staticTexts["player.elapsed"].firstMatch
+        if toggle.label == "暂停" { toggle.tap() }
+        XCTAssertTrue(toggle.wait(for: \.label, toEqual: "播放", timeout: 4))
+        func count() -> Int {
+            let parts = (canvas.value as? String ?? "").split(separator: ";")
+            return parts.first { $0.hasPrefix("previews=") }.flatMap { Int($0.dropFirst(9)) } ?? 0
+        }
+        func position() -> Int { Int(elapsed.label.suffix(2)) ?? -1 }
+        func pan(from start: CGFloat, to end: CGFloat) {
+            let before = count()
+            let a = canvas.coordinate(withNormalizedOffset: CGVector(dx: start, dy: 0.4))
+            let b = canvas.coordinate(withNormalizedOffset: CGVector(dx: end, dy: 0.4))
+            a.press(forDuration: 0.05, thenDragTo: b, withVelocity: .slow, thenHoldForDuration: 1.3)
+            XCTAssertGreaterThan(count(), before, "A new frame was expected for this drag")
+            XCTAssertFalse(app.descendants(matching: .any)["player.timelinePreview"].firstMatch.exists)
+            XCTAssertTrue((canvas.value as? String ?? "").contains("rate=1.5;"))
+            XCTAssertTrue(toggle.wait(for: \.label, toEqual: "播放", timeout: 3))
+        }
+        XCTAssertTrue(bar.waitForExistence(timeout: 6))
+        bar.movePlaybackThumb(to: 0.20, hold: 1.3)
+        XCTAssertGreaterThan(count(), 0)
+        XCTAssertEqual(position(), 2, accuracy: 1)
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42)).tap()
+        XCTAssertTrue(bar.waitForNonExistence(timeout: 3))
+        pan(from: 0.20, to: 0.68)
+        XCTAssertEqual(position(), 8, accuracy: 1)
+        pan(from: 0.64, to: 0.33)
+        XCTAssertEqual(position(), 4, accuracy: 1)
+        waitForDemo(0, opens: 1, in: app)
     }
 
     @MainActor func testV3SwipeLockAndRotate() throws {
@@ -5554,6 +5596,11 @@ extension GlideUITests {
         slider.movePlaybackThumb(to: 0.5)
         let mid = try checkAngles(app, "paused")
         XCTAssertEqual(mid, 18, accuracy: 1)
+        // Leave time for the iPad rotation and layout pass before the next seek.
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.58, dy: 0.45))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.45))
+        start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 1)
+        XCTAssertEqual(try checkAngles(app, "paused"), 9.72, accuracy: 1)
         app.buttons["angles.calibrate"].tap()
         app.buttons["angles.later"].tap()
         try checkAngles(app, "paused", offset: 0.1)

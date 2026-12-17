@@ -261,10 +261,10 @@ struct GestureHelpView: View {
     @Environment(\.dismiss) private var dismiss
     let gestures: [(String, String, String)] = [
         ("hand.draw", "上下滑动", "切换下一部 / 上一部视频"),
-        ("forward.fill", "左右滑动", "右滑切换 2×，左滑恢复正常速度"),
+        ("timeline.selection", "左右滑动或拖动进度条", "向左回看、向右快进，松手跳转。倍速可在播放控制中调整"),
         ("hand.point.up.left.fill", "长按画面左侧 / 右侧", "快退 / 快进设置的秒数"),
         ("arrow.up.left.and.arrow.down.right", "双指捏合", "1–4 倍缩放画面；每次切片自动复位"),
-        ("hand.point.up.braille", "拖动画面", "放大后可用单指或双指向任意方向移动；缩回原大小后恢复切片与倍速手势"),
+        ("hand.point.up.braille", "拖动画面", "放大后可用单指或双指向任意方向移动；缩回原大小后可上下切换视频、左右拖动进度"),
         ("hand.tap", "单击 / 双指轻点", "单击显示或隐藏控制；双指轻点播放或暂停"),
         ("lock", "锁定触控", "避免误触；点击屏幕后可解锁")]
     var body: some View {

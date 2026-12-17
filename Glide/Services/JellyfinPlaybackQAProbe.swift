@@ -20,7 +20,7 @@ struct JellyfinPlaybackQAProbe: View {
             Color.black.ignoresSafeArea()
             VideoSurface(presentation: UserDefaults.standard.bool(forKey: "glideInvestigationProduction") ? playback.presentation : engine.presentation, onLayer: { layer in
                 if UserDefaults.standard.bool(forKey: "glideInvestigationProduction") { playback.attachLayer(layer) } else { engine.attachLayer(layer) }
-            }, identity: "jellyfin-investigation", title: "Jellyfin QA", frameReady: playback.frameReady || engine.snapshot.frameReady, locked: true, filled: false, onSwipe: { _ in }, onToggle: {}, onSeek: { _ in }, onSpeedPreset: { _ in }, onHUD: { _ in }, subtitleSession: playback.subtitles, secondarySubtitleSession: playback.secondarySubtitles,
+            }, identity: "jellyfin-investigation", title: "Jellyfin QA", frameReady: playback.frameReady || engine.snapshot.frameReady, locked: true, filled: false, onSwipe: { _ in }, onToggle: {}, onSeek: { _ in }, onHUD: { _ in }, subtitleSession: playback.subtitles, secondarySubtitleSession: playback.secondarySubtitles,
                 subtitleClock: { playback.subtitleRenderTime }, subtitleVideoMatrix: playback.subtitleVideoMatrix, subtitleSourceSize: playback.subtitleVideoSize)
             PlayerPGSOverlay(session: playback.subtitles).ignoresSafeArea()
             PlayerSubtitleOverlay(playback: playback, cues: playback.subtitles.overlayCues, delay: playback.subtitles.delay,

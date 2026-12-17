@@ -60,7 +60,7 @@ struct ClipQAProbe: View {
     var body: some View {
         VStack(spacing: 16) {
             Text(status).accessibilityIdentifier("clips.probe.status")
-            VideoSurface(presentation: playback.presentation, onLayer: playback.attachLayer, identity: playback.current?.id ?? "clips", title: "原创片段验证", frameReady: playback.frameReady, locked: true, filled: false, onSwipe: { _ in }, onToggle: {}, onSeek: { _ in }, onSpeedPreset: { _ in }, onHUD: { _ in }, subtitleSession: playback.subtitles, secondarySubtitleSession: playback.secondarySubtitles, subtitleClock: { playback.subtitleRenderTime }).frame(height: 240)
+            VideoSurface(presentation: playback.presentation, onLayer: playback.attachLayer, identity: playback.current?.id ?? "clips", title: "原创片段验证", frameReady: playback.frameReady, locked: true, filled: false, onSwipe: { _ in }, onToggle: {}, onSeek: { _ in }, onHUD: { _ in }, subtitleSession: playback.subtitles, secondarySubtitleSession: playback.secondarySubtitles, subtitleClock: { playback.subtitleRenderTime }).frame(height: 240)
             Text("通过 \(checks.count) 项").accessibilityIdentifier("clips.probe.count")
             if let failure { Text(failure).font(.caption).foregroundStyle(.red).accessibilityIdentifier("clips.probe.failure") }
             Button("重新验证") { Task { await run() } }.disabled(running)

@@ -16,7 +16,7 @@ struct WebDAVPlaybackQAProbe: View {
             Color.black.ignoresSafeArea()
             VideoSurface(presentation: playback.presentation, onLayer: { playback.attachLayer($0) },
                 identity: playback.current?.id ?? "webdav-probe", title: "WebDAV 验证", frameReady: playback.frameReady,
-                locked: true, filled: false, onSwipe: { _ in }, onToggle: {}, onSeek: { _ in }, onSpeedPreset: { _ in }, onHUD: { _ in })
+                locked: true, filled: false, onSwipe: { _ in }, onToggle: {}, onSeek: { _ in }, onHUD: { _ in })
             VStack { Text(stage).font(.caption).accessibilityIdentifier("dav.playback.status"); Text("已完成 \(checks.count) 项").font(.caption); Spacer() }
                 .foregroundStyle(.white).padding(30)
         }.task { await run() }.onAppear { UIApplication.shared.isIdleTimerDisabled = true }

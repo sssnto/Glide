@@ -1,5 +1,6 @@
 import AVFoundation
 import Observation
+import UIKit
 
 /// The two decoders have independent I/O but only this session can move them.
 /// No single-video queue, resume, progress reporting or automatic next item.
@@ -11,6 +12,7 @@ final class DualAngleSession {
     @MainActor final class Lane {
         let camera: Camera
         let engine = NativePlaybackEngine()
+        var previews = PlaybackPreviewFrames()
         var player: AVPlayer { engine.player }
         var resource: PlaybackResource?
         var loading: Task<Void, Never>?
@@ -37,6 +39,7 @@ final class DualAngleSession {
             loading = nil
             suspend()
             engine.stop()
+            previews = PlaybackPreviewFrames()
             loaded = false
             if let resource, resource.isTranscoding, let server {
                 Task { try? await MediaClient.shared.stopTranscoding(server: server, resource: resource) }
@@ -273,6 +276,18 @@ final class DualAngleSession {
             corrections = 0
             align(to: position >= timeline.duration - 0.025 ? 0 : position)
         }
+    }
+
+    func preview(_ camera: Camera, at position: Double) async -> UIImage? {
+        guard let pair, let timeline, dragging else { return nil }
+        let token = run
+        let times = timeline.times(at: min(position, max(0, timeline.duration - 0.05)))
+        let lane = camera == .a ? a : b
+        guard let resource = lane.resource else { return nil }
+        let image = await lane.previews.frame(at: camera == .a ? times.a : times.b,
+                                              video: camera == .a ? pair.a : pair.b, server: pair.server,
+                                              resource: resource, engine: lane.engine)
+        return run == token && dragging && !Task.isCancelled ? image : nil
     }
 
     func beginScrub() {

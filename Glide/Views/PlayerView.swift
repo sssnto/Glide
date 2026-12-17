@@ -120,7 +120,7 @@ struct PlayerView: View {
     @State private var manuallyRotated = false
     @State private var expansion = QueueExpansion()
     @State private var queueOpen = false
-    @State private var scrubTarget: Double?
+    @State private var scrub = TimelineScrub()
     private var current: Video { queue.current! } // Presented only after collecting a nonempty queue.
     private var queueLoading: Bool { expansion.pending }
     private var queueLoadError: Bool { expansion.phase == .failed }
@@ -144,7 +144,7 @@ struct PlayerView: View {
             return ";opens=\(playback.openAttemptCount);firstMS=\(playback.debugFrameMS);muted=\(player.isMuted);timeout=\(timedOut);"
         }
         if ProcessInfo.processInfo.arguments.contains("--glide-v3-timing") {
-            return ";opens=\(playback.openAttemptCount);firstMS=\(playback.debugFrameMS);phase=\(expansion.phase);retried=\(playback.diagnostic.events.contains("playback_info_retry"));warm=\(playback.diagnostic.events.contains("warmup_hit"));"
+            return ";opens=\(playback.openAttemptCount);firstMS=\(playback.debugFrameMS);previews=\(playback.debugPreviewFrames);rate=\(playback.rate);phase=\(expansion.phase);retried=\(playback.diagnostic.events.contains("playback_info_retry"));warm=\(playback.diagnostic.events.contains("warmup_hit"));"
         }
         if ProcessInfo.processInfo.arguments.contains("--glide-webdav-presentation-fixture") {
             return ";opens=\(playback.openAttemptCount);layer=\(ObjectIdentifier(interaction.videoLayer));time=\(Int(playback.time));"
@@ -229,7 +229,7 @@ struct PlayerView: View {
             DuoPlaybackEvidence.event("disappear", session: duoSession)
             zoomProbeTask?.cancel()
 #endif
-            scrubTarget = nil
+            scrub.reset()
             if clip != nil { onClipProgress?(playback.time) }
             playback.pictureInPicture.stop(); playback.close(); hudTask?.cancel(); hideTask?.cancel(); subtitlePresentationTask?.cancel()
             UIApplication.shared.isIdleTimerDisabled = false
@@ -256,7 +256,7 @@ struct PlayerView: View {
                       onCompletion: handleSubtitleImport, onCancellation: finishSubtitleImport)
         .onChange(of: current.id) { _, _ in
             if rotationSave.isServerJob { rotationTask?.cancel();rotationContext=nil }
-            scrubTarget = nil; subtitlePresentationTask?.cancel()
+            scrub.reset(); subtitlePresentationTask?.cancel()
             rotationOpen = false; rotationTurn = .original; rotationActiveTarget=nil;rotationSave = PlayerRotationSave()
         }
         .sheet(item: $navigationSelection, onDismiss: finishNavigation) { selection in
@@ -324,6 +324,9 @@ struct PlayerView: View {
         .onChange(of: settingsOpen) { _, open in if open { controls = true; hideTask?.cancel() } else { scheduleHide() } }
         .onChange(of: episodesOpen) { _, open in if open { hideTask?.cancel() } else { scheduleHide() } }
         .onChange(of: scenePhase) { _, phase in handleScenePhase(phase) }
+        .onChange(of: playback.generation) { _, _ in scrub.reset() }
+        .onChange(of: locked) { _, locked in if locked { scrub.reset() } }
+        .onChange(of: playback.error) { _, error in if error != nil { scrub.reset() } }
         .onChange(of: playback.isPlaying) { _, playing in if playing { scheduleHide() } else if !playback.loading { controls = true } }
         .sheet(item: $clipDraft, onDismiss: {
             if clipWasPlaying { playback.play() }; clipWasPlaying = false; scheduleHide()
@@ -396,7 +399,7 @@ struct PlayerView: View {
                         suppressTapUntil = Date().addingTimeInterval(0.5)
                         playback.seek(playback.time + $0); scheduleHideAfterInteraction()
                     },
-                    onSpeedPreset: { playback.setRate($0); scheduleHideAfterInteraction() }, onHUD: showHUD, subtitleSession: subtitles, secondarySubtitleSession: playback.secondarySubtitles,
+                    onScrub: scrubCanvas, onHUD: showHUD, subtitleSession: subtitles, secondarySubtitleSession: playback.secondarySubtitles,
                     subtitleClock: { playback.subtitleRenderTime }, subtitleVideoMatrix: playback.subtitleVideoMatrix, subtitleSourceSize: playback.subtitleVideoSize, interactionState: interaction, evidenceContext: duoAccessibilityContext, quarterTurn: rotationTurn,
                     swipePreview: swipePreview)
                     .ignoresSafeArea(.container, edges: expandedPlayer ? [] : .all)
@@ -423,7 +426,7 @@ struct PlayerView: View {
                         .padding(.top, max(landscape ? 4 : 12, insets.top)).padding(.bottom, 8)
                     .transition(.opacity).disabled(rotationSave.busy)
                 }
-                PlayerSkipControls(playback: playback, locked: locked, controls: controls && !expandedPlayer, landscape: landscape) {
+                PlayerSkipControls(playback: playback, locked: locked || scrub.owner != nil, controls: controls && !expandedPlayer, landscape: landscape) {
                     suppressTapUntil = Date().addingTimeInterval(0.5)
                     scheduleHideAfterInteraction()
                 }
@@ -433,7 +436,7 @@ struct PlayerView: View {
                         playback.switchStartupQuality(to: quality)
                     }.id(current.id)
                 }
-                if let hud {
+                if let hud, scrub.owner == nil {
                     Text(hud).font(.system(size: 15, weight: .semibold, design: .rounded)).padding(.horizontal, 22).padding(.vertical, 15).background(.ultraThinMaterial, in: Capsule()).allowsHitTesting(false)
                 }
                 if let error = playback.error {
@@ -462,6 +465,10 @@ struct PlayerView: View {
                     }.padding(26).frame(maxWidth: 370).background(GlideTheme.panel, in: RoundedRectangle(cornerRadius: 24)).padding(24)
                 }
             }
+            .overlayPreferenceValue(TimelineAnchor.self) { anchor in
+                TimelinePreview(scrub: scrub, anchor: anchor, turn: rotationTurn,
+                                sourceSize: playback.subtitleVideoSize, provider: playback.previewFrame)
+            }
             .accessibilityHidden(clipDraft != nil || clipPreparing)
             .onPreferenceChange(PlayerControlsHeightKey.self) { value in
                 if abs(bottomControlsHeight - value) > 0.5 { bottomControlsHeight = value }
@@ -469,7 +476,7 @@ struct PlayerView: View {
             .simultaneousGesture(SpatialTapGesture().onEnded { touch in
                 // Keep the tap above the video renderer, including after the
                 // controls fade away. Buttons retain their own touch targets.
-                guard !expandedPlayer, !settingsOpen, !rotationOpen, !subtitleControlsOpen, !diagnosticOpen, !videoInfoOpen,
+                guard scrub.owner == nil, !expandedPlayer, !settingsOpen, !rotationOpen, !subtitleControlsOpen, !diagnosticOpen, !videoInfoOpen,
                       !episodesOpen, !queueOpen, navigationSelection == nil, clipDraft == nil, Date() >= suppressTapUntil else { return }
                 if !locked, playback.activeSkip != nil {
                     let inset = PlayerSkipControls.bottomInset(controls: controls, landscape: landscape)
@@ -617,7 +624,32 @@ struct PlayerView: View {
 #endif
         if let onExit { onExit() } else { dismiss() }
     }
+    private func scrubCanvas(_ event: CanvasScrubEvent) {
+        switch event {
+        case .cancelled:
+            if scrub.finish(.canvas) != nil { scheduleHideAfterInteraction() }
+        case .changed(let fraction), .ended(let fraction):
+            guard !locked, !rotationSave.busy, scenePhase == .active, playback.frameReady,
+                  playback.error == nil, playback.current?.id == current.id else { scrub.finish(.canvas); return }
+            if scrub.owner == nil {
+                guard scrub.begin(.canvas, position: playback.time - playback.timelineStart,
+                                  duration: playback.timelineLength) else { return }
+                quickMenuHolding = false
+                hideTask?.cancel()
+                hudTask?.cancel()
+                hud = nil
+                controls = true
+            }
+            scrub.translate(fraction)
+            if case .ended = event, let target = scrub.finish(.canvas) {
+                suppressTapUntil = Date().addingTimeInterval(0.25)
+                playback.seek(playback.timelineStart + target)
+                scheduleHideAfterInteraction()
+            }
+        }
+    }
     private func handleScenePhase(_ phase: ScenePhase) {
+        if phase != .active { scrub.reset() }
         if phase == .background, playback.pauseForBackgroundIfNeeded() { controls = true }
 #if DEBUG
         DuoPlaybackEvidence.event("scene=\(phase);time=\(playback.time);pip=\(playback.pictureInPicture.active);starting=\(playback.pictureInPicture.starting);requested=\(playback.isPlaybackRequested)", session: duoSession)
@@ -1081,28 +1113,32 @@ struct PlayerView: View {
     }
     private func bottomControls(compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: compact ? 0 : 5) {
-            if let clip {
-                Text("片段 " + clip.moment.position.mediaTime + "–" + clip.end.mediaTime).font(.caption).monospacedDigit().foregroundStyle(.white.opacity(0.75)).accessibilityIdentifier("clip.range")
-            }
-            if !compact && clip == nil {
-                PlayerNowPlaying(video: current, episodeDetail: isEpisode ? playerIdentityDetail : nil,
-                                 next: queue.canGoForward ? queue.ordered[queue.index + 1] : nil,
-                                 openQueue: openQueue)
-            }
-            if queueLoadError {
-                Button(action: requestExpansion) {
-                    Label(isEpisode ? "剧集列表加载失败，重试" : "剩余视频加载失败，重试", systemImage: "arrow.clockwise")
-                        .font(.subheadline.weight(.medium)).foregroundStyle(.orange)
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 44)
-                        .background(.black.opacity(0.60), in: .capsule)
-                        .contentShape(.rect)
+            Group {
+                if let clip {
+                    Text("片段 " + clip.moment.position.mediaTime + "–" + clip.end.mediaTime).font(.caption).monospacedDigit().foregroundStyle(.white.opacity(0.75)).accessibilityIdentifier("clip.range")
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("player.retryQueue")
+                if !compact && clip == nil {
+                    PlayerNowPlaying(video: current, episodeDetail: isEpisode ? playerIdentityDetail : nil,
+                                     next: queue.canGoForward ? queue.ordered[queue.index + 1] : nil,
+                                     openQueue: openQueue)
+                }
+                if queueLoadError {
+                    Button(action: requestExpansion) {
+                        Label(isEpisode ? "剧集列表加载失败，重试" : "剩余视频加载失败，重试", systemImage: "arrow.clockwise")
+                            .font(.subheadline.weight(.medium)).foregroundStyle(.orange)
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 44)
+                            .background(.black.opacity(0.60), in: .capsule)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("player.retryQueue")
+                }
+                PlayerLoopStatus(playback: playback)
             }
-            PlayerLoopStatus(playback: playback)
-            PlayerTimeline(playback: playback, identity: current.id, scrubTarget: $scrubTarget,
+            .opacity(scrub.owner == nil ? 1 : 0)
+            .allowsHitTesting(scrub.owner == nil)
+            PlayerTimeline(playback: playback, scrub: scrub,
                            onScrubStart: { quickMenuHolding = false; hideTask?.cancel() }, onScrubEnd: scheduleHideAfterInteraction)
             if compact && !dynamicTypeSize.isAccessibilitySize {
                 ViewThatFits(in: .horizontal) {
@@ -1314,10 +1350,10 @@ struct PlayerView: View {
     }
     private func scheduleHide() {
         hideTask?.cancel()
-        guard !expandedPlayer, !voiceOverEnabled, !quickMenuHolding, controls, scrubTarget == nil, !settingsOpen, !rotationOpen, !subtitleControlsOpen, !diagnosticOpen, !episodesOpen, !queueOpen, !videoInfoOpen, navigationSelection == nil, clipDraft == nil, !clipPreparing else { return }
+        guard !expandedPlayer, !voiceOverEnabled, !quickMenuHolding, controls, scrub.owner == nil, !settingsOpen, !rotationOpen, !subtitleControlsOpen, !diagnosticOpen, !episodesOpen, !queueOpen, !videoInfoOpen, navigationSelection == nil, clipDraft == nil, !clipPreparing else { return }
         hideTask = Task {
             try? await Task.sleep(for: .seconds(PlaybackPreferences.controlsDelay))
-            guard !Task.isCancelled, !voiceOverEnabled, !quickMenuHolding, scrubTarget == nil, !settingsOpen, !rotationOpen, !subtitleControlsOpen, !diagnosticOpen, !episodesOpen, !queueOpen, !videoInfoOpen, navigationSelection == nil, clipDraft == nil, !clipPreparing, playback.error == nil, playback.isPlaying else { return }
+            guard !Task.isCancelled, !voiceOverEnabled, !quickMenuHolding, scrub.owner == nil, !settingsOpen, !rotationOpen, !subtitleControlsOpen, !diagnosticOpen, !episodesOpen, !queueOpen, !videoInfoOpen, navigationSelection == nil, clipDraft == nil, !clipPreparing, playback.error == nil, playback.isPlaying else { return }
             withAnimation { controls = false }
         }
     }

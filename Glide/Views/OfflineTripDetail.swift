@@ -103,7 +103,7 @@ struct OfflineTripCheckView: View {
         NavigationStack {
             List {
                 Section {
-                    VideoSurface(presentation: playback.presentation, onLayer: playback.attachLayer, identity: playback.current?.id ?? "check", title: playback.current?.title ?? "离线检查", frameReady: playback.frameReady, locked: true, filled: false, onSwipe: { _ in }, onToggle: {}, onSeek: { _ in }, onSpeedPreset: { _ in }, onHUD: { _ in }, subtitleSession: playback.subtitles, secondarySubtitleSession: playback.secondarySubtitles, subtitleClock: { playback.subtitleRenderTime })
+                    VideoSurface(presentation: playback.presentation, onLayer: playback.attachLayer, identity: playback.current?.id ?? "check", title: playback.current?.title ?? "离线检查", frameReady: playback.frameReady, locked: true, filled: false, onSwipe: { _ in }, onToggle: {}, onSeek: { _ in }, onHUD: { _ in }, subtitleSession: playback.subtitles, secondarySubtitleSession: playback.secondarySubtitles, subtitleClock: { playback.subtitleRenderTime })
                         .frame(height: 150).listRowInsets(EdgeInsets())
                     Text(finished ? "检查完成" : "正在使用本机文件静音试播…").accessibilityIdentifier("trip.check.state")
                     if finished { Text("已通过 \(reports.values.filter { $0 == "已通过离线检查" }.count) / \(trip.videos.count)").accessibilityIdentifier("trip.check.summary") }

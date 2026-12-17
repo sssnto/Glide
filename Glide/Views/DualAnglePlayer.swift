@@ -33,7 +33,9 @@ struct DualAnglePlayer: View {
     @State private var calibrating = false
     @State private var controls = true
     @State private var interaction = 0
-    @State private var scrubbing = false
+    @State private var scrub = TimelineScrub()
+    @GestureState private var draggingCanvas = false
+    private var scrubbing: Bool { scrub.owner != nil }
 
     var body: some View {
         GeometryReader { proxy in
@@ -41,6 +43,7 @@ struct DualAnglePlayer: View {
             ZStack {
                 panes(size: proxy.size, compact: compact)
                     .contentShape(.rect)
+                    .simultaneousGesture(canvasDrag(width: proxy.size.width))
                     .onTapGesture {
                         guard !calibrating, session.failure == nil else { return }
                         controls.toggle()
@@ -62,6 +65,11 @@ struct DualAnglePlayer: View {
                     loading
                 }
             }
+            .overlayPreferenceValue(TimelineAnchor.self) { anchor in
+                TimelinePreview(scrub: scrub, anchor: anchor,
+                                provider: { await session.preview(swapped ? .b : .a, at: $0) },
+                                second: { await session.preview(swapped ? .a : .b, at: $0) })
+            }
             .animation(.easeOut(duration: 0.18), value: controls)
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
@@ -72,7 +80,11 @@ struct DualAnglePlayer: View {
         .statusBarHidden()
         .persistentSystemOverlays(controls ? .automatic : .hidden)
         .onAppear { session.open(pair) }
-        .onDisappear { session.close() }
+        .onDisappear { scrub.reset(); session.close() }
+        .onChange(of: draggingCanvas) { _, active in
+            if !active, scrub.finish(.canvas) != nil { session.seek(to: session.position) }
+        }
+        .onChange(of: session.failure) { _, failure in if failure != nil { scrub.reset() } }
         .onChange(of: scene) { _, phase in
             if phase == .background { session.pause(); controls = true }
         }
@@ -91,6 +103,27 @@ struct DualAnglePlayer: View {
             do { try await Task.sleep(for: .seconds(PlaybackPreferences.controlsDelay)) } catch { return }
             if !Task.isCancelled { controls = false }
         }
+    }
+
+    private func canvasDrag(width: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 14)
+            .updating($draggingCanvas) { _, active, _ in active = true }
+            .onChanged { drag in
+                guard !calibrating, session.failure == nil, let timeline = session.timeline, width > 0 else { return }
+                if !scrubbing {
+                    guard abs(drag.translation.width) > abs(drag.translation.height) * 1.3,
+                          scrub.begin(.canvas, position: session.position, duration: timeline.duration) else { return }
+                    session.beginScrub()
+                    controls = true
+                    interaction += 1
+                }
+                scrub.translate(Double(drag.translation.width / width))
+            }
+            .onEnded { drag in
+                guard width > 0, scrub.owner == .canvas else { return }
+                scrub.translate(Double(drag.translation.width / width))
+                if let target = scrub.finish(.canvas) { session.seek(to: target) }
+            }
     }
 
     private var header: some View {
@@ -171,7 +204,7 @@ struct DualAnglePlayer: View {
             if calibrating {
                 AngleCalibration(session: session)
             }
-            AngleScrubber(session: session, scrubbing: $scrubbing)
+            AngleScrubber(session: session, scrub: scrub)
                 .onChange(of: scrubbing) { _, _ in interaction += 1 }
             if !calibrating {
                 HStack(spacing: 32) {
@@ -236,32 +269,34 @@ struct DualAnglePlayer: View {
 
     private func restart(compatible: Bool) {
         calibrating = false
-        scrubbing = false
+        scrub.reset()
         session.open(pair, compatible: compatible)
     }
 }
 
 private struct AngleScrubber: View {
     let session: DualAngleSession
-    @Binding var scrubbing: Bool
-    @State private var preview: Double?
+    let scrub: TimelineScrub
 
     var body: some View {
         let duration = session.timeline?.duration ?? 0
-        let current = preview ?? session.position
+        let current = scrub.target ?? session.position
         HStack(spacing: 12) {
             Text(current.mediaTime).accessibilityIdentifier("angles.elapsed")
                 #if DEBUG
                 .accessibilityValue(debugClocks)
                 #endif
             BufferedSeekBar(value: current, duration: duration, ranges: [],
-                            onScrubStart: { scrubbing = true; session.beginScrub() },
-                            onScrubChange: { preview = $0 },
+                            onScrubStart: {
+                                if scrub.begin(.bar, position: session.position, duration: duration) { session.beginScrub() }
+                            }, onScrubChange: scrub.updateBar,
                             onScrubEnd: { target in
-                                preview = nil
-                                scrubbing = false
-                                session.seek(to: target)
+                                scrub.updateBar(target)
+                                if let value = scrub.finish(.bar) { session.seek(to: value) }
+                            }, onScrubCancel: {
+                                if scrub.finish(.bar) != nil { session.seek(to: session.position) }
                             }, sharedTimeline: true)
+                .anchorPreference(key: TimelineAnchor.self, value: .bounds) { $0 }
             Text(duration.mediaTime).accessibilityIdentifier("angles.duration")
         }
         .font(.caption.weight(.medium).monospacedDigit()).lineLimit(1)

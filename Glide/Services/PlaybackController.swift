@@ -31,9 +31,22 @@ final class PlaybackController {
             && !pictureInPicture.active && !externalPlaybackActive
     }
     var externalPlaybackActive: Bool { engine.snapshot.externalPlayback }
-    var canPreview: Bool { resource?.url.isFileURL == true && engine.descriptor.capabilities.contains(.timelinePreview) }
+    @ObservationIgnored private var previewFrames = PlaybackPreviewFrames()
+    var timelineStart: Double { clip?.moment.position ?? 0 }
+    var timelineLength: Double { clip?.length ?? duration }
     var localInspection: LocalMediaInspection?
-    func previewFrame(at time: Double) async -> UIImage? { await engine.preview(at: time) }
+    func previewFrame(at position: Double) async -> UIImage? {
+        guard let video = current, let resource, frameReady else { return nil }
+        let token = generation
+        let time = timelineStart + min(position, max(0, timelineLength - 0.05))
+        let server = library?.servers.first { $0.id == video.sourceID }
+        let image = await previewFrames.frame(at: time, video: video, server: server, resource: resource, engine: engine)
+        guard token == generation, !Task.isCancelled else { return nil }
+#if DEBUG
+        if image != nil { debugPreviewFrames += 1 }
+#endif
+        return image
+    }
     var pendingMomentReference: MomentReference?
     var clip: MediaClip?
     private(set) var clipCompletedCount = 0
@@ -442,7 +455,7 @@ final class PlaybackController {
     private var loadTask: Task<Void, Never>?
     private let audioSessionOwner = UUID()
     @ObservationIgnored nonisolated(unsafe) private var interruptionObserver: NSObjectProtocol?
-    private var generation = UUID()
+    private(set) var generation = UUID() { didSet { previewFrames = PlaybackPreviewFrames() } }
     @ObservationIgnored private let reports = PlaybackReportQueue()
     private var lastReport: Double = 0
     private var wantsPlayback = false
@@ -816,12 +829,14 @@ final class PlaybackController {
     private(set) var openAttemptCount = 0
     private var debugOpenedAt = 0.0
     private(set) var debugFrameMS = -1
+    private(set) var debugPreviewFrames = 0
 #endif
     func open(_ video: Video, library: LibraryStore, resumeAt: Double? = nil, autoplay: Bool = true, recovering: Bool = false, recordsProgress: Bool = true) {
 #if DEBUG
         openAttemptCount += 1
         debugOpenedAt = ProcessInfo.processInfo.systemUptime
         debugFrameMS = -1
+        debugPreviewFrames = 0
 #endif
         let sameVideo = recovering && current?.id == video.id
         let continuingStartup = sameVideo && !receivedFrame && error == nil

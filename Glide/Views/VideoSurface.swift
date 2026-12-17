@@ -20,7 +20,7 @@ struct VideoSurface: UIViewRepresentable {
     var onSwipe: (Int) -> Void
     var onToggle: () -> Void
     var onSeek: (Double) -> Void
-    var onSpeedPreset: (Float) -> Void
+    var onScrub: ((CanvasScrubEvent) -> Void)? = nil
     var onHUD: (String) -> Void
     var subtitleSession: SubtitleSession? = nil
     var secondarySubtitleSession: SubtitleSession? = nil
@@ -47,7 +47,7 @@ struct VideoSurface: UIViewRepresentable {
         view.accessibilityLabel = "视频画面，" + title + (frameReady ? "，已显示画面" : "，正在准备画面")
         view.swipePreview = swipePreview
         view.onSwipe = onSwipe; view.onToggle = onToggle; view.onSeek = onSeek
-        view.onSpeedPreset = onSpeedPreset; view.onHUD = onHUD
+        view.onScrub = onScrub; view.onHUD = onHUD
         view.locked = locked; view.evidenceContext = evidenceContext; view.updateAccessibleActions()
         view.setQuarterTurn(quarterTurn)
         if view.interaction.identity != identity { view.interaction.identity = identity; view.resetZoom() }
@@ -81,7 +81,8 @@ final class GestureVideoView: UIView, UIGestureRecognizerDelegate {
     var onSwipe: ((Int) -> Void)?
     var onToggle: (() -> Void)?
     var onSeek: ((Double) -> Void)?
-    var onSpeedPreset: ((Float) -> Void)?
+    var onScrub: ((CanvasScrubEvent) -> Void)?
+    private var isScrubbing = false
     var onHUD: ((String) -> Void)?
     var interaction = VideoInteractionState()
     var evidenceContext = "" { didSet { updateAccessibilityValue() } }
@@ -117,7 +118,7 @@ final class GestureVideoView: UIView, UIGestureRecognizerDelegate {
         isAccessibilityElement = true
         accessibilityLabel = "视频画面"
         accessibilityIdentifier = "player.canvas"
-        accessibilityHint = "轻点显示播放控制，上下滑动切换视频，左右滑动切换倍速，长按左侧快退、右侧快进。"
+        accessibilityHint = "轻点显示播放控制，上下滑动切换视频，左右滑动预览进度，松手跳转，长按左侧快退、右侧快进。"
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     func useInteraction(_ state: VideoInteractionState) {
@@ -201,7 +202,7 @@ final class GestureVideoView: UIView, UIGestureRecognizerDelegate {
         updateAccessibilityValue()
         accessibilityHint = zoom > 1.001
             ? "拖动画面查看放大区域，双指捏合恢复原大小。"
-            : "轻点显示播放控制，上下滑动切换视频，左右滑动切换倍速，长按左侧快退、右侧快进。"
+            : "轻点显示播放控制，上下滑动切换视频，左右滑动预览进度，松手跳转，长按左侧快退、右侧快进。"
         let xLimit = bounds.width * (zoom - 1) / 2
         let yLimit = bounds.height * (zoom - 1) / 2
         offset.x = max(-xLimit, min(xLimit, offset.x)); offset.y = max(-yLimit, min(yLimit, offset.y))
@@ -320,15 +321,15 @@ final class GestureVideoView: UIView, UIGestureRecognizerDelegate {
         let ended = gesture.state == .ended
         let action = swipe?.update(x: translation.x, y: translation.y,
                                    velocityY: ended ? gesture.velocity(in: self).y : 0, currentID: identity)
-        if ended {
+        if case .scrub(let x) = action, bounds.width > 0 {
+            swipeIndicator?.isHidden = true
+            let fraction = x / Double(bounds.width)
+            isScrubbing = !ended
+            onScrub?(ended ? .ended(fraction) : .changed(fraction))
+            if ended { swipe = nil }
+        } else if ended {
             cancelSwipe()
-            switch action {
-            case .move(let step): onSwipe?(step)
-            case .speed(let speed):
-                onSpeedPreset?(speed)
-                onHUD?(speed == 1 ? "正常速度" : "2× 播放")
-            case nil: break
-            }
+            if case .move(let step) = action { onSwipe?(step) }
         } else if case .move(let step) = action, let title = swipePreview?(step) {
             previewSwipe(step: step, title: title)
         } else {
@@ -336,6 +337,10 @@ final class GestureVideoView: UIView, UIGestureRecognizerDelegate {
         }
     }
     private func cancelSwipe() {
+        if isScrubbing {
+            isScrubbing = false
+            onScrub?(.cancelled)
+        }
         swipe = nil
         swipeIndicator?.isHidden = true
     }

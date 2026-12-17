@@ -16,7 +16,7 @@ struct CompatibilityQAProbe: View {
             VideoSurface(presentation: playback.presentation, onLayer: { playback.attachLayer($0) },
                 identity: playback.current?.id ?? "probe", title: playback.current?.title ?? "QA",
                 frameReady: playback.frameReady, locked: true, filled: false,
-                onSwipe: { _ in }, onToggle: {}, onSeek: { _ in }, onSpeedPreset: { _ in }, onHUD: { _ in })
+                onSwipe: { _ in }, onToggle: {}, onSeek: { _ in }, onHUD: { _ in })
             VStack {
                 Text("Glide 兼容验证").font(.headline)
                 Text(stage).font(.caption).multilineTextAlignment(.center)

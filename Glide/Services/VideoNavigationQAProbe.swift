@@ -17,7 +17,7 @@ struct VideoNavigationQAProbe: View {
             Color.black.ignoresSafeArea()
             VideoSurface(presentation: playback.presentation, onLayer: { playback.attachLayer($0) }, identity: video.id, title: video.title,
                          frameReady: playback.frameReady, locked: true, filled: false,
-                         onSwipe: { _ in }, onToggle: {}, onSeek: { _ in }, onSpeedPreset: { _ in }, onHUD: { _ in })
+                         onSwipe: { _ in }, onToggle: {}, onSeek: { _ in }, onHUD: { _ in })
             VStack { Text(stage).accessibilityIdentifier("map.probe.status"); Text("通过 \(checks.count) 项").accessibilityIdentifier("map.probe.count"); if let failure { Text(failure) } }
                 .font(.caption).foregroundStyle(.white).padding(30).allowsHitTesting(false)
         }.task { await run() }

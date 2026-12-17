@@ -49,9 +49,9 @@ enum AdjacentPlaybackPlan: Equatable {
 }
 
 /// Lock an axis only after the finger leaves the diagonal dead zone. The final
-/// displacement still has to agree with the chosen axis and the gesture owner.
+/// vertical displacement must still agree with the chosen axis and gesture owner.
 struct PlaybackSwipe {
-    enum Action: Equatable { case move(Int), speed(Float) }
+    enum Action: Equatable { case move(Int), scrub(Double) }
     private enum Axis { case horizontal, vertical }
     private var axis: Axis?
     private let itemID: String
@@ -70,9 +70,33 @@ struct PlaybackSwipe {
             let flick = dy >= 36 && abs(velocityY) >= 700 && velocityY.sign == y.sign
             guard dy >= 72 || flick else { return nil }
             return .move(y < 0 ? 1 : -1)
-        case .horizontal where dx >= 66 && dx > dy * 1.2:
-            return .speed(x > 0 ? 2 : 1)
+        case .horizontal:
+            // Keep reporting the displacement on reversal, including a return to zero.
+            return .scrub(x)
         default: return nil
         }
+    }
+}
+
+
+/// All positions are relative to the visible timeline (clip or shared overlap).
+/// The playback clock may advance while the finger stays down.
+struct ScrubRange: Equatable {
+    let origin: Double
+    let duration: Double
+
+    init?(position: Double, duration: Double) {
+        guard position.isFinite, duration.isFinite, duration > 0 else { return nil }
+        self.duration = duration
+        origin = max(0, min(position, duration))
+    }
+
+    func clamp(_ position: Double) -> Double {
+        position.isFinite ? max(0, min(duration, position)) : origin
+    }
+
+    func translated(by fraction: Double) -> Double {
+        guard fraction.isFinite else { return origin }
+        return clamp(origin + max(-1, min(1, fraction)) * duration)
     }
 }
