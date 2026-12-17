@@ -84,7 +84,7 @@ if subtitle_switch_fixture:
     from generate_pgs_fixture import make_pgs
     switch_pgs = make_pgs(resources/'SubtitleFonts/GlideSubtitleFallback.otf', video['width'], video['height'])
     film['MediaSources'][0]['MediaStreams'] = [dict(Index=0, Type='Video', Codec=video['codec_name'], Width=video['width'], Height=video['height'])] + [dict(Index=i, Type='Audio', Codec='aac', Language='eng' if i == 1 else 'zho', DisplayTitle='English 440 Hz' if i == 1 else '中文 880 Hz', IsDefault=i == 1) for i in [1, 2]] + [
-        dict(Index=i, Type='Subtitle', Codec='subrip', Language='eng' if i == 5 else 'zho', DisplayTitle=title, IsDefault=i == 4)
+        dict(Index=i, Type='Subtitle', Codec='subrip', Language='eng' if i == 5 else 'zho', DisplayTitle=title, IsDefault=i == 4, IsExternal=True)
         for i, title in switch_subtitles.items()] + [dict(Index=7, Type='Subtitle', Codec='pgssub', Language='zho', DisplayTitle='图形字幕目录样例')]
 download_fixture_id = os.environ.get('GLIDE_DOWNLOAD_FIXTURE_ID')
 if download_fixture_id:
@@ -150,7 +150,16 @@ class Handler(BaseHTTPRequestHandler):
         data = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))) or '{}')
         if subtitle_switch_fixture and path == '/debug/next-subtitle' and self.client_address[0] == '127.0.0.1':
             # Delay the first default track only. PlaybackInfo, HLS and manual retries stay responsive.
-            metrics['next_subtitle_delay'] = 32 if data.get('timeout') else 10
+            if data.get('pgs'):
+                metrics['next_subtitle_delay'] = 0
+                metrics['next_default_pgs'] = 1
+                metrics['next_pgs_delay'] = 16
+            elif data.get('manualPGS'):
+                metrics['next_pgs_delay'] = 31
+            else:
+                metrics['next_default_pgs'] = 0
+                metrics['next_pgs_delay'] = 0
+                metrics['next_subtitle_delay'] = 32 if data.get('timeout') else 10
             return self.send(200, b'{}')
         if workspace_fixture and path == '/debug/task-outage' and self.client_address[0] == '127.0.0.1':
             metrics['fail_file_tasks'] = bool(data.get('enabled'))
@@ -185,13 +194,21 @@ class Handler(BaseHTTPRequestHandler):
             metrics[path] = metrics.get(path, 0) + 1
             item = path.split('/')[-2]
             if subtitle_switch_fixture and item == 'demo0':
-                selected = data.get('SubtitleStreamIndex', 4)
+                pgs_default = metrics.pop('next_default_pgs', 0)
+                selected = data.get('SubtitleStreamIndex', 7 if pgs_default else 4)
                 assert selected in [-1, 4, 5, 6, 7]
                 audio_index = data.get('AudioStreamIndex', 1)
                 assert audio_index in [1, 2]
                 metrics['selected_audio_index'] = audio_index
                 source = dict(film['MediaSources'][0], SupportsDirectPlay=False, SupportsDirectStream=True,
                     DefaultAudioStreamIndex=audio_index, TranscodingUrl=prefix+f'/streams/audio{audio_index}.m3u8?api_key=fixture-token&VideoCodec=copy&AudioStreamIndex={audio_index}&SubtitleStreamIndex={selected}&SubtitleMethod={"Drop" if selected == -1 else "External"}')
+                if pgs_default:
+                    source['Container'] = 'mkv'
+                    source['MediaStreams'] = [s for s in source['MediaStreams'] if s['Type'] != 'Subtitle'] + [
+                        dict(Index=7, Type='Subtitle', Codec='pgssub', Language='chi', IsDefault=True, IsForced=True, IsExternal=False),
+                        dict(Index=6, Type='Subtitle', Codec='ass', Language='zho', IsExternal=False),
+                        dict(Index=4, Type='Subtitle', Codec='subrip', Language='zho', IsExternal=True),
+                        dict(Index=5, Type='Subtitle', Codec='ass', Language='eng', IsExternal=False)]
                 return self.send(200, json.dumps(dict(MediaSources=[source], PlaySessionId='subtitle-switch-session')).encode())
             assert data.get('DeviceProfile', {}).get('TranscodingProfiles'), 'Missing HLS profile'
             if data.get('AudioStreamIndex') == 1:
@@ -322,7 +339,22 @@ class Handler(BaseHTTPRequestHandler):
             return self.media(sdr/Path(path).name)
         if path.startswith(prefix) and not '/streams/' in path and not self.jelly_auth(): return self.send(401)
         if subtitle_switch_fixture and path == prefix+'/Videos/demo0/demo0/Subtitles/7/Stream.pgssub':
+            if delay := metrics.pop('next_pgs_delay', 0):
+                time.sleep(delay)
             return self.send(200, switch_pgs, 'application/octet-stream')
+        if subtitle_switch_fixture and path == prefix+'/Videos/demo0/demo0/Subtitles/6/Stream.ass':
+            caption = """[Script Info]
+ScriptType: v4.00+
+PlayResX: 640
+PlayResY: 360
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Glide Subtitle Fallback,28,&H00FFFFFF,&H0000FFFF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,2,1,2,20,20,20,1
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:02:00.00,Default,,0,0,0,,中文样式字幕
+"""
+            return self.send(200, caption.encode(), 'text/x-ssa')
         if subtitle_switch_fixture and re.fullmatch(prefix+r'/Videos/demo0/demo0/Subtitles/[456]/Stream.srt', path):
             index = int(path.split('/')[-2])
             if index == 4 and (delay := metrics.pop('next_subtitle_delay', 0)):

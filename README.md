@@ -2,13 +2,13 @@
 
 Glide 是 iPhone 与 iPad 上的 SwiftUI 私人媒体播放器，连接本地视频、Jellyfin、Emby、SMB 和 WebDAV，提供系统与兼容播放、统一搜索、离线行程、精彩片段和方向整理。
 
-当前开发版本为 **3.0.0 Beta 10（14）**。播放 Jellyfin 视频时，Glide 会在后台读取可由本机显示的字幕。字幕超时后视频继续播放，打开「字幕」菜单，点标有「读取失败，点此重试」的轨道即可重新加载。
+当前开发版本为 **3.0.0 Beta 11（15）**。Jellyfin 自动选择的 PGS 图形字幕在 5 秒内未就绪时，Glide 会同时尝试同语言的文字字幕。手动切换时，当前字幕会保留到新字幕加载完成。读取失败后可在「字幕」菜单里点「重试」。
 
 家庭视频按目录结构自动展示，点「播放全部」即可连续观看本层和子目录中的视频。
 
 在家庭视频里长按一段视频，选择「双视角播放」，再点另一段，即可左右同步观看。Jellyfin 也可以在「选择」中勾选两段后点「双视角」。两边共用一个进度条，点画面上的声音标签切换收音，点「校准」调整两段录像的起始时间差。最低系统为 iOS 17。这里记录本地工程版本，实际上架状态以商店为准。
 
-[3.0.0 Beta 10 Jellyfin 字幕超时修复](Docs/Testing/Glide-3.0.0-Beta10/README.md) · [3.0.0 Beta 9 家庭视频目录和整层播放](Docs/Testing/Glide-3.0.0-Beta9/README.md) · [3.0.0 Beta 8 双视角同步播放](Docs/Testing/Glide-3.0.0-Beta8/README.md) · [3.0.0 Beta 7 取址超时与恢复](Docs/Testing/Glide-3.0.0-Beta7/README.md) · [3.0.0 Beta 6 Jellyfin 起播与画质切换](Docs/Testing/Glide-3.0.0-Beta6/README.md) · [3.0.0 Beta 5 首帧与进度回归](Docs/Testing/Glide-3.0.0-Beta5/README.md) · [3.0.0 Beta 4 自适应布局与界面回归](Docs/Testing/Glide-3.0.0-Beta4/README.md) · [3.0.0 Beta 3 连接恢复与内存压力测试](Docs/Testing/Glide-3.0.0-Beta3/README.md) · [3.0.0 Beta 2 观看、片库和媒体整理实测](Docs/Testing/Glide-3.0.0-Beta2/README.md) · [3.0.0 Beta 1 播放器与队列实测](Docs/Testing/Glide-3.0.0-Beta1/README.md) · [2.0.4 观看、目录和任务实测](Docs/Testing/Glide-2.0.4-Watch/README.md) · [2.0.3 重构与封面回归验证](Docs/Testing/Glide-2.0.3-Refactor/README.md) · [iPhone 首次连接](Docs/Testing/Glide-2.0.3-Refactor/phone_final.jpg) · [iPad 布局](Docs/Testing/Glide-2.0.3-Refactor/pad_final.jpg)
+[3.0.0 Beta 11 Jellyfin 字幕选择与切换](Docs/Testing/Glide-3.0.0-Beta11/README.md) · [3.0.0 Beta 10 Jellyfin 字幕超时修复](Docs/Testing/Glide-3.0.0-Beta10/README.md) · [3.0.0 Beta 9 家庭视频目录和整层播放](Docs/Testing/Glide-3.0.0-Beta9/README.md) · [3.0.0 Beta 8 双视角同步播放](Docs/Testing/Glide-3.0.0-Beta8/README.md) · [3.0.0 Beta 7 取址超时与恢复](Docs/Testing/Glide-3.0.0-Beta7/README.md) · [3.0.0 Beta 6 Jellyfin 起播与画质切换](Docs/Testing/Glide-3.0.0-Beta6/README.md) · [3.0.0 Beta 5 首帧与进度回归](Docs/Testing/Glide-3.0.0-Beta5/README.md) · [3.0.0 Beta 4 自适应布局与界面回归](Docs/Testing/Glide-3.0.0-Beta4/README.md) · [3.0.0 Beta 3 连接恢复与内存压力测试](Docs/Testing/Glide-3.0.0-Beta3/README.md) · [3.0.0 Beta 2 观看、片库和媒体整理实测](Docs/Testing/Glide-3.0.0-Beta2/README.md) · [3.0.0 Beta 1 播放器与队列实测](Docs/Testing/Glide-3.0.0-Beta1/README.md) · [2.0.4 观看、目录和任务实测](Docs/Testing/Glide-2.0.4-Watch/README.md) · [2.0.3 重构与封面回归验证](Docs/Testing/Glide-2.0.3-Refactor/README.md) · [iPhone 首次连接](Docs/Testing/Glide-2.0.3-Refactor/phone_final.jpg) · [iPad 布局](Docs/Testing/Glide-2.0.3-Refactor/pad_final.jpg)
 
 [官网](https://glide.sssnto.cn/) · [支持](https://glide.sssnto.cn/support.html) · [隐私政策](https://glide.sssnto.cn/privacy.html) · [App Store](https://apps.apple.com/app/id6814679647)
 

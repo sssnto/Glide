@@ -3,6 +3,58 @@ import Testing
 @testable import GlideCore
 
 struct MediaServerAPITests {
+    @Test func stalledAutomaticPGSUsesSameLanguageTextWithoutOverridingAnExplicitChoice() {
+        let pgs = CatalogItem.Stream(Index: 2, Type: "Subtitle", Language: "chi", Codec: "pgssub", IsDefault: true, IsForced: true)
+        let ass = CatalogItem.Stream(Index: 3, Type: "Subtitle", Language: "zh-Hans", Codec: "ass")
+        let srt = CatalogItem.Stream(Index: 4, Type: "Subtitle", Language: "zho", Codec: "subrip")
+        let english = CatalogItem.Stream(Index: 5, Type: "Subtitle", Language: "eng", Codec: "srt")
+        let all = [pgs, english, ass, srt]
+        func fallback(_ index: Int? = nil, forcedOnly: Bool = false) -> CatalogItem.Stream? {
+            CatalogSubtitlePolicy.textFallback(for: pgs, among: all, explicit: index, forcedOnly: forcedOnly)
+        }
+        #expect(fallback() == srt)
+        #expect(fallback(2) == nil)
+        #expect(fallback(-1) == nil)
+        #expect(fallback(forcedOnly: true) == nil)
+        #expect(CatalogSubtitlePolicy.textFallback(for: pgs, among: [english], explicit: nil, forcedOnly: false) == nil)
+        #expect(CatalogSubtitlePolicy.textFallback(for: ass, among: all, explicit: nil, forcedOnly: false) == nil)
+        var forced = ass; forced.IsForced = true
+        #expect(CatalogSubtitlePolicy.textFallback(for: pgs, among: all + [forced], explicit: nil, forcedOnly: true) == forced)
+    }
+
+    @Test func subtitleExtractionUsesFirstSuccessfulResponseAndHonorsCancellation() async throws {
+        let primary = subtitleStreams[0], alternate = subtitleStreams[2]
+        let fast = try await CatalogSubtitlePolicy.load(primary, fallback: alternate) { stream in
+            #expect(stream == primary)
+            return stream.Index
+        }
+        #expect(fast.0 == primary)
+        let slow = try await CatalogSubtitlePolicy.load(primary, fallback: alternate, grace: .milliseconds(10)) { stream in
+            if stream == primary { try await Task.sleep(for: .seconds(2)) }
+            return stream.Index
+        }
+        #expect(slow.0 == alternate && slow.1 == alternate.Index)
+        let failed = try await CatalogSubtitlePolicy.load(primary, fallback: alternate, grace: .milliseconds(5)) { stream in
+            if stream == primary { throw URLError(.timedOut) }
+            return stream.Index
+        }
+        #expect(failed.0 == alternate)
+        let surviving = try await CatalogSubtitlePolicy.load(primary, fallback: alternate, grace: .milliseconds(5)) { stream in
+            if stream == alternate { throw URLError(.badServerResponse) }
+            try await Task.sleep(for: .milliseconds(40))
+            return stream.Index
+        }
+        #expect(surviving.0 == primary)
+        let work = Task {
+            try await CatalogSubtitlePolicy.load(primary, fallback: alternate) { stream in
+                try await Task.sleep(for: .seconds(2))
+                return stream.Index
+            }
+        }
+        work.cancel()
+        await #expect(throws: CancellationError.self) { try await work.value }
+    }
+
     private var subtitleStreams: [CatalogItem.Stream] {
         [.init(Index: 3, Type: "Subtitle", Language: "zho", Codec: "PGSSUB", IsDefault: true, IsForced: false),
          .init(Index: 11, Type: "Subtitle", Language: "eng", Codec: "subrip", IsForced: false),

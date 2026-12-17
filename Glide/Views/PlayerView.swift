@@ -870,8 +870,12 @@ struct PlayerView: View {
         .preferredColorScheme(.dark)
     }
     private var subtitleSelectionTitle: String {
-        if playback.serverSubtitlePendingIndex != nil { return "正在读取字幕…" }
-        return !playback.secondarySubtitles.cues.isEmpty ? (subtitles.cues.isEmpty ? "第二字幕" : "双字幕") : subtitles.activeName ?? playback.selectedServerSubtitle?.label ?? playback.selectedSubtitle?.displayName ?? "关闭"
+        if let index = playback.serverSubtitlePendingIndex { return "正在读取字幕 #\(index)…" }
+        if !playback.secondarySubtitles.cues.isEmpty { return subtitles.cues.isEmpty ? "第二字幕" : "双字幕" }
+        if let stream = playback.selectedServerSubtitle { return TrackDisplay.summary(stream) + " · #\(stream.Index)" }
+        if let name = subtitles.activeName ?? playback.selectedSubtitle?.displayName { return name }
+        if let index = playback.failedServerSubtitleIndex { return "字幕 #\(index) 读取失败" }
+        return "关闭"
     }
     private var subtitleMenuValue: String {
         playback.serverSubtitleOptions.isEmpty ? subtitleSelectionTitle : subtitleSelectionTitle + " · \(playback.serverSubtitleOptions.count) 条可选"
@@ -899,19 +903,25 @@ struct PlayerView: View {
             if playback.audioOptions.isEmpty { Text("当前流没有可选音轨") }
         }
     }
-    private func serverSubtitleStatus(_ index: Int) -> String {
-        if playback.serverSubtitlePendingIndex == index { return " …" }
-        if playback.failedServerSubtitleIndex == index { return " · 读取失败，点此重试" }
-        return playback.selectedServerSubtitleIndex == index ? " ✓" : ""
+    private func serverSubtitleLabel(_ stream: CatalogItem.Stream) -> String {
+        let index = stream.Index
+        let name = TrackDisplay.summary(stream) + " · #\(index)"
+        if playback.serverSubtitlePendingIndex == index { return "读取中 · " + name }
+        if playback.failedServerSubtitleIndex == index { return "重试 · " + name }
+        return name + (playback.selectedServerSubtitleIndex == index ? " ✓" : "")
     }
     @ViewBuilder private var subtitleMenuItems: some View {
-        Button("关闭字幕" + (playback.serverSubtitlePendingIndex == nil && playback.selectedServerSubtitleIndex == nil && playback.selectedSubtitle == nil && !subtitles.hasASS && !playback.secondarySubtitles.hasASS && subtitles.cues.isEmpty && playback.secondarySubtitles.cues.isEmpty ? " ✓" : "")) { playback.closeExternalSubtitles(); scheduleHideAfterInteraction() }
+        Button("关闭字幕" + (playback.subtitlesAreOff ? " ✓" : "")) { playback.closeExternalSubtitles(); scheduleHideAfterInteraction() }
             .accessibilityIdentifier("player.subtitle.off")
         if !playback.serverSubtitleOptions.isEmpty {
             Section("服务器字幕 · \(playback.serverSubtitleOptions.count)") {
                 ForEach(playback.serverSubtitleOptions) { stream in
-                    Button(stream.label + " · #\(stream.Index)" + serverSubtitleStatus(stream.Index)) {
-                        playback.chooseServerSubtitle(stream); scheduleHideAfterInteraction()
+                    Button(serverSubtitleLabel(stream)) {
+                        playback.chooseServerSubtitle(stream)
+                        if playback.serverSubtitlePendingIndex == stream.Index {
+                            showHUD("正在读取 " + TrackDisplay.summary(stream))
+                        }
+                        scheduleHideAfterInteraction()
                     }.disabled(playback.pictureInPicture.active).accessibilityIdentifier("player.subtitle.server.\(stream.Index)")
                 }
             }
@@ -1198,7 +1208,11 @@ struct PlayerView: View {
                     .simultaneousGesture(TapGesture().onEnded { holdControlsForQuickMenu() })
             }
             Menu { subtitleMenuItems } label: {
-                PlayerQuickActionLabel(title: "字幕", symbol: "captions.bubble", active: subtitles.hasASS || subtitles.hasBitmap || !subtitles.cues.isEmpty || !playback.secondarySubtitles.cues.isEmpty || playback.selectedSubtitle != nil)
+                let pending = playback.serverSubtitlePendingIndex != nil
+                let failed = playback.failedServerSubtitleIndex != nil
+                PlayerQuickActionLabel(title: pending ? "字幕…" : "字幕",
+                    symbol: pending ? "hourglass" : (failed ? "exclamationmark.bubble" : "captions.bubble"),
+                    active: !playback.subtitlesAreOff && (!failed || playback.selectedServerSubtitleIndex != nil))
             }.accessibilityLabel("字幕").accessibilityValue(subtitleMenuValue)
                 .accessibilityIdentifier("player.quick.subtitle")
                 .simultaneousGesture(TapGesture().onEnded { holdControlsForQuickMenu() })

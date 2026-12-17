@@ -12,6 +12,7 @@ struct ServerSubtitleRequest: Sendable {
     let sourceID: String
     let stream: CatalogItem.Stream
     var attachments: [CatalogItem.Attachment]?
+    var fallback: CatalogItem.Stream?
 }
 
 struct PlaybackResource {

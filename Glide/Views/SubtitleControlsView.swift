@@ -59,11 +59,18 @@ struct SubtitleControlsView: View {
             }
         }.tint(GlideTheme.accent).presentationDetents([.large]).presentationDragIndicator(.visible)
     }
+    private func currentTrack(_ session: SubtitleSession) -> String {
+        guard session.lane == .primary else { return session.activeName ?? "关闭" }
+        if let index = playback.serverSubtitlePendingIndex { return "正在读取字幕 #\(index)…" }
+        if let active = session.activeName ?? playback.selectedServerSubtitle?.label ?? playback.selectedSubtitle?.displayName { return active }
+        if let index = playback.failedServerSubtitleIndex { return "字幕 #\(index) 读取失败" }
+        return "关闭"
+    }
     @ViewBuilder private func laneSection(_ session: SubtitleSession) -> some View {
         let lane = session.lane
         let enabled = lane == .primary || playback.subtitles.hasASS || session.hasASS || !playback.subtitles.cues.isEmpty || !session.cues.isEmpty
         Section(lane.title) {
-            LabeledContent("当前", value: session.activeName ?? (lane == .primary ? playback.selectedServerSubtitle?.label ?? playback.selectedSubtitle?.displayName ?? "关闭" : "关闭"))
+            LabeledContent("当前", value: currentTrack(session))
                 .accessibilityIdentifier("subtitles." + lane.rawValue + ".name")
             if session.discovering || session.reading { ProgressView(session.reading ? "正在读取…" : "正在匹配…") }
             Button(lane == .primary ? "导入主字幕…" : "导入第二字幕…", systemImage: "doc.badge.plus") {
@@ -108,6 +115,7 @@ private struct ServerSubtitleChoices: View {
                                 }
                             }.frame(maxWidth: .infinity, alignment: .leading)
                             if playback.serverSubtitlePendingIndex == stream.Index { ProgressView() }
+                            else if playback.failedServerSubtitleIndex == stream.Index { Text("重试").foregroundStyle(GlideTheme.accent) }
                             else if playback.selectedServerSubtitleIndex == stream.Index { Image(systemName: "checkmark").foregroundStyle(GlideTheme.accent) }
                         }.frame(minHeight: 44).padding(.vertical, 4).contentShape(Rectangle())
                     }.disabled(playback.pictureInPicture.active)

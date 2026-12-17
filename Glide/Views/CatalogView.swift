@@ -413,6 +413,11 @@ struct CatalogDetailView: View {
         if type == "Subtitle", index == -1 { return "关闭" }
         let streams = source?.MediaStreams?.filter { $0.Type == type } ?? []
         if let stream = streams.first(where: { $0.Index == index }) { return TrackDisplay.summary(stream) }
+        // IsDefault describes the file. Jellyfin applies user settings when
+        // negotiating playback, and this episode may also have a saved choice.
+        if type == "Subtitle", server.kind == .jellyfin {
+            return streams.isEmpty ? "自动" : "自动 · \(streams.count) 条可选"
+        }
         if let stream = streams.first(where: { $0.IsDefault == true }) { return "自动 · " + TrackDisplay.summary(stream) }
         return streams.isEmpty ? "服务器默认" : "自动 · \(streams.count) 条可选"
     }

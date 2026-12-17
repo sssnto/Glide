@@ -1369,14 +1369,17 @@ final class GlideUITests: XCTestCase {
         }
         XCTAssertTrue(app.buttons["播放"].waitForExistence(timeout: 5))
     }
-    @MainActor private func playWithDelayedSubtitle(timeout: Bool = false) async throws -> XCUIApplication {
+    @MainActor private func configureSubtitleDelay(_ options: [String: Bool]) async throws {
         guard ProcessInfo.processInfo.environment["GLIDE_SUBTITLE_SWITCH_FIXTURE"] == "1" else { throw XCTSkip("Run subtitle-switch fixture on 8793") }
         continueAfterFailure = false
         var request = URLRequest(url: URL(string: "http://127.0.0.1:8793/debug/next-subtitle")!)
         request.httpMethod = "POST"
-        request.httpBody = try JSONEncoder().encode(["timeout": timeout])
+        request.httpBody = try JSONEncoder().encode(options)
         let (_, response) = try await URLSession.shared.data(for: request)
         XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+    }
+    @MainActor private func playWithDelayedSubtitle(timeout: Bool = false, pgs: Bool = false) async throws -> XCUIApplication {
+        try await configureSubtitleDelay(["timeout": timeout, "pgs": pgs])
         let app = XCUIApplication()
         app.launchArguments = ["--glide-jellyfin-fixture", "--glide-subtitle-reset", "-glideSubtitleSwitchFixture", "YES",
                                "-controlsDelay", "120", "-preferredAudioLanguage", "", "-preferredSubtitleLanguage", "", "-forcedSubtitlesOnly", "NO"]
@@ -1392,6 +1395,60 @@ final class GlideUITests: XCTestCase {
         let menu = app.descendants(matching: .any)["player.quick.subtitle"].firstMatch
         XCTAssertTrue((menu.value as? String ?? "").contains("正在读取字幕"))
         return app
+    }
+
+    @MainActor func testJellyfinSlowPGSUsesChineseTextThenHonorsManualPGS() async throws {
+        let app = try await playWithDelayedSubtitle(pgs: true)
+        let quick = app.descendants(matching: .any)["player.quick.subtitle"].firstMatch
+        XCTAssertTrue((quick.value as? String ?? "").contains("#7"))
+        let caption = app.staticTexts["player.subtitle.overlay"]
+        XCTAssertTrue(caption.waitForExistence(timeout: 10))
+        XCTAssertEqual(caption.label, "第一路中文字幕")
+        XCTAssertTrue((quick.value as? String ?? "").contains("#4"))
+        try await configureSubtitleDelay(["manualPGS": true])
+        let pgs = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == %@ OR label CONTAINS %@", "player.subtitle.server.7", "PGS"
+        )).firstMatch
+        openTrackMenu(quick, item: pgs)
+        pgs.tap()
+        XCTAssertTrue((quick.value as? String ?? "").contains("#7"))
+        XCTAssertEqual(caption.label, "第一路中文字幕", "Keep the current subtitle until the selected track has loaded")
+        let bitmap = app.descendants(matching: .any)["player.subtitle.bitmap"].firstMatch
+        XCTAssertTrue(bitmap.waitForExistence(timeout: 42), "A manually selected embedded track can need more than 25 seconds")
+        XCTAssertFalse(caption.exists)
+        XCTAssertTrue((quick.value as? String ?? "").contains("PGS"))
+        let styled = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == %@ OR (label CONTAINS %@ AND label CONTAINS %@)", "player.subtitle.server.6", "ASS", "#6"
+        )).firstMatch
+        openTrackMenu(quick, item: styled)
+        styled.tap()
+        let rendered = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", "ASS已渲染"),
+                                                  object: app.otherElements["player.canvas"])
+        let result = await XCTWaiter.fulfillment(of: [rendered], timeout: 12)
+        XCTAssertEqual(result, .completed)
+        XCTAssertFalse(bitmap.exists)
+        XCTAssertTrue((quick.value as? String ?? "").contains("ASS"))
+        XCTAssertTrue(app.buttons["暂停"].exists)
+    }
+
+    @MainActor func testJellyfinDetailSubtitleOverridesRememberedOff() async throws {
+        let app = try await playWithDelayedSubtitle()
+        let quick = app.descendants(matching: .any)["player.quick.subtitle"].firstMatch
+        let off = app.buttons["player.subtitle.off"]
+        openTrackMenu(quick, item: off)
+        off.tap()
+        app.buttons["返回片库"].tap()
+        let picker = app.buttons["detail.subtitle"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 8))
+        picker.tap()
+        let english = app.buttons["English fixture subtitles"]
+        XCTAssertTrue(english.waitForExistence(timeout: 6))
+        english.tap()
+        playFixtureFromBeginning(app)
+        let caption = app.staticTexts["player.subtitle.overlay"]
+        XCTAssertTrue(caption.waitForExistence(timeout: 12))
+        XCTAssertEqual(caption.label, "English fixture subtitles")
+        XCTAssertTrue((quick.value as? String ?? "").contains("#5"))
     }
 
     @MainActor func testJellyfinSlowSubtitleJoinsPlayingVideo() async throws {
@@ -1411,10 +1468,11 @@ final class GlideUITests: XCTestCase {
         let quick = app.descendants(matching: .any)["player.quick.subtitle"].firstMatch
         // The same menu action can appear as a menu item or a button across runtimes.
         let retry = app.descendants(matching: .any).matching(NSPredicate(
-            format: "identifier == %@ OR label CONTAINS %@", "player.subtitle.server.4", "第一路中文字幕"
+            format: "identifier == %@ OR (label CONTAINS %@ AND label CONTAINS %@)", "player.subtitle.server.4", "重试", "#4"
         )).firstMatch
         openTrackMenu(quick, item: retry)
         XCTAssertTrue(retry.label.contains("重试"), retry.label)
+        XCTAssertFalse(app.buttons["关闭字幕 ✓"].exists)
         retry.tap()
         let caption = app.staticTexts["player.subtitle.overlay"]
         XCTAssertTrue(caption.waitForExistence(timeout: 6))

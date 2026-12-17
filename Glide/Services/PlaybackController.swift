@@ -224,6 +224,12 @@ final class PlaybackController {
     var selectedServerSubtitle: CatalogItem.Stream? { serverSubtitleOptions.first { $0.Index == selectedServerSubtitleIndex } }
     var serverSubtitlePendingIndex: Int?
     private(set) var failedServerSubtitleIndex: Int?
+    var subtitlesAreOff: Bool {
+        serverSubtitlePendingIndex == nil && failedServerSubtitleIndex == nil &&
+        selectedServerSubtitleIndex == nil && selectedSubtitle == nil &&
+        !subtitles.hasASS && !subtitles.hasBitmap && subtitles.cues.isEmpty &&
+        !secondarySubtitles.hasASS && !secondarySubtitles.hasBitmap && secondarySubtitles.cues.isEmpty
+    }
     @ObservationIgnored private var serverSubtitleTask: Task<Void, Never>?
     private var serverSubtitleRequest = UUID()
     private var serverBurnsSubtitle: Bool {
@@ -259,7 +265,8 @@ final class PlaybackController {
               let sourceID = resource?.mediaSourceID, serverSubtitleOptions.contains(stream), !pictureInPicture.active else { return }
         cancelServerSubtitleSelection()
         if server.kind == .jellyfin, CatalogSubtitlePolicy.supportsClientRendering(stream), !serverBurnsSubtitle, error == nil {
-            loadServerSubtitle(ServerSubtitleRequest(sourceID: sourceID, stream: stream), video: video, server: server, manual: true)
+            let request = ServerSubtitleRequest(sourceID: sourceID, stream: stream, attachments: resource?.serverSubtitleRequest?.attachments)
+            loadServerSubtitle(request, video: video, server: server, manual: true)
         } else {
             tracks.mediaSourceID = sourceID; tracks.subtitleIndex = stream.Index
             secondarySubtitles.selectEmbedded(nil, engine: engine.descriptor.id)
@@ -271,10 +278,10 @@ final class PlaybackController {
     /// This task owns only the subtitle overlay. It must not block engine.load,
     /// consume the startup watchdog budget or trigger video recovery on failure.
     private func loadServerSubtitle(_ request: ServerSubtitleRequest, video: Video, server: MediaServer, manual: Bool) {
-        let track = SubtitleServerTrack(mediaSourceID: request.sourceID, stream: request.stream)
-        guard let token = subtitles.beginServerSelection(track, manual: manual) else { return }
+        let requested = SubtitleServerTrack(mediaSourceID: request.sourceID, stream: request.stream)
+        guard let token = subtitles.beginServerSelection(requested, manual: manual) else { return }
         let selection = serverSubtitleRequest, load = generation
-        serverSubtitlePendingIndex = track.index
+        serverSubtitlePendingIndex = requested.index
         diagnostic.event("subtitle_fetch_started")
         serverSubtitleTask = Task { [weak self] in
             defer {
@@ -283,16 +290,24 @@ final class PlaybackController {
                 }
             }
             do {
-                let content = try await MediaClient.shared.serverSubtitleContent(request, video: video, server: server)
+                let (stream, content) = try await CatalogSubtitlePolicy.load(request.stream, fallback: request.fallback) { candidate in
+                    let target = ServerSubtitleRequest(sourceID: request.sourceID, stream: candidate, attachments: request.attachments)
+                    return try await MediaClient.shared.serverSubtitleContent(target, video: video, server: server)
+                }
+                let track = SubtitleServerTrack(mediaSourceID: request.sourceID, stream: stream)
                 guard let self, !Task.isCancelled, load == generation, selection == serverSubtitleRequest,
                       subtitles.finishServerSelection(content, track: track, token: token, manual: manual) else { return }
                 if subtitles.hasBitmap { subtitles.updateBitmap(at: time) }
+                tracks.mediaSourceID = request.sourceID; tracks.subtitleIndex = track.index
+                resource?.resolvedTracks = tracks
                 if manual {
                     secondarySubtitles.selectEmbedded(nil, engine: engine.descriptor.id)
-                    tracks.mediaSourceID = request.sourceID; tracks.subtitleIndex = track.index
-                    resource?.resolvedTracks = tracks
                     diagnostic.event("subtitle_server_switched")
                 } else {
+                    if track.index != requested.index {
+                        subtitles.message = "原图形字幕未及时就绪，已使用同语言文字字幕。"
+                        diagnostic.event("subtitle_fallback_text")
+                    }
                     diagnostic.event(subtitles.hasBitmap ? "subtitle_client_bitmap" : "subtitle_client_text")
                     if resource?.preferredTextSubtitle == true { diagnostic.event("subtitle_text_preferred") }
                 }
@@ -303,7 +318,7 @@ final class PlaybackController {
                 let timedOut = (error as? URLError)?.code == .timedOut
                 let message = timedOut ? "服务器字幕读取超时，请重新选择字幕重试。" : "字幕读取失败，请重试或选择其他字幕。"
                 guard subtitles.failServerSelection(message, token: token) else { return }
-                failedServerSubtitleIndex = track.index
+                failedServerSubtitleIndex = requested.index
                 diagnostic.event(timedOut ? "subtitle_fetch_timeout" : "subtitle_fetch_failed")
             }
         }
@@ -816,7 +831,12 @@ final class PlaybackController {
         self.library = library; current = video; loading = true; error = nil; syncError = nil
         let subtitleCatalog = Task { try await SubtitleSource.catalog(video: video, server: server) }
         subtitleCatalogTask = subtitleCatalog
-        subtitles.prepare(video: video, server: server, sharedCatalog: subtitleCatalog)
+        // During recovery -1 can mean an imported/sidecar track owns the overlay.
+        // Only treat it as an explicit Off when opening a new video.
+        let openingTracks = server?.kind == .jellyfin && (!sameVideo || tracks.subtitleIndex != -1)
+            && (bypassLocalFile || DownloadStore.shared.localURL(videoID: video.id) == nil)
+            ? tracks : nil
+        subtitles.prepare(video: video, server: server, sharedCatalog: subtitleCatalog, openingTracks: openingTracks)
         secondarySubtitles.prepare(video: video, server: server, sharedCatalog: subtitleCatalog)
         if clip == nil { skips.prepare(video: video, server: server, preservingSession: sameVideo) }
         let requestedResume = resumeAt ?? (recordsProgress ? library.resumePosition(video) : 0)

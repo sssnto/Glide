@@ -158,7 +158,8 @@ struct PGSSubtitleFrame {
     private var generation = UUID()
     private var intent = UUID()
 
-    func prepare(video: Video, server: MediaServer?, sharedCatalog: Task<SubtitleCatalog, Error>? = nil) {
+    func prepare(video: Video, server: MediaServer?, sharedCatalog: Task<SubtitleCatalog, Error>? = nil,
+                 openingTracks: TrackSelection? = nil) {
         cancel()
         self.video = video; self.server = server
         cues = []; candidates = []; choice = nil; importedCopy = nil; clearBitmap(); serverName = nil; serverTrack = nil; delay = 0; hasMemory = false; message = nil; revision = nil; revisionReady = false
@@ -181,6 +182,13 @@ struct PGSSubtitleFrame {
                 guard !Task.isCancelled, token == generation else { return }
                 candidates = catalog.candidates; revision = catalog.revision; revisionReady = true
                 guard intent == initialIntent else { persist(); return }
+                // A selection made in the details screen takes precedence over
+                // a remembered Off or another track. Retain delay only for a match.
+                if let index = openingTracks?.subtitleIndex {
+                    if index == -1 { choice = .off; onSelection?(); return }
+                    guard case .server(let saved) = memory?.choice, saved.index == index,
+                          saved.mediaSourceID == openingTracks?.mediaSourceID else { return }
+                }
                 if let memory {
                     guard memory.revision == revision else {
                         message = "视频文件已变化，已停止恢复旧字幕，请重新选择。"; return

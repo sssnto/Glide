@@ -7,6 +7,57 @@ enum CatalogSubtitlePolicy {
         guard stream.Type == "Subtitle", let codec = stream.Codec?.lowercased() else { return false }
         return textCodecs.contains(codec) || pgsCodecs.contains(codec)
     }
+    /// Only a negotiated default PGS may use a different track. An explicit
+    /// choice (including a restored choice or Off) is always authoritative.
+    static func textFallback(for primary: CatalogItem.Stream, among streams: [CatalogItem.Stream],
+                             explicit: Int?, forcedOnly: Bool) -> CatalogItem.Stream? {
+        let language = LanguagePreference.normalized(primary.Language)
+        guard explicit == nil, primary.Type == "Subtitle", pgsCodecs.contains(primary.Codec?.lowercased() ?? ""),
+              !["", "und", "mul", "zxx"].contains(language) else { return nil }
+        let candidates = streams.filter {
+            $0.Type == "Subtitle" && $0.Index >= 0 && $0.Index != primary.Index &&
+            textCodecs.contains($0.Codec?.lowercased() ?? "") &&
+            LanguagePreference.normalized($0.Language) == language &&
+            (!forcedOnly || $0.IsForced == true) && (primary.IsForced == true || $0.IsForced != true)
+        }
+        func rank(_ stream: CatalogItem.Stream) -> Int {
+            let sameRole = (stream.IsForced == true) == (primary.IsForced == true)
+            let plainText = ["srt", "subrip", "vtt", "webvtt"].contains(stream.Codec?.lowercased() ?? "")
+            return (sameRole ? 0 : 4) + (plainText ? 0 : 2) + (stream.IsExternal == true ? 0 : 1)
+        }
+        return candidates.min { rank($0) < rank($1) }
+    }
+
+    /// Let the selected track win immediately. A slow extraction can overlap
+    /// one text request. A failed alternative must not discard a usable PGS.
+    static func load<Content: Sendable>(
+        _ primary: CatalogItem.Stream, fallback: CatalogItem.Stream?, grace: Duration = .seconds(5),
+        fetch: @escaping @Sendable (CatalogItem.Stream) async throws -> Content
+    ) async throws -> (CatalogItem.Stream, Content) {
+        try Task.checkCancellation()
+        guard let fallback else { return (primary, try await fetch(primary)) }
+        return try await withThrowingTaskGroup(of: (CatalogItem.Stream, Content)?.self) { group in
+            defer { group.cancelAll() }
+            group.addTask { (primary, try await fetch(primary)) }
+            group.addTask { try await Task.sleep(for: grace); return nil }
+            do {
+                if let ready = try await group.next() ?? nil { return ready }
+            } catch {
+                try Task.checkCancellation()
+                group.cancelAll()
+                return (fallback, try await fetch(fallback))
+            }
+            group.addTask { (fallback, try await fetch(fallback)) }
+            do {
+                if let ready = try await group.next() ?? nil { return ready }
+            } catch {
+                try Task.checkCancellation()
+                if let other = try await group.next() ?? nil { return other }
+                throw error
+            }
+            throw CancellationError()
+        }
+    }
     static func selectedIndex(explicit: Int?, url: URL?, serverDefault: Int?, streams: [CatalogItem.Stream], forcedOnly: Bool) -> Int? {
         let query = url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems } ?? []
         let urlIndex = query.last(where: { $0.name.lowercased() == "subtitlestreamindex" })?.value.flatMap(Int.init)

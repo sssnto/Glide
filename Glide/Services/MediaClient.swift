@@ -26,6 +26,14 @@ final class MediaClient: Sendable {
         config.timeoutIntervalForResource = 60
         return URLSession(configuration: config, delegate: OriginRedirectDelegate(), delegateQueue: nil)
     }()
+    // Extracting an embedded stream can take longer than a metadata request.
+    // Keep the longer limits isolated from PlaybackInfo, video and downloads.
+    private let extractionSession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 90
+        config.timeoutIntervalForResource = 120
+        return URLSession(configuration: config, delegate: OriginRedirectDelegate(), delegateQueue: nil)
+    }()
     let deviceID: String = {
         if let id = UserDefaults.standard.string(forKey: "deviceID") { return id }
         let id = UUID().uuidString
@@ -56,14 +64,17 @@ final class MediaClient: Sendable {
         default: throw MediaError.message("服务器请求失败（HTTP \(response.statusCode)）。")
         }
     }
-    private func subtitleData(_ url: URL, authorization: String, maximumBytes: Int = SubtitleDocument.maximumBytes, offlineDownload: Bool = false) async throws -> Data {
+    private func subtitleData(_ url: URL, authorization: String, maximumBytes: Int = SubtitleDocument.maximumBytes,
+                              offlineDownload: Bool = false, extracting: Bool = false) async throws -> Data {
+        try Task.checkCancellation()
         var request = URLRequest(url: url)
         if offlineDownload {
             let allows = await !PlaybackPreferences.downloadWiFiOnly
             request.allowsCellularAccess = allows; request.allowsExpensiveNetworkAccess = allows
         }
         request.setValue(authorization, forHTTPHeaderField: "Authorization")
-        let (bytes, response) = try await session.bytes(for: request)
+        let client = extracting && !offlineDownload ? extractionSession : session
+        let (bytes, response) = try await client.bytes(for: request)
         defer { bytes.task.cancel() }
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw MediaError.message("服务器字幕提取失败，请选择其他字幕后重试。")
@@ -103,7 +114,8 @@ final class MediaClient: Sendable {
             throw MediaError.message("此字幕需要服务器处理。")
         }
         let endpoint = ServerURL.endpoint(server.address, "Videos/\(item)/\(sourceID)/Subtitles/\(stream.Index)/Stream.srt")
-        let bytes = try await subtitleData(endpoint, authorization: authorization(token, server: server), offlineDownload: offlineDownload)
+        let bytes = try await subtitleData(endpoint, authorization: authorization(token, server: server),
+                                           offlineDownload: offlineDownload, extracting: server.kind == .jellyfin && stream.IsExternal != true)
         let cues = try await SubtitleSource.document(bytes, assText: ["ass", "ssa"].contains(stream.Codec?.lowercased() ?? "")).cues
 #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--glide-ass-investigation") {
@@ -127,13 +139,23 @@ final class MediaClient: Sendable {
               stream.Type == "Subtitle", ["ass", "ssa"].contains(stream.Codec?.lowercased() ?? "") else { throw MediaError.message("无法读取原始 ASS 字幕。") }
         let auth = authorization(token, server: server)
         let endpoint = ServerURL.endpoint(server.address, "Videos/\(item)/\(sourceID)/Subtitles/\(stream.Index)/Stream.ass", query: ["CopyTimestamps": "true"])
-        let data = try await subtitleData(endpoint, authorization: auth, offlineDownload: offlineDownload)
+        let data = try await subtitleData(endpoint, authorization: auth, offlineDownload: offlineDownload,
+                                          extracting: server.kind == .jellyfin && stream.IsExternal != true)
         let work = Task.detached(priority: .userInitiated) { try ASSDocument.parse(data) }
         let document = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
+        var fonts = [Data](), total = 0, failedFonts = 0
         let available: [CatalogItem.Attachment]
         if let attachments { available = attachments }
-        else { available = try await catalogDetail(server: server, id: item).MediaSources?.first(where: { $0.Id == sourceID })?.MediaAttachments ?? [] }
-        var fonts = [Data](), total = 0, failedFonts = 0
+        else {
+            do {
+                available = try await catalogDetail(server: server, id: item, timeout: offlineDownload ? nil : 5)
+                    .MediaSources?.first(where: { $0.Id == sourceID })?.MediaAttachments ?? []
+            } catch {
+                try Task.checkCancellation()
+                if offlineDownload { throw error }
+                available = []; failedFonts += 1
+            }
+        }
         let fontAttachments = available.filter(\.isFont)
         for attachment in fontAttachments.prefix(32) {
             try Task.checkCancellation()
@@ -158,7 +180,8 @@ final class MediaClient: Sendable {
         // The API format is pgssub; the returned binary is a SUP stream. It is
         // not a text conversion and must retain the original presentation times.
         let endpoint = ServerURL.endpoint(server.address, "Videos/\(item)/\(sourceID)/Subtitles/\(stream.Index)/Stream.pgssub", query: ["CopyTimestamps": "true"])
-        let data = try await subtitleData(endpoint, authorization: authorization(token, server: server), maximumBytes: PGSSubtitle.maximumBytes)
+        let data = try await subtitleData(endpoint, authorization: authorization(token, server: server),
+                                          maximumBytes: PGSSubtitle.maximumBytes, extracting: stream.IsExternal != true)
         let work = Task.detached(priority: .userInitiated) { try PGSSubtitle.parse(data) }
         return try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
     }
@@ -382,9 +405,14 @@ final class MediaClient: Sendable {
             var resolved = try await playback(video: video, server: server, quality: quality, tracks: withoutSubtitles, negotiation: negotiation)
             var selected = tracks; selected.mediaSourceID = source.Id; selected.subtitleIndex = index
             resolved.resolvedTracks = selected
-            resolved.serverSubtitleRequest = ServerSubtitleRequest(sourceID: source.Id, stream: subtitle, attachments: source.MediaAttachments)
-            if resolved.serverSubtitleStreams.isEmpty {
-                resolved.serverSubtitleStreams = source.MediaStreams?.filter { $0.Type == "Subtitle" } ?? []
+            let fallback = CatalogSubtitlePolicy.textFallback(for: subtitle, among: source.MediaStreams ?? [],
+                                                               explicit: tracks.subtitleIndex, forcedOnly: forcedOnly)
+            resolved.serverSubtitleRequest = ServerSubtitleRequest(sourceID: source.Id, stream: subtitle,
+                                                                     attachments: source.MediaAttachments, fallback: fallback)
+            // A second negotiation with subtitles disabled may omit tracks or
+            // their language/forced flags. Use the original source inventory.
+            if let streams = source.MediaStreams {
+                resolved.serverSubtitleStreams = streams.filter { $0.Type == "Subtitle" }
             }
 #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--glide-jellyfin-investigation") {
