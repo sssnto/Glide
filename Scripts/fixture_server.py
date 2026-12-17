@@ -148,6 +148,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path = urlsplit(self.path).path
         data = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))) or '{}')
+        if subtitle_switch_fixture and path == '/debug/next-subtitle' and self.client_address[0] == '127.0.0.1':
+            # Delay the first default track only. PlaybackInfo, HLS and manual retries stay responsive.
+            metrics['next_subtitle_delay'] = 32 if data.get('timeout') else 10
+            return self.send(200, b'{}')
         if workspace_fixture and path == '/debug/task-outage' and self.client_address[0] == '127.0.0.1':
             metrics['fail_file_tasks'] = bool(data.get('enabled'))
             return self.send(204)
@@ -321,6 +325,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, switch_pgs, 'application/octet-stream')
         if subtitle_switch_fixture and re.fullmatch(prefix+r'/Videos/demo0/demo0/Subtitles/[456]/Stream.srt', path):
             index = int(path.split('/')[-2])
+            if index == 4 and (delay := metrics.pop('next_subtitle_delay', 0)):
+                time.sleep(delay)
             return self.send(200, f'1\n00:00:00,000 --> 00:02:00,000\n{switch_subtitles[index]}\n'.encode(), 'application/x-subrip; charset=utf-8')
         if path == prefix+'/Items/person-b/Images/Primary': return self.send(404)
         if path.endswith('/Images/Primary'):

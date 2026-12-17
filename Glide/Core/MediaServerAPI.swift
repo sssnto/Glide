@@ -3,6 +3,10 @@ import Foundation
 enum CatalogSubtitlePolicy {
     static let pgsCodecs: Set<String> = ["pgssub", "hdmv_pgs_subtitle", "pgs"]
     static let textCodecs: Set<String> = ["srt", "subrip", "vtt", "webvtt", "ass", "ssa", "mov_text", "ttml", "text"]
+    static func supportsClientRendering(_ stream: CatalogItem.Stream) -> Bool {
+        guard stream.Type == "Subtitle", let codec = stream.Codec?.lowercased() else { return false }
+        return textCodecs.contains(codec) || pgsCodecs.contains(codec)
+    }
     static func selectedIndex(explicit: Int?, url: URL?, serverDefault: Int?, streams: [CatalogItem.Stream], forcedOnly: Bool) -> Int? {
         let query = url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems } ?? []
         let urlIndex = query.last(where: { $0.name.lowercased() == "subtitlestreamindex" })?.value.flatMap(Int.init)

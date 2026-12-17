@@ -7,6 +7,13 @@ struct SMBPlaybackAccess {
     let options: SMBOptions
 }
 
+/// Metadata only. The player can open the video even if Jellyfin never returns the subtitle.
+struct ServerSubtitleRequest: Sendable {
+    let sourceID: String
+    let stream: CatalogItem.Stream
+    var attachments: [CatalogItem.Attachment]?
+}
+
 struct PlaybackResource {
     var url: URL
     var headers: [String: String] = [:]
@@ -28,15 +35,10 @@ struct PlaybackResource {
     var sourceContainer: String?
     var resolvedTracks: TrackSelection?
     var preferredTextSubtitle = false
-    var serverSubtitleCues: [SubtitleCue] = []
-    var serverSubtitleName: String?
-    var serverSubtitleLanguage: String?
-    var serverSubtitleTrack: SubtitleServerTrack?
+    var serverSubtitleRequest: ServerSubtitleRequest?
     var serverSubtitleStreams: [CatalogItem.Stream] = []
     var serverAudioStreams: [CatalogItem.Stream] = []
     var serverAudioIndex: Int?
-    var serverBitmapSubtitle: PGSSubtitle?
-    var serverASSSubtitle: ASSSubtitle?
     var prefersSegmentedTransport: Bool {
         OriginalTransportPolicy.prefersSegments(local: url.isFileURL, delivery: delivery,
             width: videoStream?.Width, height: videoStream?.Height, bitrate: sourceBitrate ?? videoStream?.BitRate)

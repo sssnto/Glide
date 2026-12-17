@@ -9,6 +9,14 @@ struct MediaServerAPITests {
          .init(Index: 13, Type: "Subtitle", Language: "chi", Codec: "subrip", IsForced: false),
          .init(Index: 14, Type: "Subtitle", Language: "zho", Codec: "subrip", IsForced: true)]
     }
+    @Test func onlySupportedSubtitleStreamsCanBeLoadedIndependently() {
+        for codec in ["subrip", "SRT", "webvtt", "ASS", "ssa", "PGSSUB", "hdmv_pgs_subtitle"] {
+            #expect(CatalogSubtitlePolicy.supportsClientRendering(.init(Index: 4, Type: "Subtitle", Codec: codec)))
+        }
+        #expect(!CatalogSubtitlePolicy.supportsClientRendering(.init(Index: 4, Type: "Audio", Codec: "srt")))
+        #expect(!CatalogSubtitlePolicy.supportsClientRendering(.init(Index: 4, Type: "Subtitle", Codec: "dvdsub")))
+        #expect(!CatalogSubtitlePolicy.supportsClientRendering(.init(Index: 4, Type: "Subtitle")))
+    }
     @Test func externalSubtitleUsesNegotiatedDefaultWithoutVideoURLIndexOrLanguageTag() {
         let streams = [CatalogItem.Stream(Index: 4, Type: "Subtitle", Codec: "subrip", IsDefault: true)]
         for url in [nil, URL(string: "https://fixture.invalid/master.m3u8?VideoCodec=h264")] {

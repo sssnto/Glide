@@ -77,6 +77,26 @@ final class MediaClient: Sendable {
         }
         return data
     }
+    enum ServerSubtitleContent: Sendable {
+        case text([SubtitleCue])
+        case ass(ASSSubtitle)
+        case bitmap(PGSSubtitle)
+    }
+
+    func serverSubtitleContent(_ request: ServerSubtitleRequest, video: Video, server: MediaServer) async throws -> ServerSubtitleContent {
+        try Task.checkCancellation()
+        let stream = request.stream, codec = stream.Codec?.lowercased() ?? ""
+        if CatalogSubtitlePolicy.pgsCodecs.contains(codec) {
+            return .bitmap(try await serverBitmapSubtitle(video: video, server: server, sourceID: request.sourceID, stream: stream))
+        }
+        if ["ass", "ssa"].contains(codec) {
+            return .ass(try await serverASSSubtitle(video: video, server: server, sourceID: request.sourceID, stream: stream, attachments: request.attachments))
+        }
+        let cues = try await serverSubtitle(video: video, server: server, sourceID: request.sourceID, stream: stream)
+        guard !cues.isEmpty else { throw MediaError.message("没有可显示的字幕。") }
+        return .text(cues)
+    }
+
     func serverSubtitle(video: Video, server: MediaServer, sourceID: String, stream: CatalogItem.Stream, offlineDownload: Bool = false) async throws -> [SubtitleCue] {
         guard server.kind.isCatalogSource, let item = video.remoteID, let token = Credentials.read(server.id),
               stream.Type == "Subtitle", CatalogSubtitlePolicy.textCodecs.contains(stream.Codec?.lowercased() ?? "") else {
@@ -349,31 +369,23 @@ final class MediaClient: Sendable {
             return resolved
         }
         if server.kind == .jellyfin, let index = selectedSubtitleIndex,
-           let subtitle = source.MediaStreams?.first(where: { $0.Type == "Subtitle" && $0.Index == index }),
-           (CatalogSubtitlePolicy.textCodecs.contains(subtitle.Codec?.lowercased() ?? "") || CatalogSubtitlePolicy.pgsCodecs.contains(subtitle.Codec?.lowercased() ?? "")) {
+           let subtitle = source.MediaStreams?.first(where: { $0.Index == index && CatalogSubtitlePolicy.supportsClientRendering($0) }) {
             // A warmup resource is used as-is by the controller. Do not cache
             // a video-only resource when the default needs client delivery.
             if directOnly { throw MediaError.message("默认字幕将在开始播放时读取。") }
-            await negotiation?.notify(.stage(.subtitle))
-            let bitmap = CatalogSubtitlePolicy.pgsCodecs.contains(subtitle.Codec?.lowercased() ?? "")
-                ? try await serverBitmapSubtitle(video: video, server: server, sourceID: source.Id, stream: subtitle) : nil
-            let ass = ["ass", "ssa"].contains(subtitle.Codec?.lowercased() ?? "")
-                ? try await serverASSSubtitle(video: video, server: server, sourceID: source.Id, stream: subtitle, attachments: source.MediaAttachments) : nil
-            let cues: [SubtitleCue]
-            if let ass { cues = ass.cues }
-            else if bitmap == nil { cues = try await serverSubtitle(video: video, server: server, sourceID: source.Id, stream: subtitle) }
-            else { cues = [] }
+            // Negotiate video without a burned-in track. Only the final, adopted
+            // resource starts extraction, independently of the video watchdog.
 #if DEBUG
             let subtitleNegotiation = await MainActor.run { Self.qaNegotiationReport }
 #endif
             var withoutSubtitles = tracks; withoutSubtitles.mediaSourceID = source.Id; withoutSubtitles.subtitleIndex = -1
             var resolved = try await playback(video: video, server: server, quality: quality, tracks: withoutSubtitles, negotiation: negotiation)
             var selected = tracks; selected.mediaSourceID = source.Id; selected.subtitleIndex = index
-            resolved.resolvedTracks = selected; resolved.serverSubtitleCues = cues; resolved.serverBitmapSubtitle = bitmap; resolved.serverASSSubtitle = ass
-            let track = SubtitleServerTrack(mediaSourceID: source.Id, stream: subtitle)
-            resolved.serverSubtitleTrack = track
-            resolved.serverSubtitleLanguage = PlaybackDiagnostic.token(subtitle.Language)
-            resolved.serverSubtitleName = track.name
+            resolved.resolvedTracks = selected
+            resolved.serverSubtitleRequest = ServerSubtitleRequest(sourceID: source.Id, stream: subtitle, attachments: source.MediaAttachments)
+            if resolved.serverSubtitleStreams.isEmpty {
+                resolved.serverSubtitleStreams = source.MediaStreams?.filter { $0.Type == "Subtitle" } ?? []
+            }
 #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--glide-jellyfin-investigation") {
                 await MainActor.run { Self.qaNegotiationReport["subtitleExtractionNegotiation"] = subtitleNegotiation }

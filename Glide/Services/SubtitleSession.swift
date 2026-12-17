@@ -64,24 +64,6 @@ struct PGSSubtitleFrame {
             }
         }
     }
-    @discardableResult func finishServerBitmap(_ value: PGSSubtitle, track: SubtitleServerTrack, token: UUID) -> Bool {
-        guard token == intent, !Task.isCancelled, !value.cues.isEmpty else { return false }
-        clearBitmap(); bitmap = value; cues = []; reading = false; choice = .server(track)
-        serverTrack = track; serverName = track.name; delay = 0
-        persist(); onSelection?(); return true
-    }
-    func installServerBitmap(_ value: PGSSubtitle, track: SubtitleServerTrack, videoID: String) async -> Bool {
-        let token = generation
-        await discoveryTask?.value
-        guard !Task.isCancelled, token == generation, video?.id == videoID else { return false }
-        switch choice {
-        case nil: break
-        case .server(let saved): guard saved.mediaSourceID == track.mediaSourceID, saved.index == track.index else { return false }
-        default: return false
-        }
-        clearBitmap(); bitmap = value; cues = []; serverName = track.name; serverTrack = track
-        onSelection?(); return true
-    }
     var message: String?
     var canDiscover: Bool { SubtitleSource.supportsDiscovery(server) }
     var activeName: String? {
@@ -113,50 +95,45 @@ struct PGSSubtitleFrame {
         // The pack owns this asset. Keep choice in-memory rather than a second mutable copy.
         onSelection?()
     }
-    func installServerText(_ values: [SubtitleCue], name: String, track: SubtitleServerTrack, videoID: String) async -> Bool {
-        let token = generation
-        await discoveryTask?.value
-        let acceptsChoice: Bool
-        switch choice {
-        case nil: acceptsChoice = true
-        case .server(let saved): acceptsChoice = saved.mediaSourceID == track.mediaSourceID && saved.index == track.index
-        default: acceptsChoice = false
+    /// The controller has already awaited discovery before negotiating the video.
+    /// A late server response must never replace a more recent local choice.
+    func beginServerSelection(_ track: SubtitleServerTrack, manual: Bool) -> UUID? {
+        if !manual {
+            guard !reading else { return nil }
+            switch choice {
+            case nil: break
+            case .server(let saved) where saved.mediaSourceID == track.mediaSourceID && saved.index == track.index: break
+            default: return nil
+            }
         }
-        guard !Task.isCancelled, token == generation, video?.id == videoID, acceptsChoice, !values.isEmpty else { return false }
-        intent = UUID(); selectionTask?.cancel(); reading = false
-        clearBitmap(); cues = values; serverName = name; serverTrack = track; onSelection?(); return true
-    }
-    func installServerASS(_ value: ASSSubtitle, track: SubtitleServerTrack, videoID: String) async -> Bool {
-        let token = generation
-        await discoveryTask?.value
-        guard !Task.isCancelled, token == generation, video?.id == videoID else { return false }
-        switch choice {
-        case nil: break
-        case .server(let saved): guard saved.mediaSourceID == track.mediaSourceID, saved.index == track.index else { return false }
-        default: return false
-        }
-        intent = UUID(); selectionTask?.cancel(); reading = false
-        clearBitmap(); ass = value; cues = value.cues; serverTrack = track; serverName = track.name
-        message = value.fontWarning; onSelection?(); return true
-    }
-    @discardableResult func finishServerASS(_ value: ASSSubtitle, track: SubtitleServerTrack, token: UUID) -> Bool {
-        guard token == intent, !Task.isCancelled else { return false }
-        clearBitmap(); ass = value; cues = value.cues; reading = false; choice = .server(track)
-        serverTrack = track; serverName = track.name; delay = 0; message = value.fontWarning
-        persist(); onSelection?(); return true
-    }
-    func beginServerSelection() -> UUID {
         selectionTask?.cancel(); intent = UUID(); reading = true; message = nil
         return intent
     }
-    @discardableResult func finishServerSelection(_ values: [SubtitleCue], track: SubtitleServerTrack, token: UUID) -> Bool {
-        guard token == intent, !Task.isCancelled, !values.isEmpty else { return false }
-        clearBitmap(); reading = false; cues = values; choice = .server(track); serverTrack = track; serverName = track.name; delay = 0
-        persist(); onSelection?(); return true
+
+    func finishServerSelection(_ content: MediaClient.ServerSubtitleContent, track: SubtitleServerTrack, token: UUID, manual: Bool) -> Bool {
+        guard token == intent, !Task.isCancelled else { return false }
+        clearBitmap()
+        switch content {
+        case .text(let values): cues = values
+        case .ass(let value): ass = value; cues = value.cues; message = value.fontWarning
+        case .bitmap(let value): bitmap = value; cues = []
+        }
+        reading = false; serverTrack = track; serverName = track.name
+        // Automatically delivered tracks must not create a preference or reset a saved delay.
+        if manual {
+            choice = .server(track); delay = 0
+            persist()
+        }
+        onSelection?()
+        return true
     }
-    func failServerSelection(_ message: String, token: UUID) {
-        guard token == intent else { return }
+
+    func failServerSelection(_ message: String, token: UUID) -> Bool {
+        guard token == intent else { return false }
         reading = false; self.message = message
+        // A remembered track is not active until its content has actually arrived.
+        if cues.isEmpty && !hasASS && !hasBitmap { serverTrack = nil; serverName = nil }
+        return true
     }
     func selectServer(_ track: SubtitleServerTrack) {
         clearBitmap(); selectionTask?.cancel(); intent = UUID(); reading = false; cues = []; delay = 0; message = nil

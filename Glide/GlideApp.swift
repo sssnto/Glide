@@ -164,6 +164,9 @@ extension LibraryStore {
             try Credentials.save(token, for: fixture.id)
             // The synthetic server changes its catalog between recovery scenarios.
             await MediaCache.shared.clear(server: fixture)
+            if ProcessInfo.processInfo.arguments.contains("--glide-subtitle-reset") {
+                try SubtitleSource.store.remove(sourceID: fixture.id)
+            }
             let key = "glide.learnedVideoConversion.v1"
             var learned = UserDefaults.standard.dictionary(forKey: key) ?? [:]
             for sample in ["broken", "buffer4k"] { learned.removeValue(forKey: fixture.id.uuidString + sample) }

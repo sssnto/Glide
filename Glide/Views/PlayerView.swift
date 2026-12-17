@@ -870,7 +870,8 @@ struct PlayerView: View {
         .preferredColorScheme(.dark)
     }
     private var subtitleSelectionTitle: String {
-        !playback.secondarySubtitles.cues.isEmpty ? (subtitles.cues.isEmpty ? "第二字幕" : "双字幕") : subtitles.activeName ?? playback.selectedServerSubtitle?.label ?? playback.selectedSubtitle?.displayName ?? "关闭"
+        if playback.serverSubtitlePendingIndex != nil { return "正在读取字幕…" }
+        return !playback.secondarySubtitles.cues.isEmpty ? (subtitles.cues.isEmpty ? "第二字幕" : "双字幕") : subtitles.activeName ?? playback.selectedServerSubtitle?.label ?? playback.selectedSubtitle?.displayName ?? "关闭"
     }
     private var subtitleMenuValue: String {
         playback.serverSubtitleOptions.isEmpty ? subtitleSelectionTitle : subtitleSelectionTitle + " · \(playback.serverSubtitleOptions.count) 条可选"
@@ -898,13 +899,18 @@ struct PlayerView: View {
             if playback.audioOptions.isEmpty { Text("当前流没有可选音轨") }
         }
     }
+    private func serverSubtitleStatus(_ index: Int) -> String {
+        if playback.serverSubtitlePendingIndex == index { return " …" }
+        if playback.failedServerSubtitleIndex == index { return " · 读取失败，点此重试" }
+        return playback.selectedServerSubtitleIndex == index ? " ✓" : ""
+    }
     @ViewBuilder private var subtitleMenuItems: some View {
-        Button("关闭字幕" + (playback.selectedServerSubtitleIndex == nil && playback.selectedSubtitle == nil && !subtitles.hasASS && !playback.secondarySubtitles.hasASS && subtitles.cues.isEmpty && playback.secondarySubtitles.cues.isEmpty ? " ✓" : "")) { playback.closeExternalSubtitles(); scheduleHideAfterInteraction() }
+        Button("关闭字幕" + (playback.serverSubtitlePendingIndex == nil && playback.selectedServerSubtitleIndex == nil && playback.selectedSubtitle == nil && !subtitles.hasASS && !playback.secondarySubtitles.hasASS && subtitles.cues.isEmpty && playback.secondarySubtitles.cues.isEmpty ? " ✓" : "")) { playback.closeExternalSubtitles(); scheduleHideAfterInteraction() }
             .accessibilityIdentifier("player.subtitle.off")
         if !playback.serverSubtitleOptions.isEmpty {
             Section("服务器字幕 · \(playback.serverSubtitleOptions.count)") {
                 ForEach(playback.serverSubtitleOptions) { stream in
-                    Button(stream.label + " · #\(stream.Index)" + (playback.selectedServerSubtitleIndex == stream.Index ? " ✓" : "")) {
+                    Button(stream.label + " · #\(stream.Index)" + serverSubtitleStatus(stream.Index)) {
                         playback.chooseServerSubtitle(stream); scheduleHideAfterInteraction()
                     }.disabled(playback.pictureInPicture.active).accessibilityIdentifier("player.subtitle.server.\(stream.Index)")
                 }

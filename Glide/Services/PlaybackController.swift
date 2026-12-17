@@ -223,6 +223,7 @@ final class PlaybackController {
     }
     var selectedServerSubtitle: CatalogItem.Stream? { serverSubtitleOptions.first { $0.Index == selectedServerSubtitleIndex } }
     var serverSubtitlePendingIndex: Int?
+    private(set) var failedServerSubtitleIndex: Int?
     @ObservationIgnored private var serverSubtitleTask: Task<Void, Never>?
     private var serverSubtitleRequest = UUID()
     private var serverBurnsSubtitle: Bool {
@@ -239,8 +240,8 @@ final class PlaybackController {
         if !serverSubtitleOptions.isEmpty { tracks.subtitleIndex = -1 }
         secondarySubtitles.selectEmbedded(nil, engine: engine.descriptor.id)
         subtitles.selectEmbedded(nil, engine: engine.descriptor.id)
-        resource?.serverSubtitleCues = []; resource?.serverBitmapSubtitle = nil; resource?.serverASSSubtitle = nil; resource?.serverSubtitleTrack = nil
-        resource?.serverSubtitleName = nil; resource?.serverSubtitleLanguage = nil
+        resource?.serverSubtitleRequest = nil
+        diagnostic.clientSubtitleCueCount = nil; diagnostic.clientSubtitleLanguage = nil
         resource?.resolvedTracks = tracks
         if restart { restartForServerTracks() }
     }
@@ -251,51 +252,60 @@ final class PlaybackController {
     }
     private func cancelServerSubtitleSelection() {
         serverSubtitleRequest = UUID(); serverSubtitleTask?.cancel(); serverSubtitleTask = nil; serverSubtitlePendingIndex = nil
+        failedServerSubtitleIndex = nil
     }
     func chooseServerSubtitle(_ stream: CatalogItem.Stream) {
         guard let video = current, let server = library?.servers.first(where: { $0.id == video.sourceID }),
               let sourceID = resource?.mediaSourceID, serverSubtitleOptions.contains(stream), !pictureInPicture.active else { return }
         cancelServerSubtitleSelection()
-        let track = SubtitleServerTrack(mediaSourceID: sourceID, stream: stream)
-        if server.kind == .jellyfin, (CatalogSubtitlePolicy.textCodecs.contains(stream.Codec?.lowercased() ?? "") || CatalogSubtitlePolicy.pgsCodecs.contains(stream.Codec?.lowercased() ?? "")),
-           !serverBurnsSubtitle, frameReady, error == nil {
-            let request = serverSubtitleRequest, load = generation, token = subtitles.beginServerSelection()
-            serverSubtitlePendingIndex = stream.Index
-            serverSubtitleTask = Task { [weak self] in
-                guard let self else { return }
-                defer { if request == serverSubtitleRequest { serverSubtitlePendingIndex = nil; serverSubtitleTask = nil } }
-                do {
-                    let bitmap = CatalogSubtitlePolicy.pgsCodecs.contains(stream.Codec?.lowercased() ?? "")
-                        ? try await MediaClient.shared.serverBitmapSubtitle(video: video, server: server, sourceID: sourceID, stream: stream) : nil
-                    let ass = ["ass", "ssa"].contains(stream.Codec?.lowercased() ?? "")
-                        ? try await MediaClient.shared.serverASSSubtitle(video: video, server: server, sourceID: sourceID, stream: stream) : nil
-                    let values: [SubtitleCue]
-                    if let ass { values = ass.cues }
-                    else if bitmap == nil { values = try await MediaClient.shared.serverSubtitle(video: video, server: server, sourceID: sourceID, stream: stream) }
-                    else { values = [] }
-                    guard !Task.isCancelled, load == generation, request == serverSubtitleRequest else { return }
-                    if let ass {
-                        guard subtitles.finishServerASS(ass, track: track, token: token) else { return }
-                    } else if let bitmap {
-                        guard subtitles.finishServerBitmap(bitmap, track: track, token: token) else { return }
-                        subtitles.updateBitmap(at: time)
-                    } else { guard subtitles.finishServerSelection(values, track: track, token: token) else { return } }
-                    secondarySubtitles.selectEmbedded(nil, engine: engine.descriptor.id)
-                    tracks.mediaSourceID = sourceID; tracks.subtitleIndex = stream.Index
-                    resource?.resolvedTracks = tracks; resource?.serverSubtitleTrack = track
-                    resource?.serverSubtitleCues = values; resource?.serverBitmapSubtitle = bitmap; resource?.serverASSSubtitle = ass; resource?.serverSubtitleName = track.name; resource?.serverSubtitleLanguage = track.language
-                    diagnostic.clientSubtitleCueCount = values.count; diagnostic.clientSubtitleLanguage = PlaybackDiagnostic.token(track.language)
-                    diagnostic.event("subtitle_server_switched")
-                } catch {
-                    guard !Task.isCancelled, load == generation, request == serverSubtitleRequest else { return }
-                    subtitles.failServerSelection("切换字幕失败：" + error.localizedDescription, token: token)
-                }
-            }
+        if server.kind == .jellyfin, CatalogSubtitlePolicy.supportsClientRendering(stream), !serverBurnsSubtitle, error == nil {
+            loadServerSubtitle(ServerSubtitleRequest(sourceID: sourceID, stream: stream), video: video, server: server, manual: true)
         } else {
             tracks.mediaSourceID = sourceID; tracks.subtitleIndex = stream.Index
             secondarySubtitles.selectEmbedded(nil, engine: engine.descriptor.id)
-            subtitles.selectServer(track)
+            subtitles.selectServer(SubtitleServerTrack(mediaSourceID: sourceID, stream: stream))
             restartForServerTracks()
+        }
+    }
+
+    /// This task owns only the subtitle overlay. It must not block engine.load,
+    /// consume the startup watchdog budget or trigger video recovery on failure.
+    private func loadServerSubtitle(_ request: ServerSubtitleRequest, video: Video, server: MediaServer, manual: Bool) {
+        let track = SubtitleServerTrack(mediaSourceID: request.sourceID, stream: request.stream)
+        guard let token = subtitles.beginServerSelection(track, manual: manual) else { return }
+        let selection = serverSubtitleRequest, load = generation
+        serverSubtitlePendingIndex = track.index
+        diagnostic.event("subtitle_fetch_started")
+        serverSubtitleTask = Task { [weak self] in
+            defer {
+                if self?.serverSubtitleRequest == selection {
+                    self?.serverSubtitlePendingIndex = nil; self?.serverSubtitleTask = nil
+                }
+            }
+            do {
+                let content = try await MediaClient.shared.serverSubtitleContent(request, video: video, server: server)
+                guard let self, !Task.isCancelled, load == generation, selection == serverSubtitleRequest,
+                      subtitles.finishServerSelection(content, track: track, token: token, manual: manual) else { return }
+                if subtitles.hasBitmap { subtitles.updateBitmap(at: time) }
+                if manual {
+                    secondarySubtitles.selectEmbedded(nil, engine: engine.descriptor.id)
+                    tracks.mediaSourceID = request.sourceID; tracks.subtitleIndex = track.index
+                    resource?.resolvedTracks = tracks
+                    diagnostic.event("subtitle_server_switched")
+                } else {
+                    diagnostic.event(subtitles.hasBitmap ? "subtitle_client_bitmap" : "subtitle_client_text")
+                    if resource?.preferredTextSubtitle == true { diagnostic.event("subtitle_text_preferred") }
+                }
+                diagnostic.clientSubtitleCueCount = subtitles.cues.count
+                diagnostic.clientSubtitleLanguage = PlaybackDiagnostic.token(track.language)
+            } catch {
+                guard let self, !Task.isCancelled, load == generation, selection == serverSubtitleRequest else { return }
+                let timedOut = (error as? URLError)?.code == .timedOut
+                let message = timedOut ? "服务器字幕读取超时，请重新选择字幕重试。" : "字幕读取失败，请重试或选择其他字幕。"
+                guard subtitles.failServerSelection(message, token: token) else { return }
+                failedServerSubtitleIndex = track.index
+                diagnostic.event(timedOut ? "subtitle_fetch_timeout" : "subtitle_fetch_failed")
+            }
         }
     }
     private func restartForServerTracks() {
@@ -308,7 +318,7 @@ final class PlaybackController {
         recoveryStep = 0; transportRecovery = OriginalTransportRecovery()
         open(video, library: library, resumeAt: intent.position, autoplay: intent.autoplay, recovering: true, recordsProgress: recordsProgress)
     }
-    func forgetSubtitles() { subtitles.forget(); secondarySubtitles.forget() }
+    func forgetSubtitles() { cancelServerSubtitleSelection(); subtitles.forget(); secondarySubtitles.forget() }
     let skips = PlaybackSkipSession()
     private(set) var loop: PlaybackLoop?
     private(set) var loopStart: Double?
@@ -399,6 +409,7 @@ final class PlaybackController {
         pictureInPicture.onEvent = { [weak self] event in self?.diagnostic.event(event) }
         subtitles.onSelection = { [weak self] in
             guard let self else { return }
+            failedServerSubtitleIndex = nil
             if subtitles.choice == nil { trackPreferencesApplied = false }
             refreshTrackOptions()
         }
@@ -1009,16 +1020,6 @@ final class PlaybackController {
                     diagnostic.event("mpeg4_startup_hd1080")
                 }
                 if let resolved = resource.resolvedTracks { self.tracks = resolved }
-                if let name = resource.serverSubtitleName, let track = resource.serverSubtitleTrack {
-                    if let ass = resource.serverASSSubtitle { _ = await subtitles.installServerASS(ass, track: track, videoID: video.id) }
-                    else if let bitmap = resource.serverBitmapSubtitle { _ = await subtitles.installServerBitmap(bitmap, track: track, videoID: video.id) }
-                    else { _ = await subtitles.installServerText(resource.serverSubtitleCues, name: name, track: track, videoID: video.id) }
-                    guard !Task.isCancelled, token == generation else { return }
-                    diagnostic.clientSubtitleCueCount = subtitles.cues.count
-                    diagnostic.clientSubtitleLanguage = resource.serverSubtitleLanguage
-                    diagnostic.event("subtitle_client_text")
-                }
-                if resource.preferredTextSubtitle { playbackNotice = "已使用同语言文字字幕播放。"; diagnostic.event("subtitle_text_preferred") }
                 let subtitleQuery = URLComponents(url: resource.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
                 diagnostic.subtitleMethod = PlaybackDiagnostic.token(subtitleQuery.last { $0.name.lowercased() == "subtitlemethod" }?.value)
                 diagnostic.serverSubtitleIndex = subtitleQuery.last { $0.name.lowercased() == "subtitlestreamindex" }?.value.flatMap(Int.init)
@@ -1066,6 +1067,9 @@ final class PlaybackController {
                     peakBitrate: selectedQuality == .hd1080 ? 8_000_000 : selectedQuality == .hd720 ? 3_000_000 : 0,
                     inspectWideColor: resource.isTranscoding && NativeColorPolicy.isHDR(range: resource.videoStream?.VideoRangeType, transfer: resource.videoStream?.ColorTransfer))
                 var loadOptions = options; loadOptions.muted = inspectionMode; loadOptions.endTime = clip?.end
+                if let request = resource.serverSubtitleRequest, let server {
+                    loadServerSubtitle(request, video: video, server: server, manual: false)
+                }
                 try await engine.load(resource, preload: (selectedQuality == .automatic || selectedQuality == prepared?.quality) && engine.descriptor.capabilities.contains(.preloading) ? prepared : nil, options: loadOptions)
                 guard !Task.isCancelled, token == generation else { return }
                 engineRevision += 1 // A warmed player is adopted together with its buffered item.
@@ -1130,6 +1134,7 @@ final class PlaybackController {
             diagnostic.attemptSeconds.append(now.timeIntervalSince(attemptStarted))
             retryIntent = (pendingSeekTarget ?? pendingStartPosition ?? time, wantsPlayback)
             watchdog?.cancel(); loadTask?.cancel(); bufferingTask?.cancel()
+            cancelServerSubtitleSelection()
             loading = false; wantsPlayback = false; engine.pause(); isPlaying = false
             error = bypassLocalFile ? "此离线文件无法由系统直接播放。请连接媒体服务器后重试兼容播放。" : (localInspection?.failureMessage ?? message)
             state("播放失败"); diagnostic.event("failed"); Self.lastDiagnostic = diagnostic
