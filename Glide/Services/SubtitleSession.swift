@@ -15,7 +15,7 @@ struct PGSSubtitleFrame {
     private(set) var cues: [SubtitleCue] = []
     private(set) var ass: ASSSubtitle?
     var hasASS: Bool { ass != nil }
-    var overlayCues: [SubtitleCue] { hasASS ? [] : cues }
+    var overlayCues: [SubtitleCue] { hasASS || bitmapFrame != nil ? [] : cues }
     func reloadASSFonts() { guard let old = ass else { return }; ass = ASSSubtitle(document: old.document, fonts: old.fonts, fontWarning: old.fontWarning) }
     private(set) var candidates: [SidecarSubtitle] = []
     private(set) var choice: SubtitleChoice?
@@ -27,6 +27,9 @@ struct PGSSubtitleFrame {
     private(set) var serverName: String?
     private(set) var serverTrack: SubtitleServerTrack?
     @ObservationIgnored private(set) var bitmap: PGSSubtitle?
+    @ObservationIgnored private var previewBitmap: PGSSubtitle?
+    private var previewDelay = 0.0
+    private var showingPreview = false
     private(set) var bitmapFrame: PGSSubtitleFrame?
     @ObservationIgnored private var bitmapTask: Task<Void, Never>?
     private var bitmapIndex: Int?
@@ -35,15 +38,30 @@ struct PGSSubtitleFrame {
     private func clearBitmap() {
         ass = nil
         bitmapGeneration = UUID(); bitmapTask?.cancel(); bitmapTask = nil
-        bitmap = nil; bitmapIndex = nil; bitmapFrame = nil
+        bitmap = nil; previewBitmap = nil; showingPreview = false; bitmapIndex = nil; bitmapFrame = nil
+    }
+    // Only a rendered preview covers the old track. Keep the old track intact
+    // for seeks outside the downloaded range, cancellation or network failure.
+    func previewServerBitmap(_ preview: PGSSubtitle, token: UUID, manual: Bool, at time: Double) {
+        guard token == intent, reading, !hasASS else { return }
+        previewDelay = manual ? 0 : delay
+        previewBitmap = preview
+        updateBitmap(at: time)
+    }
+    func discardServerPreview() {
+        previewBitmap = nil
+        guard showingPreview else { return }
+        bitmapTask?.cancel(); bitmapTask = nil; showingPreview = false; bitmapIndex = nil; bitmapFrame = nil
     }
     func updateBitmap(at time: Double) {
-        guard let bitmap else { return }
-        let index = bitmap.index(at: time, delay: delay)
-        guard index != bitmapIndex else { return }
+        let previewIndex = previewBitmap?.index(at: time, delay: previewDelay)
+        let usePreview = previewIndex != nil
+        let index = previewIndex ?? bitmap?.index(at: time, delay: delay)
+        guard index != bitmapIndex || showingPreview != usePreview else { return }
+        showingPreview = usePreview
         bitmapTask?.cancel(); bitmapTask = nil; bitmapIndex = index; bitmapFrame = nil
-        guard let index else { return }
-        let cue = bitmap.cues[index], token = bitmapGeneration
+        guard let index, let track = usePreview ? previewBitmap : bitmap else { return }
+        let cue = track.cues[index], token = bitmapGeneration
         bitmapTask = Task { [weak self] in
             do {
                 let work = Task.detached(priority: .userInitiated) { try PGSSubtitle.rasterize(cue) }
@@ -130,6 +148,7 @@ struct PGSSubtitleFrame {
 
     func failServerSelection(_ message: String, token: UUID) -> Bool {
         guard token == intent else { return false }
+        discardServerPreview()
         reading = false; self.message = message
         // A remembered track is not active until its content has actually arrived.
         if cues.isEmpty && !hasASS && !hasBitmap { serverTrack = nil; serverName = nil }

@@ -223,6 +223,11 @@ final class PlaybackController {
     }
     var selectedServerSubtitle: CatalogItem.Stream? { serverSubtitleOptions.first { $0.Index == selectedServerSubtitleIndex } }
     var serverSubtitlePendingIndex: Int?
+    @ObservationIgnored private var pgsStarted: Date?
+    var pendingPGSStatus: String? {
+        guard let index = serverSubtitlePendingIndex, let read = diagnostic.pgsRead, read.index == index else { return nil }
+        return read.status
+    }
     private(set) var failedServerSubtitleIndex: Int?
     var subtitlesAreOff: Bool {
         serverSubtitlePendingIndex == nil && failedServerSubtitleIndex == nil &&
@@ -257,12 +262,15 @@ final class PlaybackController {
         subtitles.selectEmbedded(option, engine: engine.descriptor.id)
     }
     private func cancelServerSubtitleSelection() {
+        if pgsStarted != nil { finishPGSRead(.cancelled) }
+        subtitles.discardServerPreview()
         serverSubtitleRequest = UUID(); serverSubtitleTask?.cancel(); serverSubtitleTask = nil; serverSubtitlePendingIndex = nil
         failedServerSubtitleIndex = nil
     }
     func chooseServerSubtitle(_ stream: CatalogItem.Stream) {
         guard let video = current, let server = library?.servers.first(where: { $0.id == video.sourceID }),
-              let sourceID = resource?.mediaSourceID, serverSubtitleOptions.contains(stream), !pictureInPicture.active else { return }
+              let sourceID = resource?.mediaSourceID, serverSubtitleOptions.contains(stream),
+              serverSubtitlePendingIndex != stream.Index, !pictureInPicture.active else { return }
         cancelServerSubtitleSelection()
         if server.kind == .jellyfin, CatalogSubtitlePolicy.supportsClientRendering(stream), !serverBurnsSubtitle, error == nil {
             let request = ServerSubtitleRequest(sourceID: sourceID, stream: stream, attachments: resource?.serverSubtitleRequest?.attachments)
@@ -275,6 +283,13 @@ final class PlaybackController {
         }
     }
 
+    private func finishPGSRead(_ stage: PGSReadDiagnostic.Stage) {
+        guard let pgsStarted else { return }
+        diagnostic.pgsRead?.elapsedSeconds = max(0, Date().timeIntervalSince(pgsStarted))
+        diagnostic.pgsRead?.stage = stage
+        self.pgsStarted = nil
+    }
+
     /// This task owns only the subtitle overlay. It must not block engine.load,
     /// consume the startup watchdog budget or trigger video recovery on failure.
     private func loadServerSubtitle(_ request: ServerSubtitleRequest, video: Video, server: MediaServer, manual: Bool) {
@@ -282,22 +297,43 @@ final class PlaybackController {
         guard let token = subtitles.beginServerSelection(requested, manual: manual) else { return }
         let selection = serverSubtitleRequest, load = generation
         serverSubtitlePendingIndex = requested.index
+        let isPGS = CatalogSubtitlePolicy.pgsCodecs.contains(request.stream.Codec?.lowercased() ?? "")
+        pgsStarted = isPGS ? Date() : nil
+        diagnostic.pgsRead = isPGS ? PGSReadDiagnostic(index: requested.index) : nil
+        let progress: MediaClient.PGSProgress = { [weak self] bytes, total, preview in
+            guard let self, !Task.isCancelled, load == generation, selection == serverSubtitleRequest,
+                  let pgsStarted, var read = diagnostic.pgsRead else { return }
+            read.elapsedSeconds = max(0, Date().timeIntervalSince(pgsStarted))
+            if read.firstByteSeconds == nil { read.firstByteSeconds = read.elapsedSeconds }
+            read.stage = .receiving; read.receivedBytes = bytes; read.expectedBytes = total
+            if let preview, selectedSubtitle == nil {
+                read.previewCues = preview.cues.count
+                subtitles.previewServerBitmap(preview, token: token, manual: manual, at: time)
+            }
+            diagnostic.pgsRead = read
+        }
         diagnostic.event("subtitle_fetch_started")
         serverSubtitleTask = Task { [weak self] in
             defer {
                 if self?.serverSubtitleRequest == selection {
+                    self?.finishPGSRead(.cancelled)
+                    self?.subtitles.discardServerPreview()
                     self?.serverSubtitlePendingIndex = nil; self?.serverSubtitleTask = nil
                 }
             }
             do {
                 let (stream, content) = try await CatalogSubtitlePolicy.load(request.stream, fallback: request.fallback) { candidate in
                     let target = ServerSubtitleRequest(sourceID: request.sourceID, stream: candidate, attachments: request.attachments)
-                    return try await MediaClient.shared.serverSubtitleContent(target, video: video, server: server)
+                    return try await MediaClient.shared.serverSubtitleContent(target, video: video, server: server, progress: progress)
                 }
                 let track = SubtitleServerTrack(mediaSourceID: request.sourceID, stream: stream)
                 guard let self, !Task.isCancelled, load == generation, selection == serverSubtitleRequest,
                       subtitles.finishServerSelection(content, track: track, token: token, manual: manual) else { return }
-                if subtitles.hasBitmap { subtitles.updateBitmap(at: time) }
+                if case .bitmap(let bitmap) = content {
+                    diagnostic.pgsRead?.receivedBytes = bitmap.compressedBytes
+                    finishPGSRead(.ready)
+                    subtitles.updateBitmap(at: time)
+                } else if isPGS { finishPGSRead(.fallback) }
                 tracks.mediaSourceID = request.sourceID; tracks.subtitleIndex = track.index
                 resource?.resolvedTracks = tracks
                 if manual {
@@ -311,13 +347,22 @@ final class PlaybackController {
                     diagnostic.event(subtitles.hasBitmap ? "subtitle_client_bitmap" : "subtitle_client_text")
                     if resource?.preferredTextSubtitle == true { diagnostic.event("subtitle_text_preferred") }
                 }
-                diagnostic.clientSubtitleCueCount = subtitles.cues.count
+                diagnostic.clientSubtitleCueCount = subtitles.bitmap?.cues.count ?? subtitles.cues.count
                 diagnostic.clientSubtitleLanguage = PlaybackDiagnostic.token(track.language)
             } catch {
                 guard let self, !Task.isCancelled, load == generation, selection == serverSubtitleRequest else { return }
                 let timedOut = (error as? URLError)?.code == .timedOut
-                let message = timedOut ? "服务器字幕读取超时，请重新选择字幕重试。" : "字幕读取失败，请重试或选择其他字幕。"
+                let message: String
+                if let failure = error as? PGSSubtitle.Failure {
+                    message = failure.localizedDescription
+                } else if isPGS && timedOut {
+                    message = diagnostic.pgsRead?.firstByteSeconds == nil ? "服务器未及时返回 PGS 字幕，可重试或选择其他轨道。" : "PGS 字幕传输超时，可重试或选择其他轨道。"
+                } else {
+                    message = timedOut ? "服务器字幕读取超时，请重新选择字幕重试。" : "字幕读取失败，请重试或选择其他字幕。"
+                }
                 guard subtitles.failServerSelection(message, token: token) else { return }
+                diagnostic.pgsRead?.errorCode = (error as NSError).code
+                finishPGSRead(timedOut ? .timeout : .failed)
                 failedServerSubtitleIndex = requested.index
                 diagnostic.event(timedOut ? "subtitle_fetch_timeout" : "subtitle_fetch_failed")
             }
@@ -533,6 +578,10 @@ final class PlaybackController {
     }
     private func refreshPlaybackDiagnostic(_ snapshot: PlaybackEngineSnapshot) {
         guard snapshot.hasItem else { return }
+        if let pgsStarted, let elapsed = diagnostic.pgsRead?.elapsedSeconds {
+            let current = Date().timeIntervalSince(pgsStarted)
+            if current - elapsed >= 1 { diagnostic.pgsRead?.elapsedSeconds = current }
+        }
         if !receivedFrame && error == nil {
             if diagnostic.firstBufferedSeconds == nil, snapshot.loadedMediaEnd > 0 {
                 diagnostic.firstBufferedSeconds = max(0, Date().timeIntervalSince(attemptStarted))
@@ -823,6 +872,7 @@ final class PlaybackController {
         diagnostic.requestedOutputCodec = nil; diagnostic.requestedOutputRange = nil
         diagnostic.forwardBufferTargetSeconds = nil; diagnostic.bufferedAheadSeconds = nil
         diagnostic.sourceKind = server?.kind.rawValue; diagnostic.subtitleMethod = nil; diagnostic.serverSubtitleIndex = nil
+        diagnostic.pgsRead = nil
         diagnostic.lookupStage = nil; diagnostic.playbackInfoSeconds = nil
         diagnostic.preferredTextSubtitle = nil; diagnostic.clientSubtitleCueCount = nil; diagnostic.clientSubtitleLanguage = nil
         if !sameVideo { hasRebuffered = false }

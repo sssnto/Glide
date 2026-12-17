@@ -20,6 +20,34 @@ struct PGSSubtitleTests {
         value += packet(0x80, []) + pcs(pts: 270_000, clear: true, state: 0) + packet(0x80, [], pts: 270_000)
         return Data(value)
     }
+    @Test func streamingAcrossEveryPacketBoundaryMatchesTheCompleteFile() throws {
+        let data = fixture(fragmented: true, cropped: true)
+        let expected = try PGSSubtitle.parse(data)
+        for split in 0...data.count {
+            var decoder = PGSSubtitle.Decoder()
+            try decoder.append(data.prefix(split))
+            try decoder.append(data.dropFirst(split))
+            let result = try decoder.finish()
+            #expect(result.compressedBytes == data.count)
+            #expect(result.cues.count == 1)
+            #expect(try PGSSubtitle.rasterize(result.cues[0]).first?.rgba == PGSSubtitle.rasterize(expected.cues[0]).first?.rgba)
+        }
+    }
+
+    @Test func streamingOnlyPreviewsClosedCuesAndRejectsTruncatedTails() throws {
+        let data = fixture()
+        var decoder = PGSSubtitle.Decoder()
+        for byte in data.dropLast(14) { try decoder.append(Data([byte])) }
+        #expect(decoder.preview == nil)
+        try decoder.append(data.suffix(14))
+        let preview = try #require(decoder.preview)
+        #expect(preview.index(at: 1.5) == 0)
+        #expect(preview.index(at: 3) == nil)
+        try decoder.append(Data(pcs(pts: 450_000).prefix(10)))
+        #expect(throws: PGSSubtitle.Failure.invalid) { try decoder.finish() }
+        #expect(preview.index(at: 30) == nil)
+    }
+
     @Test func presentationClearsAndSeekUsesOriginalTimestamps() throws {
         let value = try PGSSubtitle.parse(fixture())
         #expect(value.cues.count == 1)

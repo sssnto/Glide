@@ -282,8 +282,34 @@ struct ProgressSnapshot: Codable, Equatable {
 }
 
 /// Export only structured technical fields. Never serialize Error.localizedDescription, URL, title or stream DisplayTitle.
+struct PGSReadDiagnostic: Codable {
+    enum Stage: String, Codable { case waiting, receiving, ready, fallback, timeout, failed, cancelled }
+    let index: Int
+    var stage: Stage = .waiting
+    var elapsedSeconds = 0.0
+    var firstByteSeconds: Double?
+    var receivedBytes = 0
+    var expectedBytes: Int?
+    var previewCues = 0
+    var errorCode: Int?
+
+    var compactStatus: String {
+        guard receivedBytes > 0 else { return "等待 \(Int(elapsedSeconds))s" }
+        if let expectedBytes, expectedBytes > 0 {
+            if receivedBytes * 100 < expectedBytes { return "<1%" }
+            return "\(min(100, receivedBytes * 100 / expectedBytes))%"
+        }
+        return ByteCountFormatter.string(fromByteCount: Int64(receivedBytes), countStyle: .file)
+    }
+    var status: String {
+        guard receivedBytes > 0 else { return "等待服务器 \(Int(elapsedSeconds)) 秒" }
+        return "已接收 " + compactStatus
+    }
+}
+
 struct PlaybackDiagnostic: Codable {
-    var schema = 12
+    var schema = 13
+    var pgsRead: PGSReadDiagnostic?
     var sourceKind: String?
     var subtitleMethod: String?
     var serverSubtitleIndex: Int?

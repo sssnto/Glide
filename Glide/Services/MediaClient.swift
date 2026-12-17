@@ -2,12 +2,66 @@ import Foundation
 import VideoToolbox
 
 /// Do not forward passwords/tokens to a different host or downgrade HTTPS on redirects.
-final class OriginRedirectDelegate: NSObject, URLSessionTaskDelegate {
+class OriginRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         guard let original = task.originalRequest?.url, let next = request.url, ServerURL.sameOrigin(original, next) else { completionHandler(nil); return }
         var authorized = request
         authorized.setValue(task.originalRequest?.value(forHTTPHeaderField: "Authorization"), forHTTPHeaderField: "Authorization")
         completionHandler(authorized)
+    }
+}
+
+/// A SUP track can be tens of MB. Bound both the announced size and the actual
+/// body before queueing chunks. URLSession serializes delegate callbacks.
+private final class PGSTransfer: OriginRedirectDelegate, URLSessionDataDelegate, @unchecked Sendable {
+    private let chunks: AsyncThrowingStream<Data, Error>.Continuation
+    private var received = 0
+    private init(_ chunks: AsyncThrowingStream<Data, Error>.Continuation) { self.chunks = chunks }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+            chunks.finish(throwing: URLError(.badServerResponse)); completionHandler(.cancel); return
+        }
+        guard response.expectedContentLength <= PGSSubtitle.maximumBytes else {
+            chunks.finish(throwing: PGSSubtitle.Failure.limit); completionHandler(.cancel); return
+        }
+        completionHandler(.allow)
+    }
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        guard data.count <= PGSSubtitle.maximumBytes - received else {
+            chunks.finish(throwing: PGSSubtitle.Failure.limit); dataTask.cancel(); return
+        }
+        received += data.count
+        chunks.yield(data)
+    }
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        chunks.finish(throwing: error)
+    }
+
+    static func load(_ request: URLRequest, configuration: URLSessionConfiguration,
+                     progress: @escaping MediaClient.PGSProgress) async throws -> PGSSubtitle {
+        let (chunks, continuation) = AsyncThrowingStream<Data, Error>.makeStream()
+        let session = URLSession(configuration: configuration, delegate: PGSTransfer(continuation), delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+        let task = session.dataTask(with: request)
+        var decoder = PGSSubtitle.Decoder()
+        var nextUpdate = ContinuousClock.now, published = 0
+        try Task.checkCancellation()
+        task.resume()
+        for try await chunk in chunks {
+            try Task.checkCancellation()
+            try decoder.append(chunk)
+            let now = ContinuousClock.now
+            guard now >= nextUpdate || (published == 0 && decoder.readyCount > 0) else { continue }
+            let total = task.countOfBytesExpectedToReceive
+            await progress(decoder.received, total > 0 ? Int(total) : nil,
+                           decoder.readyCount > published ? decoder.preview : nil)
+            published = decoder.readyCount
+            nextUpdate = now + .milliseconds(400)
+        }
+        try Task.checkCancellation()
+        return try decoder.finish()
     }
 }
 
@@ -94,11 +148,14 @@ final class MediaClient: Sendable {
         case bitmap(PGSSubtitle)
     }
 
-    func serverSubtitleContent(_ request: ServerSubtitleRequest, video: Video, server: MediaServer) async throws -> ServerSubtitleContent {
+    typealias PGSProgress = @MainActor @Sendable (Int, Int?, PGSSubtitle?) -> Void
+    func serverSubtitleContent(_ request: ServerSubtitleRequest, video: Video, server: MediaServer,
+                               progress: @escaping PGSProgress) async throws -> ServerSubtitleContent {
         try Task.checkCancellation()
         let stream = request.stream, codec = stream.Codec?.lowercased() ?? ""
         if CatalogSubtitlePolicy.pgsCodecs.contains(codec) {
-            return .bitmap(try await serverBitmapSubtitle(video: video, server: server, sourceID: request.sourceID, stream: stream))
+            return .bitmap(try await serverBitmapSubtitle(video: video, server: server, sourceID: request.sourceID,
+                                                          stream: stream, progress: progress))
         }
         if ["ass", "ssa"].contains(codec) {
             return .ass(try await serverASSSubtitle(video: video, server: server, sourceID: request.sourceID, stream: stream, attachments: request.attachments))
@@ -172,7 +229,8 @@ final class MediaClient: Sendable {
         let warning = failedFonts > 0 || fontAttachments.count > 32 ? "部分原字体附件未能读取，相关文字暂用替代字体。可在字幕控制中导入原字体。" : nil
         return ASSSubtitle(document: document, fonts: fonts, fontWarning: warning)
     }
-    func serverBitmapSubtitle(video: Video, server: MediaServer, sourceID: String, stream: CatalogItem.Stream) async throws -> PGSSubtitle {
+    private func serverBitmapSubtitle(video: Video, server: MediaServer, sourceID: String, stream: CatalogItem.Stream,
+                                      progress: @escaping PGSProgress) async throws -> PGSSubtitle {
         guard server.kind == .jellyfin, let item = video.remoteID, let token = Credentials.read(server.id),
               stream.Type == "Subtitle", CatalogSubtitlePolicy.pgsCodecs.contains(stream.Codec?.lowercased() ?? "") else {
             throw MediaError.message("此图形字幕需要服务器处理。")
@@ -180,10 +238,10 @@ final class MediaClient: Sendable {
         // The API format is pgssub; the returned binary is a SUP stream. It is
         // not a text conversion and must retain the original presentation times.
         let endpoint = ServerURL.endpoint(server.address, "Videos/\(item)/\(sourceID)/Subtitles/\(stream.Index)/Stream.pgssub", query: ["CopyTimestamps": "true"])
-        let data = try await subtitleData(endpoint, authorization: authorization(token, server: server),
-                                          maximumBytes: PGSSubtitle.maximumBytes, extracting: stream.IsExternal != true)
-        let work = Task.detached(priority: .userInitiated) { try PGSSubtitle.parse(data) }
-        return try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
+        var request = URLRequest(url: endpoint)
+        request.setValue(authorization(token, server: server), forHTTPHeaderField: "Authorization")
+        let configuration = stream.IsExternal == true ? session.configuration : extractionSession.configuration
+        return try await PGSTransfer.load(request, configuration: configuration, progress: progress)
     }
     func offlineBitmapData(video: Video, server: MediaServer, sourceID: String, stream: CatalogItem.Stream) async throws -> Data {
         guard server.kind == .jellyfin, let item = video.remoteID, let token = Credentials.read(server.id),

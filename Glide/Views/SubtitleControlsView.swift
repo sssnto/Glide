@@ -61,7 +61,9 @@ struct SubtitleControlsView: View {
     }
     private func currentTrack(_ session: SubtitleSession) -> String {
         guard session.lane == .primary else { return session.activeName ?? "关闭" }
-        if let index = playback.serverSubtitlePendingIndex { return "正在读取字幕 #\(index)…" }
+        if let index = playback.serverSubtitlePendingIndex {
+            return "字幕 #\(index) · " + (playback.pendingPGSStatus ?? "读取中")
+        }
         if let active = session.activeName ?? playback.selectedServerSubtitle?.label ?? playback.selectedSubtitle?.displayName { return active }
         if let index = playback.failedServerSubtitleIndex { return "字幕 #\(index) 读取失败" }
         return "关闭"
@@ -114,13 +116,18 @@ private struct ServerSubtitleChoices: View {
                                     Text(playback.supportsClientPGS && CatalogSubtitlePolicy.pgsCodecs.contains(stream.Codec?.lowercased() ?? "") ? "PGS 图形字幕 · 客户端显示" : "图形字幕，由服务器处理").font(.caption2).foregroundStyle(.secondary)
                                 }
                             }.frame(maxWidth: .infinity, alignment: .leading)
-                            if playback.serverSubtitlePendingIndex == stream.Index { ProgressView() }
+                            if playback.serverSubtitlePendingIndex == stream.Index {
+                                if let status = playback.pendingPGSStatus { Text(status).font(.caption).monospacedDigit() }
+                                else { ProgressView() }
+                            }
                             else if playback.failedServerSubtitleIndex == stream.Index { Text("重试").foregroundStyle(GlideTheme.accent) }
                             else if playback.selectedServerSubtitleIndex == stream.Index { Image(systemName: "checkmark").foregroundStyle(GlideTheme.accent) }
                         }.frame(minHeight: 44).padding(.vertical, 4).contentShape(Rectangle())
                     }.disabled(playback.pictureInPicture.active)
                         .accessibilityIdentifier("subtitles.server.\(stream.Index)")
-                        .accessibilityValue(playback.selectedServerSubtitleIndex == stream.Index ? "已选择" : "")
+                        .accessibilityValue(playback.serverSubtitlePendingIndex == stream.Index
+                            ? playback.pendingPGSStatus ?? "读取中"
+                            : playback.selectedServerSubtitleIndex == stream.Index ? "已选择" : "")
                 }
             }
             if let message = playback.subtitles.message { Section { Text(message).font(.footnote).foregroundStyle(.secondary) } }

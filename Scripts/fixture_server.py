@@ -150,7 +150,11 @@ class Handler(BaseHTTPRequestHandler):
         data = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))) or '{}')
         if subtitle_switch_fixture and path == '/debug/next-subtitle' and self.client_address[0] == '127.0.0.1':
             # Delay the first default track only. PlaybackInfo, HLS and manual retries stay responsive.
-            if data.get('pgs'):
+            metrics['many_pgs'] = bool(data.get('manyPGS'))
+            if data.get('manyPGS'):
+                metrics['next_default_pgs'] = 0
+                metrics['next_subtitle_delay'] = 0
+            elif data.get('pgs'):
                 metrics['next_subtitle_delay'] = 0
                 metrics['next_default_pgs'] = 1
                 metrics['next_pgs_delay'] = 16
@@ -195,14 +199,21 @@ class Handler(BaseHTTPRequestHandler):
             item = path.split('/')[-2]
             if subtitle_switch_fixture and item == 'demo0':
                 pgs_default = metrics.pop('next_default_pgs', 0)
-                selected = data.get('SubtitleStreamIndex', 7 if pgs_default else 4)
-                assert selected in [-1, 4, 5, 6, 7]
+                many = metrics.pop('many_pgs', False)
+                selected = data.get('SubtitleStreamIndex', 13 if many else 7 if pgs_default else 4)
+                assert selected in [-1, 4, 5, 6, 7, 13]
                 audio_index = data.get('AudioStreamIndex', 1)
                 assert audio_index in [1, 2]
                 metrics['selected_audio_index'] = audio_index
                 source = dict(film['MediaSources'][0], SupportsDirectPlay=False, SupportsDirectStream=True,
                     DefaultAudioStreamIndex=audio_index, TranscodingUrl=prefix+f'/streams/audio{audio_index}.m3u8?api_key=fixture-token&VideoCodec=copy&AudioStreamIndex={audio_index}&SubtitleStreamIndex={selected}&SubtitleMethod={"Drop" if selected == -1 else "External"}')
-                if pgs_default:
+                if many:
+                    source['Container'] = 'mkv'
+                    source['MediaStreams'] = [s for s in source['MediaStreams'] if s['Type'] != 'Subtitle'] + [
+                        dict(Index=i, Type='Subtitle', Codec='pgssub' if i <= 10 else 'subrip',
+                             Language='eng' if i in (11, 12) else 'zho', IsDefault=i == 13, IsExternal=False)
+                        for i in range(3, 14)]
+                elif pgs_default:
                     source['Container'] = 'mkv'
                     source['MediaStreams'] = [s for s in source['MediaStreams'] if s['Type'] != 'Subtitle'] + [
                         dict(Index=7, Type='Subtitle', Codec='pgssub', Language='chi', IsDefault=True, IsForced=True, IsExternal=False),
@@ -338,6 +349,30 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, master.encode(), 'application/vnd.apple.mpegurl')
             return self.media(sdr/Path(path).name)
         if path.startswith(prefix) and not '/streams/' in path and not self.jelly_auth(): return self.send(401)
+        if subtitle_switch_fixture and path == prefix+'/Videos/demo0/demo0/Subtitles/4/Stream.pgssub':
+            # Withhold the first byte, then stall after a playable cue and part
+            # of the next frame. The tail models an hour-long embedded track.
+            time.sleep(5)
+            frames = bytearray()
+            for second in range(120, 3720, 2):
+                frame = bytearray(switch_pgs)
+                offset = 0
+                while offset < len(frame):
+                    stamp = int.from_bytes(frame[offset+2:offset+6], 'big')
+                    frame[offset+2:offset+6] = ((second + (1 if stamp else 0)) * 90000).to_bytes(4, 'big')
+                    offset += 13 + int.from_bytes(frame[offset+11:offset+13], 'big')
+                frames.extend(frame)
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/octet-stream')
+            self.send_header('Content-Length', str(len(switch_pgs) + len(frames)))
+            self.end_headers()
+            try:
+                self.wfile.write(switch_pgs + frames[:7])
+                self.wfile.flush()
+                time.sleep(12)
+                self.wfile.write(frames[7:])
+            except (BrokenPipeError, ConnectionResetError): pass
+            return
         if subtitle_switch_fixture and path == prefix+'/Videos/demo0/demo0/Subtitles/7/Stream.pgssub':
             if delay := metrics.pop('next_pgs_delay', 0):
                 time.sleep(delay)
@@ -355,8 +390,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 Dialogue: 0,0:00:00.00,0:02:00.00,Default,,0,0,0,,中文样式字幕
 """
             return self.send(200, caption.encode(), 'text/x-ssa')
-        if subtitle_switch_fixture and re.fullmatch(prefix+r'/Videos/demo0/demo0/Subtitles/[456]/Stream.srt', path):
+        if subtitle_switch_fixture and re.fullmatch(prefix+r'/Videos/demo0/demo0/Subtitles/([456]|13)/Stream.srt', path):
             index = int(path.split('/')[-2])
+            if index == 13: index = 4
             if index == 4 and (delay := metrics.pop('next_subtitle_delay', 0)):
                 time.sleep(delay)
             return self.send(200, f'1\n00:00:00,000 --> 00:02:00,000\n{switch_subtitles[index]}\n'.encode(), 'application/x-subrip; charset=utf-8')

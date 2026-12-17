@@ -31,94 +31,124 @@ struct PGSSubtitle: Sendable {
         return low - 1
     }
     static func parse(_ data: Data) throws -> Self {
-        guard !data.isEmpty, data.count <= maximumBytes else { throw Failure.limit }
-        var input = Reader(data), objects: [Int: Object] = [:], palettes: [Int: [UInt32]] = [:]
-        var windows: [Int: Rect] = [:], references: [(Int, Int, Int, Int, Rect?)] = []
-        var width = 0, height = 0, paletteID = 0, start = 0.0, cues: [Cue] = []
-        var lastPTS: UInt32?, wrap: UInt64 = 0, retained = 0, pending = false
-        while input.remaining > 0 {
-            try Task.checkCancellation()
-            guard try input.u16() == 0x5047 else { throw Failure.invalid }
-            let pts = try input.u32(); _ = try input.u32()
-            let kind = try input.byte(), length = try input.u16()
-            var part = Reader(try input.take(length))
-            switch kind {
-            case 0x16:
-                guard part.remaining >= 11 else { throw Failure.invalid }
-                if let lastPTS, pts < lastPTS, UInt64(lastPTS) - UInt64(pts) > UInt64(UInt32.max) / 2 { wrap += 1 << 32 }
-                lastPTS = pts
-                start = Double(wrap + UInt64(pts)) / 90_000
-                guard cues.last.map({ start >= $0.start }) ?? true else { throw Failure.invalid }
-                if !cues.isEmpty { cues[cues.count - 1].end = start }
-                width = try part.u16(); height = try part.u16()
-                guard width > 0, height > 0, width <= 4096, height <= 2160 else { throw Failure.limit }
-                _ = try part.byte(); _ = try part.u16()
-                let state = try part.byte()
-                if state & 0xc0 != 0 { objects = [:]; palettes = [:]; windows = [:] }
-                _ = try part.byte(); paletteID = Int(try part.byte())
-                let count = Int(try part.byte())
-                guard count <= 2 else { throw Failure.invalid }
-                references = []
-                for _ in 0..<count {
-                    let id = try part.u16(), window = Int(try part.byte()), flags = try part.byte()
-                    let x = try part.u16(), y = try part.u16()
-                    var crop: Rect?
-                    if flags & 0x80 != 0 { crop = Rect(x: try part.u16(), y: try part.u16(), width: try part.u16(), height: try part.u16()) }
-                    references.append((id, window, x, y, crop))
+        var decoder = Decoder()
+        try decoder.append(data)
+        return try decoder.finish()
+    }
+
+    /// SUP packets, fragmented objects and display sets can all span HTTP chunks.
+    /// Keep parser state between chunks and retain at most one incomplete packet.
+    struct Decoder {
+        private var tail = Data()
+        private var objects: [Int: Object] = [:], palettes: [Int: [UInt32]] = [:]
+        private var windows: [Int: Rect] = [:], references: [(Int, Int, Int, Int, Rect?)] = []
+        private var width = 0, height = 0, paletteID = 0, start = 0.0, cues: [Cue] = []
+        private var lastPTS: UInt32?, wrap: UInt64 = 0, retained = 0, pending = false
+        private(set) var received = 0
+
+        mutating func append(_ data: Data) throws {
+            guard data.count <= PGSSubtitle.maximumBytes - received else { throw Failure.limit }
+            received += data.count
+            var input = Reader(tail.isEmpty ? data : tail + data)
+            while input.remaining >= 13 {
+                try Task.checkCancellation()
+                let packetStart = input.offset
+                guard try input.u16() == 0x5047 else { throw Failure.invalid }
+                let pts = try input.u32(); _ = try input.u32()
+                let kind = try input.byte(), length = try input.u16()
+                guard input.remaining >= length else { input.offset = packetStart; break }
+                var part = Reader(try input.take(length))
+                switch kind {
+                case 0x16:
+                    guard part.remaining >= 11 else { throw Failure.invalid }
+                    if let lastPTS, pts < lastPTS, UInt64(lastPTS) - UInt64(pts) > UInt64(UInt32.max) / 2 { wrap += 1 << 32 }
+                    lastPTS = pts
+                    start = Double(wrap + UInt64(pts)) / 90_000
+                    guard cues.last.map({ start >= $0.start }) ?? true else { throw Failure.invalid }
+                    if !cues.isEmpty { cues[cues.count - 1].end = start }
+                    width = try part.u16(); height = try part.u16()
+                    guard width > 0, height > 0, width <= 4096, height <= 2160 else { throw Failure.limit }
+                    _ = try part.byte(); _ = try part.u16()
+                    let state = try part.byte()
+                    if state & 0xc0 != 0 { objects = [:]; palettes = [:]; windows = [:] }
+                    _ = try part.byte(); paletteID = Int(try part.byte())
+                    let count = Int(try part.byte())
+                    guard count <= 2 else { throw Failure.invalid }
+                    references = []
+                    for _ in 0..<count {
+                        let id = try part.u16(), window = Int(try part.byte()), flags = try part.byte()
+                        let x = try part.u16(), y = try part.u16()
+                        var crop: Rect?
+                        if flags & 0x80 != 0 { crop = Rect(x: try part.u16(), y: try part.u16(), width: try part.u16(), height: try part.u16()) }
+                        references.append((id, window, x, y, crop))
+                    }
+                    pending = true
+                case 0x17:
+                    let count = Int(try part.byte())
+                    guard count <= 2 else { throw Failure.invalid }
+                    for _ in 0..<count {
+                        let id = Int(try part.byte())
+                        windows[id] = Rect(x: try part.u16(), y: try part.u16(), width: try part.u16(), height: try part.u16())
+                    }
+                case 0x14:
+                    let id = Int(try part.byte()); _ = try part.byte()
+                    guard part.remaining % 5 == 0, palettes[id] != nil || palettes.count < 8 else { throw Failure.invalid }
+                    var palette = palettes[id] ?? Array(repeating: UInt32(0), count: 256)
+                    while part.remaining > 0 {
+                        let index = Int(try part.byte()), y = Double(try part.byte()) - 16
+                        let cr = Double(try part.byte()) - 128, cb = Double(try part.byte()) - 128, alpha = UInt32(try part.byte())
+                        func component(_ value: Double) -> UInt32 { UInt32(min(255, max(0, value.rounded()))) * alpha / 255 }
+                        let r = component(1.164384 * y + (height > 576 ? 1.792741 : 1.596027) * cr)
+                        let g = component(1.164384 * y - (height > 576 ? 0.213249 : 0.391762) * cb - (height > 576 ? 0.532909 : 0.812968) * cr)
+                        let b = component(1.164384 * y + (height > 576 ? 2.112402 : 2.017232) * cb)
+                        palette[index] = r << 24 | g << 16 | b << 8 | alpha
+                    }
+                    palettes[id] = palette
+                case 0x15:
+                    let id = try part.u16(); _ = try part.byte(); let flags = try part.byte()
+                    if flags & 0x80 != 0 {
+                        let expected = try part.u24() - 4, w = try part.u16(), h = try part.u16()
+                        guard expected > 0, expected <= maximumBytes, w > 0, h > 0,
+                              w <= width, h <= height, objects[id] != nil || objects.count < 64 else { throw Failure.invalid }
+                        objects[id] = Object(width: w, height: h, expected: expected, rle: Data(), complete: false)
+                    }
+                    guard var object = objects[id], !object.complete, object.rle.count + part.remaining <= object.expected else { throw Failure.invalid }
+                    object.rle.append(try part.take(part.remaining))
+                    object.complete = flags & 0x40 != 0
+                    if object.complete, object.rle.count != object.expected { throw Failure.invalid }
+                    objects[id] = object
+                case 0x80:
+                    guard pending else { throw Failure.invalid }
+                    pending = false
+                    if references.isEmpty { continue }
+                    guard let palette = palettes[paletteID], cues.count < 30_000 else { throw Failure.invalid }
+                    var layers: [Layer] = []
+                    for (id, window, x, y, crop) in references {
+                        guard let object = objects[id], object.complete, x < width, y < height else { throw Failure.invalid }
+                        retained += object.rle.count
+                        guard retained <= maximumBytes * 2 else { throw Failure.limit }
+                        layers.append(Layer(object: object, x: x, y: y, crop: crop, window: windows[window]))
+                    }
+                    cues.append(Cue(start: start, end: .infinity, width: width, height: height, palette: palette, layers: layers))
+                default: break
                 }
-                pending = true
-            case 0x17:
-                let count = Int(try part.byte())
-                guard count <= 2 else { throw Failure.invalid }
-                for _ in 0..<count {
-                    let id = Int(try part.byte())
-                    windows[id] = Rect(x: try part.u16(), y: try part.u16(), width: try part.u16(), height: try part.u16())
-                }
-            case 0x14:
-                let id = Int(try part.byte()); _ = try part.byte()
-                guard part.remaining % 5 == 0, palettes[id] != nil || palettes.count < 8 else { throw Failure.invalid }
-                var palette = palettes[id] ?? Array(repeating: UInt32(0), count: 256)
-                while part.remaining > 0 {
-                    let index = Int(try part.byte()), y = Double(try part.byte()) - 16
-                    let cr = Double(try part.byte()) - 128, cb = Double(try part.byte()) - 128, alpha = UInt32(try part.byte())
-                    func component(_ value: Double) -> UInt32 { UInt32(min(255, max(0, value.rounded()))) * alpha / 255 }
-                    let r = component(1.164384 * y + (height > 576 ? 1.792741 : 1.596027) * cr)
-                    let g = component(1.164384 * y - (height > 576 ? 0.213249 : 0.391762) * cb - (height > 576 ? 0.532909 : 0.812968) * cr)
-                    let b = component(1.164384 * y + (height > 576 ? 2.112402 : 2.017232) * cb)
-                    palette[index] = r << 24 | g << 16 | b << 8 | alpha
-                }
-                palettes[id] = palette
-            case 0x15:
-                let id = try part.u16(); _ = try part.byte(); let flags = try part.byte()
-                if flags & 0x80 != 0 {
-                    let expected = try part.u24() - 4, w = try part.u16(), h = try part.u16()
-                    guard expected > 0, expected <= maximumBytes, w > 0, h > 0,
-                          w <= width, h <= height, objects[id] != nil || objects.count < 64 else { throw Failure.invalid }
-                    objects[id] = Object(width: w, height: h, expected: expected, rle: Data(), complete: false)
-                }
-                guard var object = objects[id], !object.complete, object.rle.count + part.remaining <= object.expected else { throw Failure.invalid }
-                object.rle.append(try part.take(part.remaining))
-                object.complete = flags & 0x40 != 0
-                if object.complete, object.rle.count != object.expected { throw Failure.invalid }
-                objects[id] = object
-            case 0x80:
-                guard pending else { throw Failure.invalid }
-                pending = false
-                if references.isEmpty { continue }
-                guard let palette = palettes[paletteID], cues.count < 30_000 else { throw Failure.invalid }
-                var layers: [Layer] = []
-                for (id, window, x, y, crop) in references {
-                    guard let object = objects[id], object.complete, x < width, y < height else { throw Failure.invalid }
-                    retained += object.rle.count
-                    guard retained <= maximumBytes * 2 else { throw Failure.limit }
-                    layers.append(Layer(object: object, x: x, y: y, crop: crop, window: windows[window]))
-                }
-                cues.append(Cue(start: start, end: .infinity, width: width, height: height, palette: palette, layers: layers))
-            default: break
             }
+            tail = try input.take(input.remaining)
         }
-        guard !pending, !cues.isEmpty else { throw Failure.invalid }
-        return Self(cues: cues, compressedBytes: data.count)
+
+        // Until the next composition arrives the last cue has no end time.
+        // Never display an open-ended cue during a stall or a seek past the buffer.
+        var readyCount: Int { cues.last?.end.isFinite == false ? cues.count - 1 : cues.count }
+        var preview: PGSSubtitle? {
+            guard readyCount > 0 else { return nil }
+            return PGSSubtitle(cues: Array(cues.prefix(readyCount)), compressedBytes: received)
+        }
+
+        func finish() throws -> PGSSubtitle {
+            guard received > 0 else { throw Failure.limit }
+            guard tail.isEmpty, !pending, !cues.isEmpty else { throw Failure.invalid }
+            return PGSSubtitle(cues: cues, compressedBytes: received)
+        }
     }
     /// Returns tightly bounded, premultiplied RGBA rectangles, not full canvases.
     static func rasterize(_ cue: Cue) throws -> [Raster] {

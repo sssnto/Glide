@@ -130,7 +130,16 @@ import Testing
     for i in 0..<40 { value.event("event_\(i)") }
     #expect(value.events.count == 30)
     #expect(!value.export.contains("api_key"))
-    #expect(value.schema == 12)
+    #expect(value.schema == 13)
+    var pgs = PGSReadDiagnostic(index: 4)
+    pgs.elapsedSeconds = 9.4
+    #expect(pgs.status == "等待服务器 9 秒")
+    pgs.receivedBytes = 512
+    #expect(pgs.status.hasPrefix("已接收"))
+    pgs.expectedBytes = 2048
+    #expect(pgs.status == "已接收 25%")
+    value.pgsRead = pgs
+    #expect(value.export.contains("pgsRead"))
 }
 
 @Test func nativeHLSUnwrapsOnlyOneSelfContainedRendition() throws {

@@ -1378,8 +1378,8 @@ final class GlideUITests: XCTestCase {
         let (_, response) = try await URLSession.shared.data(for: request)
         XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
     }
-    @MainActor private func playWithDelayedSubtitle(timeout: Bool = false, pgs: Bool = false) async throws -> XCUIApplication {
-        try await configureSubtitleDelay(["timeout": timeout, "pgs": pgs])
+    @MainActor private func playWithDelayedSubtitle(timeout: Bool = false, pgs: Bool = false, manyPGS: Bool = false) async throws -> XCUIApplication {
+        try await configureSubtitleDelay(["timeout": timeout, "pgs": pgs, "manyPGS": manyPGS])
         let app = XCUIApplication()
         app.launchArguments = ["--glide-jellyfin-fixture", "--glide-subtitle-reset", "-glideSubtitleSwitchFixture", "YES",
                                "-controlsDelay", "120", "-preferredAudioLanguage", "", "-preferredSubtitleLanguage", "", "-forcedSubtitlesOnly", "NO"]
@@ -1391,10 +1391,75 @@ final class GlideUITests: XCTestCase {
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS '已显示画面'"), object: canvas)
         let result = await XCTWaiter.fulfillment(of: [ready], timeout: 7)
         XCTAssertEqual(result, .completed, "Video must start before the default subtitle responds")
-        XCTAssertFalse(app.staticTexts["player.subtitle.overlay"].exists)
         let menu = app.descendants(matching: .any)["player.quick.subtitle"].firstMatch
-        XCTAssertTrue((menu.value as? String ?? "").contains("正在读取字幕"))
+        if manyPGS {
+            XCTAssertTrue(app.staticTexts["player.subtitle.overlay"].waitForExistence(timeout: 5))
+        } else {
+            XCTAssertFalse(app.staticTexts["player.subtitle.overlay"].exists)
+            XCTAssertTrue((menu.value as? String ?? "").contains("正在读取字幕"))
+        }
         return app
+    }
+
+    @MainActor private func openStreamingPGS() async throws -> XCUIApplication {
+        let app = try await playWithDelayedSubtitle(manyPGS: true)
+        let quick = app.descendants(matching: .any)["player.quick.subtitle"].firstMatch
+        XCTAssertTrue((quick.value as? String ?? "").contains("#13"))
+        let fourth = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == %@ OR (label CONTAINS %@ AND label CONTAINS %@)", "player.subtitle.server.4", "PGS", "#4"
+        )).firstMatch
+        openTrackMenu(quick, item: fourth)
+        fourth.tap()
+        XCTAssertTrue((quick.value as? String ?? "").contains("等待服务器"))
+        XCTAssertEqual(app.staticTexts["player.subtitle.overlay"].label, "第一路中文字幕")
+        let bitmap = app.descendants(matching: .any)["player.subtitle.bitmap"].firstMatch
+        XCTAssertTrue(bitmap.waitForExistence(timeout: 10), "Display the closed cue before the server sends the rest")
+        let status = quick.value as? String ?? ""
+        XCTAssertTrue(status.contains("#4") && status.contains("已接收"), status)
+        XCTAssertFalse(app.staticTexts["player.subtitle.overlay"].exists)
+        return app
+    }
+
+    @MainActor func testJellyfinStreamingPGSShowsBeforeTransferCompletes() async throws {
+        let app = try await openStreamingPGS()
+        let quick = app.descendants(matching: .any)["player.quick.subtitle"].firstMatch
+        let finished = XCTNSPredicateExpectation(predicate: NSPredicate(
+            format: "value CONTAINS %@ AND value CONTAINS %@", "PGS", "#4"
+        ), object: quick)
+        let result = await XCTWaiter.fulfillment(of: [finished], timeout: 22)
+        XCTAssertEqual(result, .completed, quick.value as? String ?? "")
+        XCTAssertTrue(app.descendants(matching: .any)["player.subtitle.bitmap"].firstMatch.waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["暂停"].exists)
+    }
+
+    @MainActor func testJellyfinSwitchAwayFromStreamingPGS() async throws {
+        let app = try await playWithDelayedSubtitle(manyPGS: true)
+        let quick = app.descendants(matching: .any)["player.quick.subtitle"].firstMatch
+        // Keep the server list open. Waiting for the system's transient menu
+        // to settle can otherwise defer the second tap until after download.
+        let controls = app.buttons["player.subtitle.controls"]
+        openTrackMenu(quick, item: controls)
+        controls.tap()
+        let server = app.buttons["subtitles.server.open"]
+        XCTAssertTrue(server.waitForExistence(timeout: 6)); server.tap()
+        let fourth = app.buttons["subtitles.server.4"]
+        XCTAssertTrue(fourth.waitForExistence(timeout: 6))
+        let start = ContinuousClock.now
+        fourth.tap()
+        let receiving = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", "已接收"), object: fourth)
+        let received = await XCTWaiter.fulfillment(of: [receiving], timeout: 10)
+        XCTAssertEqual(received, .completed)
+        let text = app.buttons["subtitles.server.13"]
+        if !text.isHittable { app.swipeUp() }
+        text.tap()
+        XCTAssertLessThan(start.duration(to: .now), .seconds(17), "Switch before the final bytes arrive")
+        app.navigationBars.buttons["字幕控制"].tap(); app.buttons["subtitles.done"].tap()
+        let caption = app.staticTexts["player.subtitle.overlay"]
+        XCTAssertTrue(caption.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.descendants(matching: .any)["player.subtitle.bitmap"].firstMatch.exists)
+        try await Task.sleep(until: start + .seconds(20), clock: .continuous)
+        XCTAssertEqual(caption.label, "第一路中文字幕")
+        XCTAssertTrue((quick.value as? String ?? "").contains("#13"))
     }
 
     @MainActor func testJellyfinSlowPGSUsesChineseTextThenHonorsManualPGS() async throws {

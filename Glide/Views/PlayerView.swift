@@ -870,7 +870,9 @@ struct PlayerView: View {
         .preferredColorScheme(.dark)
     }
     private var subtitleSelectionTitle: String {
-        if let index = playback.serverSubtitlePendingIndex { return "正在读取字幕 #\(index)…" }
+        if let index = playback.serverSubtitlePendingIndex {
+            return "正在读取字幕 #\(index)" + (playback.pendingPGSStatus.map { " · " + $0 } ?? "…")
+        }
         if !playback.secondarySubtitles.cues.isEmpty { return subtitles.cues.isEmpty ? "第二字幕" : "双字幕" }
         if let stream = playback.selectedServerSubtitle { return TrackDisplay.summary(stream) + " · #\(stream.Index)" }
         if let name = subtitles.activeName ?? playback.selectedSubtitle?.displayName { return name }
@@ -906,7 +908,9 @@ struct PlayerView: View {
     private func serverSubtitleLabel(_ stream: CatalogItem.Stream) -> String {
         let index = stream.Index
         let name = TrackDisplay.summary(stream) + " · #\(index)"
-        if playback.serverSubtitlePendingIndex == index { return "读取中 · " + name }
+        if playback.serverSubtitlePendingIndex == index {
+            return (playback.pendingPGSStatus ?? "读取中") + " · " + name
+        }
         if playback.failedServerSubtitleIndex == index { return "重试 · " + name }
         return name + (playback.selectedServerSubtitleIndex == index ? " ✓" : "")
     }
@@ -922,7 +926,8 @@ struct PlayerView: View {
                             showHUD("正在读取 " + TrackDisplay.summary(stream))
                         }
                         scheduleHideAfterInteraction()
-                    }.disabled(playback.pictureInPicture.active).accessibilityIdentifier("player.subtitle.server.\(stream.Index)")
+                    }.disabled(playback.pictureInPicture.active || playback.serverSubtitlePendingIndex == stream.Index)
+                        .accessibilityIdentifier("player.subtitle.server.\(stream.Index)")
                 }
             }
         } else {
@@ -932,7 +937,7 @@ struct PlayerView: View {
             }
             if playback.subtitleOptions.isEmpty { Text("当前流没有内嵌字幕") }
         }
-        if playback.serverSubtitlePendingIndex != nil { Text("正在读取所选字幕…") }
+        if playback.serverSubtitlePendingIndex != nil, playback.pendingPGSStatus == nil { Text("正在读取所选字幕…") }
         if let message = subtitles.message { Text(message) }
         if let saved = subtitles.importedCopy {
             Button("已导入：" + saved.name + (subtitles.choice == saved.choice ? " ✓" : "")) { subtitles.useImportedCopy(); scheduleHideAfterInteraction() }
@@ -1210,7 +1215,8 @@ struct PlayerView: View {
             Menu { subtitleMenuItems } label: {
                 let pending = playback.serverSubtitlePendingIndex != nil
                 let failed = playback.failedServerSubtitleIndex != nil
-                PlayerQuickActionLabel(title: pending ? "字幕…" : "字幕",
+                let status = pending ? playback.diagnostic.pgsRead?.compactStatus ?? "字幕…" : "字幕"
+                PlayerQuickActionLabel(title: status,
                     symbol: pending ? "hourglass" : (failed ? "exclamationmark.bubble" : "captions.bubble"),
                     active: !playback.subtitlesAreOff && (!failed || playback.selectedServerSubtitleIndex != nil))
             }.accessibilityLabel("字幕").accessibilityValue(subtitleMenuValue)
