@@ -68,7 +68,9 @@ enum VideoFileRotation {
             if headers.count > 1 { throw VideoFileRotationError.multipleVideoTracks }
             throw VideoFileRotationError.invalidContainer
         }
-        let header = headers[0], version = try read(handle, at: header.payload, count: 1)[0]
+        let header = headers[0]
+        guard header.end > header.payload else { throw VideoFileRotationError.invalidContainer }
+        let version = try read(handle, at: header.payload, count: 1)[0]
         guard version <= 1 else { throw VideoFileRotationError.invalidContainer }
         let offset = header.payload + (version == 1 ? 52 : 40)
         guard offset <= header.end, header.end - offset >= 44 else { throw VideoFileRotationError.invalidContainer }
@@ -114,7 +116,13 @@ enum VideoFileRotation {
         var offset = start, result = [Box]()
         while offset < end {
             try Task.checkCancellation()
-            guard end - offset >= 8, result.count < 100_000 else { throw VideoFileRotationError.invalidContainer }
+            if end - offset < 8 {
+                // A short alignment tail can follow a complete child inside a container.
+                guard !result.isEmpty, try read(handle, at: offset, count: Int(end - offset)).allSatisfy({ $0 == 0 })
+                else { throw VideoFileRotationError.invalidContainer }
+                break
+            }
+            guard result.count < 100_000 else { throw VideoFileRotationError.invalidContainer }
             let head = try read(handle, at: offset, count: 8)
             var size = UInt64(u32(head, 0)), header: UInt64 = 8
             if size == 1 {

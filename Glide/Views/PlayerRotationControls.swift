@@ -39,7 +39,7 @@ import Observation
                 if job.completed { message=job.stageTitle;try JellyfinRotationJournal.remove(value);serverHasPending=false }
                 else if job.state == "failed" {
                     try JellyfinRotationJournal.remove(value);serverHasPending=false
-                    error=JellyfinRotationFailure.code(job.errorCode ?? "processing_failed").localizedDescription
+                    error=JellyfinRotationFailure.server(job.errorCode ?? "processing_failed", failureCode: job.failureCode).localizedDescription
                 }
             }
             serverCapability=try await client.capability();serverAvailable=true
@@ -104,14 +104,14 @@ import Observation
                 return true
             }
             if !needsVerification { try JellyfinRotationJournal.remove(target);serverHasPending=false }
-            throw JellyfinRotationFailure.code(job.errorCode ?? "processing_failed")
+            throw JellyfinRotationFailure.server(job.errorCode ?? "processing_failed", failureCode: job.failureCode)
         } catch is CancellationError {
             message="服务器任务会继续处理，重新打开此视频可查看结果。";return false
         } catch {
             // A known rejection did not enqueue a task; a network error is
             // ambiguous and must retain the same request identity for retry.
-            if let failure=error as? JellyfinRotationFailure,case .code(let code)=failure,
-               ["permission_denied","file_changed","source_changed","restore_conflict","unsupported_format","invalid_request","outside_library","symbolic_link","remote_source"].contains(code),serverJob == nil {
+            if let failure=error as? JellyfinRotationFailure,
+               ["permission_denied","file_changed","source_changed","restore_conflict","unsupported_format","invalid_container","invalid_request","outside_library","symbolic_link","remote_source"].contains(failure.primaryCode),serverJob == nil {
                 try? JellyfinRotationJournal.remove(target);serverHasPending=false
             }
             self.error=error.localizedDescription;return false

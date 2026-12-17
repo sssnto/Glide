@@ -50,6 +50,25 @@ struct VideoFileRotationTests {
             #expect(try VideoFileRotation.inspect(file, turn: .upsideDown).replacement == Data(bytes(unit.map { UInt32(bitPattern: $0) })))
         }
     }
+    @Test func shortZeroTailsArePreservedOnlyAfterCompleteBoxes() throws {
+        for length in [1, 4, 7] {
+            let padding = Data(repeating: 0, count: length)
+            let movie = atom("moov", track() + padding) + padding
+            try withFile(movie) { file in
+                let patch = try VideoFileRotation.inspect(file, turn: .clockwise)
+                try VideoFileRotation.apply(patch, toStagedFile: file)
+                var expected = movie
+                let offset = Int(patch.matrixOffset)
+                expected.replaceSubrange(offset..<(offset + 36), with: patch.replacement)
+                #expect(try Data(contentsOf: file) == expected)
+            }
+        }
+        for tail in [Data([0, 0, 1, 0]), bytes([9]) + Data("free".utf8)] {
+            try withFile(atom("moov", track() + tail)) { file in
+                #expect(throws: VideoFileRotationError.invalidContainer) { try VideoFileRotation.inspect(file, turn: .clockwise) }
+            }
+        }
+    }
     @Test func malformedContainersAndAmbiguousVideoTracksAreRejectedWithoutMutation() throws {
         for data in [Data(), bytes([1000]) + Data("moov".utf8), atom("moov", track() + track()), atom("moov", track(kind: "soun"))] {
             try withFile(data) { file in

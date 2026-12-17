@@ -425,15 +425,17 @@ extension GlideUITests {
         app.segmentedControls.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "需处理")).firstMatch.tap()
         let attention=app.buttons["workspace.rotation.00000000-0000-0000-0000-000000000002"]
         XCTAssertTrue(attention.waitForExistence(timeout:8))
-        XCTAssertTrue(attention.label.contains("需核对 1 · 未完成 1"),attention.label)
+        XCTAssertTrue(attention.label.contains("需核对 1 · 未完成 2"),attention.label)
         XCTAssertFalse(active.exists)
         workspaceShot("12 Task Needs Attention",app)
         attention.tap()
         XCTAssertTrue(app.navigationBars["旋转任务详情"].waitForExistence(timeout:10))
         XCTAssertFalse(app.buttons["重试未完成的视频"].exists,"Unverified commits must retain their existing safe recovery flow")
-        let code = app.staticTexts["rotation.failure.code"]
-        XCTAssertTrue(code.waitForExistence(timeout: 8), app.debugDescription)
-        XCTAssertTrue(code.label.contains("unsupported_matrix"))
+        let codes = app.staticTexts.matching(identifier: "rotation.failure.code")
+        XCTAssertTrue(codes.firstMatch.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(codes.matching(NSPredicate(format: "label CONTAINS %@", "invalid_container · trak.bounds")).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "轨道中有数据块超出边界")).firstMatch.exists)
+        XCTAssertTrue(codes.matching(NSPredicate(format: "label CONTAINS %@", "unsupported_matrix")).firstMatch.exists)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "方向矩阵")).firstMatch.exists)
         workspaceShot("Rotation format error", app)
         if app.windows.firstMatch.frame.width >= 800 && UIDevice.current.userInterfaceIdiom == .pad {

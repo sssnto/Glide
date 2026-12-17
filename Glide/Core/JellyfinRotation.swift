@@ -79,11 +79,64 @@ struct JellyfinRotationJob: Codable, Equatable, Identifiable, Sendable {
         }
     }
 }
+/// Accept only known stages. A server response can include paths or other private data.
+struct RotationContainerIssue {
+    let code: String
+    let reason: String
+
+    init?(_ value: String?) {
+        guard let value, value.utf8.count <= 24 else { return nil }
+        code = value
+        switch value {
+        case "root.no_moov": reason = "未找到影片头，请核对文件格式和下载是否完整。"
+        case "root.duplicate_moov": reason = "发现多个影片头，无法确定要修改哪一个。"
+        case "moov.no_video": reason = "影片头中没有可识别的视频轨。"
+        case "trak.mdia": reason = "轨道缺少媒体信息，或存在重复的媒体信息。"
+        case "mdia.hdlr": reason = "媒体类型标记不完整或重复，无法确定轨道用途。"
+        case "trak.tkhd": reason = "视频轨道头缺失或重复。"
+        case "tkhd.short": reason = "视频轨道头过短，无法读取完整的方向矩阵和显示尺寸。"
+        case "tkhd.version": reason = "此视频使用的轨道头版本暂不支持。"
+        case "io.short_read": reason = "服务器未读完预期的数据，请检查文件和存储连接。"
+        default:
+            let parts = value.split(separator: ".", omittingEmptySubsequences: false)
+            guard parts.count == 2 else { return nil }
+            let location: String
+            switch parts[0] {
+            case "root": location = "文件"
+            case "moov": location = "影片头"
+            case "trak": location = "轨道"
+            case "mdia": location = "媒体信息"
+            case "minf", "stbl", "stsd", "avc": location = "视频样本信息"
+            default: return nil
+            }
+            switch parts[1] {
+            case "tail": reason = location + "末尾有无法识别的残留数据。"
+            case "bounds": reason = location + "中有数据块超出边界，请检查文件是否完整。"
+            case "size": reason = location + "中有数据块长度无效。"
+            case "extended": reason = location + "中的扩展长度字段不完整。"
+            case "limit": reason = location + "中的数据块数量超出解析上限。"
+            default: return nil
+            }
+        }
+    }
+}
+
 enum JellyfinRotationFailure: Error, LocalizedError {
     case code(String)
+    case container(RotationContainerIssue)
+    static func server(_ code: String, failureCode: String?) -> Self {
+        if code == "invalid_container", let issue = RotationContainerIssue(failureCode) { return .container(issue) }
+        return .code(code)
+    }
+    var primaryCode: String {
+        switch self {
+        case .code(let value): value
+        case .container: "invalid_container"
+        }
+    }
     var errorDescription:String? {
-        guard case .code(let code)=self else { return nil }
-        return switch code {
+        if case .container(let issue) = self { return issue.reason + "原文件已保留。（" + issue.code + "）" }
+        return switch primaryCode {
         case "batch_update_required":"请将服务器的 Glide 视频工具升级至 1.1.0 或更新版本，以使用批量旋转与新缩略图。"
         case "batch_pending":"上次提交的队列尚未确认，请先打开“旋转任务”核对；不要重复提交。"
         case "batch_too_large":"当前范围超过 1,000 个视频，请进入更小的目录后分批处理。"
@@ -96,7 +149,7 @@ enum JellyfinRotationFailure: Error, LocalizedError {
         case "permission_denied":"当前账号没有旋转保存权限，请由 Jellyfin 管理员授权。"
         case "write_denied":"服务器无法写入原文件，请检查媒体目录权限。"
         case "unsupported_format":"原文件格式不支持直接修改方向。服务器支持 MP4、MOV 和 M4V，不支持压缩的影片头。原文件已保留。"
-        case "invalid_container":"服务器无法完整读取文件的封装结构。请检查原文件是否完整，或先将副本重新封装为 MP4。原文件已保留。"
+        case "invalid_container":"服务器未能解析封装结构，原文件已保留。可更新服务器插件并重启 Jellyfin，再重试未完成的视频。"
         case "multiple_video_tracks":"文件中有多条视频轨，无法确定要旋转哪一条。请先将目标视频轨单独封装为 MP4。原文件已保留。"
         case "unsupported_matrix":"视频轨的方向矩阵或显示尺寸无法安全解析。请先更新服务器插件，仍失败时可使用播放器临时旋转。原文件已保留。"
         case "file_changed","source_changed","restore_conflict":"服务器原文件或媒体版本已变化，请重新打开后再操作。"

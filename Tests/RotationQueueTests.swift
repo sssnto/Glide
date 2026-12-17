@@ -81,6 +81,21 @@ final class RotationQueueTests: XCTestCase {
         XCTAssertNil(entry("/private/video.mp4?token=secret").formatErrorCode)
     }
 
+    func testContainerFailureDetailsAreOptionalBoundedAndPathFree() throws {
+        let json = #"{"itemId":"1","title":"example","state":"failed","errorCode":"invalid_container","progress":0,"failureCode":"trak.bounds"}"#
+        var entry = try JSONDecoder().decode(RotationBatchEntry.self, from: Data(json.utf8))
+        XCTAssertEqual(entry.formatErrorCode, "invalid_container · trak.bounds")
+        XCTAssertTrue(entry.failureDescription?.contains("轨道中有数据块超出边界") == true)
+        XCTAssertEqual(JellyfinRotationFailure.server("invalid_container", failureCode: "root.no_moov").primaryCode, "invalid_container")
+        XCTAssertTrue(JellyfinRotationFailure.server("invalid_container", failureCode: "root.no_moov").localizedDescription.contains("影片头"))
+        for value in [nil, "trak.bounds.", "root.secret", "file.bounds", "/private/video.mp4?token=secret"] {
+            entry.failureCode = value
+            XCTAssertEqual(entry.formatErrorCode, "invalid_container")
+            XCTAssertEqual(entry.failureDescription, JellyfinRotationFailure.code("invalid_container").localizedDescription)
+        }
+        XCTAssertEqual(JellyfinRotationFailure.server("uncertain_commit", failureCode: "trak.bounds").primaryCode, "uncertain_commit")
+    }
+
     func testStableSubmissionIdentitySurvivesPersistence() throws {
         let request = RotationBatchRequest(requestId: UUID(), quarterTurns: 3, items: [RotationBatchItem(itemId: UUID().uuidString, title: "原创短片")])
         let persisted = try JSONEncoder().encode(request)

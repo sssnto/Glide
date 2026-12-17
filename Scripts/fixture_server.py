@@ -360,11 +360,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200,json.dumps(dict(protocolVersion=1,pluginVersion='1.3.0',available=True)).encode())
             batches=[]
             for number,state in [(1,'running'),(2,'finished')]:
-                batch=dict(batchId=f'00000000-0000-0000-0000-00000000000{number}',requestId=f'10000000-0000-0000-0000-00000000000{number}',quarterTurns=1,state=state,total=5,completed=2,failed=0 if number==1 else 1,remaining=3 if number==1 else 0,cancelled=0 if number==1 else 1,needsVerification=0 if number==1 else 1,updatedAt='2026-11-11T06:00:00Z',current=None,items=[])
+                batch=dict(batchId=f'00000000-0000-0000-0000-00000000000{number}',requestId=f'10000000-0000-0000-0000-00000000000{number}',quarterTurns=1,state=state,total=5,completed=2,failed=0 if number==1 else 2,remaining=3 if number==1 else 0,cancelled=0,needsVerification=0 if number==1 else 1,updatedAt='2026-11-11T06:00:00Z',current=None,items=[])
                 if number == 2:
                     batch['items'] = [dict(itemId='demo'+str(i), title='Sample '+str(i), state=s,
-                        errorCode='unsupported_matrix' if s == 'failed' else None, progress=100 if s == 'completed' else 0)
-                        for i,s in enumerate(['failed','needs_verification','completed','completed','cancelled'])]
+                        errorCode='unsupported_matrix' if i == 1 else None, progress=100 if s == 'completed' else 0)
+                        for i,s in enumerate(['failed','failed','needs_verification','completed','completed'])]
+                    batch['items'][0].update(errorCode='invalid_container', failureCode='trak.bounds')
                 batches.append(batch)
             if path.endswith('/Batches'): return self.send(200,json.dumps(batches).encode())
             if '/Batches/' in path:

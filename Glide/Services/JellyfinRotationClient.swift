@@ -1,7 +1,7 @@
 import Foundation
 
 struct JellyfinRotationClient {
-    private struct Failure:Decodable { let errorCode:String }
+    private struct Failure:Decodable { let errorCode:String; let failureCode:String? }
     let target:JellyfinRotationTarget
     private func requireSafeServer() async throws {
         let general:JellyfinRotationCapability=try await request("Capabilities")
@@ -48,8 +48,10 @@ struct JellyfinRotationClient {
         let (data,response)=try await session.data(for:request)
         guard let http=response as? HTTPURLResponse,data.count<2*1024*1024 else { throw JellyfinRotationFailure.code("invalid_response") }
         if !(200..<300).contains(http.statusCode) {
-            let code=(try? JSONDecoder().decode(Failure.self,from:data))?.errorCode
-            throw JellyfinRotationFailure.code(code ?? ([404,405].contains(http.statusCode) ? "plugin_missing" : [401,403].contains(http.statusCode) ? "permission_denied" : "server_failed"))
+            if let failure = try? JSONDecoder().decode(Failure.self, from: data) {
+                throw JellyfinRotationFailure.server(failure.errorCode, failureCode: failure.failureCode)
+            }
+            throw JellyfinRotationFailure.code([404,405].contains(http.statusCode) ? "plugin_missing" : [401,403].contains(http.statusCode) ? "permission_denied" : "server_failed")
         }
         return try JSONDecoder().decode(T.self,from:data)
     }

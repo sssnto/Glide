@@ -20,10 +20,19 @@ struct RotationBatchEntry: Codable, Hashable, Identifiable, Sendable {
     let errorCode: String?
     let stage: String?
     let progress: Int
+    var failureCode: String? = nil
     var id: String { itemId }
     var stateTitle: String { RotationBatch.stateTitle(state) }
+    private var containerIssue: RotationContainerIssue? {
+        errorCode == "invalid_container" ? RotationContainerIssue(failureCode) : nil
+    }
+    var failureDescription: String? {
+        if let containerIssue { return containerIssue.reason + "原文件已保留。" }
+        return errorCode.map { JellyfinRotationFailure.code($0).localizedDescription }
+    }
     // Only expose known, path-free identifiers from the server.
     var formatErrorCode: String? {
+        if let containerIssue { return "invalid_container · " + containerIssue.code }
         guard let errorCode, ["unsupported_format", "invalid_container", "multiple_video_tracks", "unsupported_matrix"].contains(errorCode) else { return nil }
         return errorCode
     }
