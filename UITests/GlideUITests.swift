@@ -4797,6 +4797,60 @@ extension GlideUITests {
 }
 
 extension GlideUITests {
+    @MainActor func testHistoricalCoversWithExistingPrimary() async throws {
+        try await checkHistoricalCovers(indexed: true)
+    }
+
+    @MainActor func testHistoricalCoversOnLegacyToolkit() async throws {
+        try await checkHistoricalCovers(indexed: false)
+    }
+
+    @MainActor private func checkHistoricalCovers(indexed: Bool) async throws {
+        guard ProcessInfo.processInfo.environment["GLIDE_COVER_FIXTURE"] == "1" else { throw XCTSkip("Local cover fixture only") }
+        continueAfterFailure = false
+        var request = URLRequest(url: URL(string: "http://127.0.0.1:8768/debug/cover")!)
+        request.httpMethod = "POST"
+        request.setValue("fixture-token", forHTTPHeaderField: "Authorization")
+        request.httpBody = Data(#"{"state":"portrait","indexed":\#(indexed)}"#.utf8)
+        let (_, response) = try await URLSession.shared.data(for: request)
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 204)
+        let app = XCUIApplication()
+        app.launchArguments = ["--glide-jellyfin-fixture", "--glide-ui-audit", "-appAppearance", "light"]
+        app.launch()
+        let root = app.buttons["folder.fixture-library"]
+        let folder = app.buttons["folder.fixture-parent"], locked = app.buttons["folder.fixture-locked"]
+        if root.waitForExistence(timeout: 6) { root.tap() }
+        XCTAssertTrue(folder.waitForExistence(timeout: 12), app.debugDescription)
+        XCTAssertTrue(locked.waitForExistence(timeout: 8))
+        // A landscape frame is letterboxed at this height. The upright demo
+        // frame fills the top centre with dark teal, even on a fresh install.
+        func isPortrait(_ tile: XCUIElement) -> Bool {
+            guard let image = tile.screenshot().image.cgImage else { return false }
+            let width = CGFloat(image.width)
+            guard let sample = image.cropping(to: CGRect(x: width * 0.45, y: width * 0.2,
+                                                         width: width * 0.1, height: width * 0.1)) else { return false }
+            var color = [UInt8](repeating: 0, count: 4)
+            return color.withUnsafeMutableBytes { bytes in
+                guard let context = CGContext(data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8,
+                                              bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+                context.draw(sample, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+                return bytes[0] < 130 && Int(bytes[1]) - Int(bytes[0]) > 15
+            }
+        }
+        let until = Date().addingTimeInterval(14)
+        while Date() < until, !isPortrait(folder) { try await Task.sleep(for: .milliseconds(500)) }
+        workspaceShot(indexed ? "Historical folder index" : "Legacy rotated folder", app)
+        XCTAssertTrue(isPortrait(folder))
+        XCTAssertFalse(isPortrait(locked))
+        let (data, _) = try await URLSession.shared.data(from: URL(string:"http://127.0.0.1:8768/debug/metrics")!)
+        let metrics = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String:Any])
+        if indexed {
+            XCTAssertGreaterThan(metrics["historyLookups"] as? Int ?? 0, 0)
+            XCTAssertGreaterThan(metrics["/mock/jellyfin/GlideToolkit/Items/historic/RotationPreview"] as? Int ?? 0, 0)
+        }
+    }
+
     @MainActor func testFolderCoverTracksRotationAndRestore() async throws {
         guard ProcessInfo.processInfo.environment["GLIDE_COVER_FIXTURE"] == "1" else { throw XCTSkip("Local cover fixture only") }
         continueAfterFailure = false
@@ -4812,7 +4866,11 @@ extension GlideUITests {
         let app = XCUIApplication()
         app.launchArguments = ["--glide-jellyfin-fixture", "--glide-ui-audit", "-appAppearance", "light"]
         app.launch()
-        let folder = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Fixture Library")).firstMatch
+        let folder = app.buttons["folder.fixture-library"]
+        if !folder.waitForExistence(timeout: 4), app.buttons["directory.path"].waitForExistence(timeout: 8) {
+            app.buttons["directory.path"].tap()
+            app.buttons["directory.jump.0"].tap()
+        }
         XCTAssertTrue(folder.waitForExistence(timeout: 20), app.debugDescription)
         try await Task.sleep(for: .seconds(2))
         let original = folder.screenshot().pngRepresentation

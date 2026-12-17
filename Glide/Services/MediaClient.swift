@@ -285,6 +285,8 @@ final class MediaClient: Sendable {
         return (result.AccessToken, result.User.Id)
     }
     private struct Item: Codable {
+            var LockData: Bool?
+            var IsLocked: Bool?
             var Id: String; var Name: String; var ProductionYear: Int?; var RunTimeTicks: Int64?; var SeriesName: String?; var SeriesId: String?; var IndexNumber: Int?; var ParentIndexNumber: Int?; var DateCreated: String?
             var IsFolder: Bool?; var MediaType: String?; var `Type`: String?; var CollectionType: String?; var ImageTags: [String: String]?
             var Genres: [String]?
@@ -300,6 +302,7 @@ final class MediaClient: Sendable {
         let url: URL
         if let parentID {
             var query = DirectoryQuery.items(userID: user, parentID: parentID, start: start, sort: sort)
+            if server.kind == .jellyfin { query["Fields"] = "ParentId,Settings" }
             if foldersOnly { query["IsFolder"] = "true" }
             url = ServerURL.endpoint(server.address, "Items", query: query)
         } else {
@@ -318,7 +321,11 @@ final class MediaClient: Sendable {
         let folders = result.Items.filter { item in
             if parentID == nil { return item.CollectionType != "music" && item.CollectionType != "books" }
             return item.IsFolder == true || ["Folder", "CollectionFolder", "Series", "Season", "BoxSet"].contains(item.Type ?? "")
-        }.map { MediaFolder(id: $0.Id, name: $0.Name, isLibrary: parentID == nil, collectionType: $0.CollectionType, primaryImageTag: $0.ImageTags?["Primary"], addedAt: MediaTimestamp.parse($0.DateCreated)) }
+        }.map { item in
+            MediaFolder(id: item.Id, name: item.Name, isLibrary: parentID == nil,
+                        collectionType: item.CollectionType, primaryImageTag: item.ImageTags?["Primary"],
+                        isLocked: item.LockData == true || item.IsLocked == true, addedAt: MediaTimestamp.parse(item.DateCreated))
+        }
         let folderIDs = Set(folders.map(\.id))
         let videos = parentID == nil ? [] : result.Items.filter { item in
             !folderIDs.contains(item.Id) && (item.MediaType == "Video" || ["Movie", "Episode", "Video", "MusicVideo"].contains(item.Type ?? ""))
@@ -336,11 +343,10 @@ final class MediaClient: Sendable {
         let videos = result.Items.filter { $0.IsFolder != true && ($0.MediaType == "Video" || ["Movie", "Episode", "Video", "MusicVideo"].contains($0.Type ?? "")) }.map { video($0, server: server) }
         return VideoPage(videos: videos, total: result.TotalRecordCount, nextIndex: start + result.Items.count)
     }
-    func folderPreview(server: MediaServer, folderID: String, refresh: Bool = false) async throws -> (id: String, tag: String?)? {
+    func folderPreview(server: MediaServer, folderID: String, refresh: Bool = false) async throws -> [FolderPreviewCandidate] {
         guard let user = server.userID else { throw MediaError.message("请重新登录 \(server.kind.title)。") }
         let page = try await cached(Result.self, server: server, path: "Items", query: DirectoryQuery.folderPreview(userID: user, parentID: folderID), refresh: refresh)
-        guard let item = page.Items.first(where: { $0.ImageTags?["Primary"] != nil }) ?? page.Items.first else { return nil }
-        return (item.Id, item.ImageTags?["Primary"])
+        return page.Items.prefix(20).map { FolderPreviewCandidate(id: $0.Id, tag: $0.ImageTags?["Primary"]) }
     }
     func webDAV(server: MediaServer, directory: URL? = nil, password: String? = nil) async throws -> [DAVEntry] {
         let url = directory ?? server.address

@@ -312,34 +312,60 @@ private struct FolderPreviewArtwork: View {
     @Environment(\.rotationQueue) private var rotationQueue
     @Environment(\.scenePhase) private var phase
     @Environment(\.webDAVArtworkRevision) private var manualRefresh
-    @State private var representative: (owner: String, id: String, tag: String?)?
+    @State private var candidates: (owner: String, items: [FolderPreviewCandidate])?
+    @State private var needsFallback = ""
+    @State private var corrected: (owner: String, url: URL, image: UIImage)?
     @State private var lastPreviewRefresh: UUID?
-    private var primaryVersion: String {
-        guard server.kind == .jellyfin, folder?.primaryImageTag != nil else { return "" }
-        return rotationQueue?.folderVersion(server) ?? ""
+    @State private var retry = 0
+
+    private var checksCover: Bool {
+        server.kind == .jellyfin && folder?.checksRotationCover == true && rotationQueue != nil
+    }
+    private var coverSource: FolderCoverSource {
+        guard checksCover, let folder, let rotationQueue else { return .checking }
+        return rotationQueue.folderRecord(server, id: folder.id).source
+    }
+    private var eligibleVideos: [FolderPreviewCandidate] {
+        candidates?.owner == identity ? candidates?.items ?? [] : []
     }
     private var rotatedURL: URL? {
-        guard let representative, representative.owner == identity, server.kind == .jellyfin,
-              let queue = rotationQueue else { return nil }
-        let state = queue.record(server: server, itemID: representative.id).value
-        return queue.previewURL(server: server, itemID: representative.id, state: state)
+        guard checksCover, let queue = rotationQueue else { return nil }
+        switch coverSource {
+        case .indexed(let cover):
+            guard let cover else { return nil }
+            return ServerURL.endpoint(server.address, "GlideToolkit/Items/\(cover.itemId)/RotationPreview",
+                                      query: ["revision": cover.revision])
+        case .legacy:
+            for video in eligibleVideos {
+                let state = queue.record(server: server, itemID: video.id).value
+                if let url = queue.previewURL(server: server, itemID: video.id, state: state) { return url }
+            }
+            return nil
+        case .checking: return nil
+        }
     }
     @Environment(\.displayScale) private var displayScale
     @State private var image: UIImage?
     @State private var loadedIdentity = ""
     private var identity: String {
         [server.id.uuidString, server.address.absoluteString, server.userID ?? "",
-         folder?.id ?? directory?.id ?? "", folder?.primaryImageTag ?? "", primaryVersion,
+         folder?.id ?? directory?.id ?? "", folder?.primaryImageTag ?? "", checksCover ? "check" : "",
          server.kind == .jellyfin ? manualRefresh?.uuidString ?? "" : "",
          directory?.modifiedAt.map { String($0.timeIntervalSince1970) } ?? "",revision?.uuidString ?? ""].joined(separator: "|")
     }
     var body: some View {
         GeometryReader { geometry in
             let request = ArtworkLoadKey(identity: identity, pixels: ArtworkSize.pixels(geometry.size, scale: displayScale))
+            let rotated = rotatedURL
+            let preferred = corrected?.owner == request.identity && corrected?.url == rotated ? corrected?.image : nil
+            let visible = preferred ?? (loadedIdentity == request.identity ? image : nil)
+            let wantsVideos = folder != nil && (coverSource == .legacy || needsFallback == request.identity)
+            let ids = eligibleVideos.map(\.id)
+            let version = checksCover ? rotationQueue?.folderVersion(server) ?? "" : ""
             ZStack {
                 LinearGradient(colors: [GlideTheme.panel, GlideTheme.raised], startPoint: .topLeading, endPoint: .bottomTrailing)
-                if let image, loadedIdentity == request.identity {
-                    Image(uiImage: image).resizable()
+                if let visible {
+                    Image(uiImage: visible).resizable()
                         .aspectRatio(contentMode: preservesImageAspectRatio ? .fit : .fill)
                         .frame(width: geometry.size.width, height: geometry.size.height)
                 } else {
@@ -349,57 +375,67 @@ private struct FolderPreviewArtwork: View {
             }
             .clipped().allowsHitTesting(false)
             .task(id: request) { await load(request) }
-            .task(id: ArtworkLoadKey(identity: request.identity + "|" + (representative?.id ?? "") + "|" + (rotatedURL?.absoluteString ?? ""), pixels: request.pixels)) {
-                await loadRepresentative(request, rotated: rotatedURL)
+            .task(id: [request.identity, String(request.pixels), String(wantsVideos), needsFallback]) {
+                guard wantsVideos, let folder else { return }
+                await loadCandidates(folder, request: request)
             }
-            .task(id: [request.identity, representative?.id ?? "", phase == .active ? "active" : ""]) {
-                guard phase == .active, server.kind == .jellyfin, let representative,
-                      representative.owner == request.identity, let queue = rotationQueue else { return }
+            .task(id: [request.identity, String(request.pixels), rotated?.absoluteString ?? "", String(retry)]) {
+                guard let rotated else { corrected = nil; return }
+                guard let frame = try? await ArtworkCache.shared.image(server: server, url: rotated, pixels: request.pixels),
+                      !Task.isCancelled, rotated == rotatedURL else { return }
+                corrected = (request.identity, rotated, frame)
+            }
+            .task(id: [request.identity, version, phase == .active ? "active" : ""] + ids) {
+                guard phase == .active, checksCover, let folder, let queue = rotationQueue else { return }
                 repeat {
-                    queue.refreshCover(server, itemID: representative.id)
-                    let state = queue.record(server: server, itemID: representative.id).value?.state ?? ""
-                    do { try await Task.sleep(for: .seconds(["queued", "running", "committing"].contains(state) ? 4 : 30)) }
+                    queue.refreshCover(server, folder: folder, candidates: ids)
+                    let busy = ids.contains { id in
+                        let state = queue.record(server: server, itemID: id).value?.state ?? ""
+                        return ["queued", "running", "committing"].contains(state)
+                    }
+                    do { try await Task.sleep(for: .seconds(busy ? 4 : 30)) }
                     catch { return }
+                    if let url = rotatedURL, corrected?.url != url { retry += 1 }
                 } while !Task.isCancelled
             }
         }.aspectRatio(2.0 / 3.0, contentMode: .fit)
             .accessibilityElement(children:.ignore).accessibilityLabel("目录封面")
-            .accessibilityValue(image == nil ? "暂无封面" : "封面已显示")
+            .accessibilityValue(image == nil && corrected == nil ? "暂无封面" : "封面已显示")
             .accessibilityIdentifier("folder.preview."+(directory?.name ?? folder?.id ?? ""))
     }
-    private func loadRepresentative(_ request: ArtworkLoadKey, rotated: URL?) async {
-        guard let representative, representative.owner == request.identity else { return }
+
+    private func loadCandidates(_ folder: MediaFolder, request: ArtworkLoadKey) async {
+        let refresh = server.kind == .jellyfin && lastPreviewRefresh != nil && lastPreviewRefresh != manualRefresh
+        guard let items = try? await MediaClient.shared.folderPreview(server: server, folderID: folder.id, refresh: refresh),
+              !Task.isCancelled else { return }
+        lastPreviewRefresh = manualRefresh
+        candidates = (request.identity, items)
+        guard needsFallback == request.identity, let video = items.first(where: { $0.tag != nil }) ?? items.first else { return }
         var query = ["maxWidth": String(request.pixels)]
-        if let tag = representative.tag { query["tag"] = tag }
-        let primary = ServerURL.endpoint(server.address, "Items/\(representative.id)/Images/Primary", query: query)
-        var result: UIImage?
-        if let rotated {
-            result = try? await ArtworkCache.shared.image(server: server, url: rotated, pixels: request.pixels)
-        }
-        if result == nil, !Task.isCancelled {
-            result = try? await ArtworkCache.shared.image(server: server, url: primary, pixels: request.pixels)
-        }
-        guard !Task.isCancelled, loadedIdentity == request.identity, rotated == rotatedURL else { return }
-        image = result
+        if let tag = video.tag { query["tag"] = tag }
+        let primary = ServerURL.endpoint(server.address, "Items/\(video.id)/Images/Primary", query: query)
+        guard let loaded = try? await ArtworkCache.shared.image(server: server, url: primary, pixels: request.pixels),
+              !Task.isCancelled, loadedIdentity == request.identity else { return }
+        image = loaded
     }
+
+    // Keep Jellyfin's original poster separate. A slow Primary request must
+    // never replace a newer frame already obtained from the rotation journal.
     private func load(_ request: ArtworkLoadKey) async {
         guard !Task.isCancelled else { return }
-        if loadedIdentity != request.identity { image = nil; representative = nil; loadedIdentity = request.identity }
+        if loadedIdentity != request.identity { image = nil; loadedIdentity = request.identity }
         if let folder {
             if let tag = folder.primaryImageTag {
                 let url = ServerURL.endpoint(server.address, "Items/\(folder.id)/Images/Primary", query: ["maxWidth": String(request.pixels), "tag": tag])
-                if let loaded = try? await ArtworkCache.shared.image(server: server, url: url, pixels: request.pixels, version: primaryVersion),
+                let version = server.kind == .jellyfin ? manualRefresh?.uuidString ?? "" : ""
+                if let loaded = try? await ArtworkCache.shared.image(server: server, url: url, pixels: request.pixels, version: version),
                    !Task.isCancelled, loadedIdentity == request.identity {
-                    image = loaded; return
+                    image = loaded
+                    needsFallback = ""
+                    return
                 }
             }
-            guard !Task.isCancelled else { return }
-            let refresh = server.kind == .jellyfin && lastPreviewRefresh != nil && lastPreviewRefresh != manualRefresh
-            if let preview = try? await MediaClient.shared.folderPreview(server: server, folderID: folder.id, refresh: refresh),
-               !Task.isCancelled, loadedIdentity == request.identity {
-                lastPreviewRefresh = manualRefresh
-                representative = (request.identity, preview.id, preview.tag)
-            }
+            if !Task.isCancelled { needsFallback = request.identity }
         } else if let directory {
             if server.kind == .webDAV {
                 let loaded=await WebDAVArtwork.folder(server:server,directory:directory,pixels:request.pixels)

@@ -5,6 +5,10 @@ import Observation
     var value: RotationItemState?
 }
 
+@MainActor @Observable final class FolderCoverRecord {
+    var source: FolderCoverSource = .checking
+}
+
 @MainActor @Observable final class RotationQueueStore {
     struct Pending: Codable {
         let scope: String
@@ -24,7 +28,12 @@ import Observation
     @ObservationIgnored private var loaded = false
     @ObservationIgnored private var queueScope: String?
     @ObservationIgnored private var stateFlight: [String: Task<[RotationItemState], Error>] = [:]
-    @ObservationIgnored private var waitingCovers: [String: Set<String>] = [:]
+    private struct CoverRequest {
+        let folder: MediaFolder
+        let candidates: [String]
+    }
+    @ObservationIgnored private var folderRecords: [String: FolderCoverRecord] = [:]
+    @ObservationIgnored private var waitingCovers: [String: [String: CoverRequest]] = [:]
     @ObservationIgnored private var coverWorkers: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var unavailableUntil: [String: Date] = [:]
     @ObservationIgnored private var generation = 0
@@ -42,25 +51,63 @@ import Observation
         UserDefaults.standard.set(revision, forKey: "folderCover." + owner)
     }
 
-    // Visible folder tiles discover their representative videos independently.
-    // Coalesce them into a single bounded state request for each account.
-    func refreshCover(_ server: MediaServer, itemID: String) {
+    func folderRecord(_ server: MediaServer, id: String) -> FolderCoverRecord {
+        let identity = scope(server) + ":" + key(id)
+        if let record = folderRecords[identity] { return record }
+        let record = FolderCoverRecord()
+        folderRecords[identity] = record
+        return record
+    }
+
+    // Group the visible folders by account. Newer servers look up the whole
+    // history in one call, older installations share a batch of video IDs.
+    func refreshCover(_ server: MediaServer, folder: MediaFolder, candidates: [String]) {
         let owner = scope(server)
-        guard server.kind == .jellyfin, unavailableUntil[owner] ?? .distantPast < Date() else { return }
-        waitingCovers[owner, default: []].insert(itemID)
+        guard server.kind == .jellyfin, folder.checksRotationCover,
+              unavailableUntil[owner] ?? .distantPast < Date() else { return }
+        waitingCovers[owner, default: [:]][folder.id] = CoverRequest(folder: folder, candidates: candidates)
         guard coverWorkers[owner] == nil else { return }
         coverWorkers[owner] = Task { [weak self] in
             guard let self else { return }
             defer { coverWorkers[owner] = nil }
             try? await Task.sleep(for: .milliseconds(120))
-            do { try await capability(server) }
+            let indexed: Bool
+            do { indexed = try await capability(server).folderRotationCovers == true }
             catch {
                 unavailableUntil[owner] = Date().addingTimeInterval(60)
                 waitingCovers[owner] = nil
                 return
             }
-            while let ids = waitingCovers.removeValue(forKey: owner), !ids.isEmpty {
-                await refreshItems(server, ids: Array(ids))
+            while let requests = waitingCovers.removeValue(forKey: owner), !requests.isEmpty {
+                var folders: [String] = [], videos: [String] = []
+                for request in requests.values {
+                    if indexed && !request.folder.isLibrary {
+                        folders.append(request.folder.id)
+                    } else {
+                        let record = folderRecord(server, id: request.folder.id)
+                        if record.source != .legacy { record.source = .legacy }
+                        videos += request.candidates
+                    }
+                }
+                if !videos.isEmpty { await refreshItems(server, ids: videos) }
+                for start in stride(from: 0, to: folders.count, by: 100) {
+                    let page = Array(folders[start..<min(start + 100, folders.count)])
+                    do {
+                        let covers: [FolderRotationCover] = try await JellyfinRotationClient.request(
+                            server: server, path: "Folders/RotationCovers", method: "POST",
+                            body: JSONEncoder().encode(["folderIds": page]))
+                        let byID = Dictionary(covers.filter(\.valid).map { (self.key($0.folderId), $0) },
+                                              uniquingKeysWith: { first, _ in first })
+                        for id in page {
+                            let record = folderRecord(server, id: id)
+                            let source = FolderCoverSource.indexed(byID[key(id)])
+                            if record.source != source { record.source = source }
+                        }
+                    } catch {
+                        // Preserve the last good cover during a temporary outage.
+                        unavailableUntil[owner] = Date().addingTimeInterval(30)
+                    }
+                }
             }
         }
     }
@@ -83,10 +130,11 @@ import Observation
         let record = RotationItemRecord(); record.value = saved.states[scope]?[item]; records[id] = record
         return record
     }
-    func capability(_ server: MediaServer) async throws {
+    @discardableResult func capability(_ server: MediaServer) async throws -> JellyfinRotationCapability {
         let value: JellyfinRotationCapability = try await JellyfinRotationClient.request(server: server, path: "Capabilities")
         guard value.available else { throw JellyfinRotationFailure.code(value.reason ?? "permission_denied") }
         guard value.protocolVersion == 1, value.supportsBatchRotation else { throw JellyfinRotationFailure.code("batch_update_required") }
+        return value
     }
     func refresh(_ server: MediaServer) async {
         guard server.kind == .jellyfin else { return }

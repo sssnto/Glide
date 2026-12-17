@@ -2,6 +2,28 @@ import XCTest
 @testable import GlideCore
 
 final class RotationQueueTests: XCTestCase {
+    func testHistoricalCoverEligibilityAndRevision() throws {
+        var folder = MediaFolder(id: "nested", name: "合辑", primaryImageTag: "old")
+        XCTAssertTrue(folder.checksRotationCover)
+        folder.isLocked = true
+        XCTAssertFalse(folder.checksRotationCover)
+        folder.isLocked = nil
+        folder.isLibrary = true
+        XCTAssertFalse(folder.checksRotationCover)
+        folder.primaryImageTag = nil
+        XCTAssertTrue(folder.checksRotationCover)
+        folder.collectionType = "movies"
+        XCTAssertFalse(folder.checksRotationCover)
+        folder.collectionType = "tvshows"
+        XCTAssertFalse(folder.checksRotationCover)
+        let old = try JSONDecoder().decode(MediaFolder.self, from: Data(#"{"id":"old","name":"旧目录","isLibrary":false,"primaryImageTag":"x"}"#.utf8))
+        XCTAssertTrue(old.checksRotationCover)
+        let digest = String(repeating: "b", count: 64)
+        XCTAssertTrue(FolderRotationCover(folderId: "folder", itemId: UUID().uuidString, revision: digest).valid)
+        XCTAssertFalse(FolderRotationCover(folderId: "folder", itemId: "../other", revision: digest).valid)
+        XCTAssertFalse(FolderRotationCover(folderId: "folder", itemId: "id", revision: "partial").valid)
+    }
+
     func testFolderArtworkTracksCommittedPrimaryRevisionIncludingRestore() {
         func image(_ version: String?, source: String = "ab01", restored: Bool = false) -> String? {
             RotationItemState(itemId: "ab-01", mediaSourceId: "other", state: "completed", stage: "completed",

@@ -29,6 +29,7 @@ struct JellyfinRotationCapability: Codable, Equatable, Sendable {
     var version:String?
     var fileBytes:Int64?
     var supportedExtensions:[String]?
+    var folderRotationCovers: Bool?
     var supportsSafePublication:Bool {
         let components=pluginVersion.split(separator:".",omittingEmptySubsequences:false)
         let parts=components.compactMap { Int($0) }

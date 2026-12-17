@@ -2,7 +2,9 @@
 
 Glide 是 iPhone 与 iPad 上的 SwiftUI 私人媒体播放器，连接本地视频、Jellyfin、Emby、SMB 和 WebDAV，提供系统与兼容播放、统一搜索、离线行程、精彩片段和方向整理。
 
-当前开发版本为 **3.0.0 Beta 13（17）**。配合 Jellyfin 插件 1.4.0，空间清理可以提交到服务器后台执行。新旋转的视频校验成功后会自动删除本次原片副本，无法再从该副本还原。
+当前开发版本为 **3.0.0 Beta 14（18）**。配合 Jellyfin 插件 1.4.1，打开家庭视频目录时会自动检查历史旋转记录，更新仍然横着显示的封面，无需重新旋转视频。
+
+配合 Jellyfin 插件 1.4.0，空间清理可以提交到服务器后台执行。新旋转的视频校验成功后会自动删除本次原片副本，无法再从该副本还原。
 
 在线播放 Jellyfin 视频时，Glide 可以边接收边解析 PGS 图形字幕，提前显示已确定起止时间的字幕。字幕菜单会显示等待服务器的时间、下载进度或已接收的数据量。
 
@@ -10,7 +12,7 @@ Glide 是 iPhone 与 iPad 上的 SwiftUI 私人媒体播放器，连接本地视
 
 在家庭视频里长按一段视频，选择「双视角播放」，再点另一段，即可左右同步观看。Jellyfin 也可以在「选择」中勾选两段后点「双视角」。两边共用一个进度条，点画面上的声音标签切换收音，点「校准」调整两段录像的起始时间差。最低系统为 iOS 17。这里记录本地工程版本，实际上架状态以商店为准。
 
-[3.0.0 Beta 13 后台清理与旋转副本](Docs/Testing/Glide-3.0.0-Beta13/README.md) · [3.0.0 Beta 12 PGS 分块加载与换轨](Docs/Testing/Glide-3.0.0-Beta12/README.md) · [3.0.0 Beta 11 Jellyfin 字幕选择与切换](Docs/Testing/Glide-3.0.0-Beta11/README.md) · [3.0.0 Beta 10 Jellyfin 字幕超时修复](Docs/Testing/Glide-3.0.0-Beta10/README.md) · [3.0.0 Beta 9 家庭视频目录和整层播放](Docs/Testing/Glide-3.0.0-Beta9/README.md) · [3.0.0 Beta 8 双视角同步播放](Docs/Testing/Glide-3.0.0-Beta8/README.md) · [3.0.0 Beta 7 取址超时与恢复](Docs/Testing/Glide-3.0.0-Beta7/README.md) · [3.0.0 Beta 6 Jellyfin 起播与画质切换](Docs/Testing/Glide-3.0.0-Beta6/README.md) · [3.0.0 Beta 5 首帧与进度回归](Docs/Testing/Glide-3.0.0-Beta5/README.md) · [3.0.0 Beta 4 自适应布局与界面回归](Docs/Testing/Glide-3.0.0-Beta4/README.md) · [3.0.0 Beta 3 连接恢复与内存压力测试](Docs/Testing/Glide-3.0.0-Beta3/README.md) · [3.0.0 Beta 2 观看、片库和媒体整理实测](Docs/Testing/Glide-3.0.0-Beta2/README.md) · [3.0.0 Beta 1 播放器与队列实测](Docs/Testing/Glide-3.0.0-Beta1/README.md) · [2.0.4 观看、目录和任务实测](Docs/Testing/Glide-2.0.4-Watch/README.md) · [2.0.3 重构与封面回归验证](Docs/Testing/Glide-2.0.3-Refactor/README.md) · [iPhone 首次连接](Docs/Testing/Glide-2.0.3-Refactor/phone_final.jpg) · [iPad 布局](Docs/Testing/Glide-2.0.3-Refactor/pad_final.jpg)
+[3.0.0 Beta 14 历史目录封面修正](Docs/Testing/Glide-3.0.0-Beta14/README.md) · [3.0.0 Beta 13 后台清理与旋转副本](Docs/Testing/Glide-3.0.0-Beta13/README.md) · [3.0.0 Beta 12 PGS 分块加载与换轨](Docs/Testing/Glide-3.0.0-Beta12/README.md) · [3.0.0 Beta 11 Jellyfin 字幕选择与切换](Docs/Testing/Glide-3.0.0-Beta11/README.md) · [3.0.0 Beta 10 Jellyfin 字幕超时修复](Docs/Testing/Glide-3.0.0-Beta10/README.md) · [3.0.0 Beta 9 家庭视频目录和整层播放](Docs/Testing/Glide-3.0.0-Beta9/README.md) · [3.0.0 Beta 8 双视角同步播放](Docs/Testing/Glide-3.0.0-Beta8/README.md) · [3.0.0 Beta 7 取址超时与恢复](Docs/Testing/Glide-3.0.0-Beta7/README.md) · [3.0.0 Beta 6 Jellyfin 起播与画质切换](Docs/Testing/Glide-3.0.0-Beta6/README.md) · [3.0.0 Beta 5 首帧与进度回归](Docs/Testing/Glide-3.0.0-Beta5/README.md) · [3.0.0 Beta 4 自适应布局与界面回归](Docs/Testing/Glide-3.0.0-Beta4/README.md) · [3.0.0 Beta 3 连接恢复与内存压力测试](Docs/Testing/Glide-3.0.0-Beta3/README.md) · [3.0.0 Beta 2 观看、片库和媒体整理实测](Docs/Testing/Glide-3.0.0-Beta2/README.md) · [3.0.0 Beta 1 播放器与队列实测](Docs/Testing/Glide-3.0.0-Beta1/README.md) · [2.0.4 观看、目录和任务实测](Docs/Testing/Glide-2.0.4-Watch/README.md) · [2.0.3 重构与封面回归验证](Docs/Testing/Glide-2.0.3-Refactor/README.md) · [iPhone 首次连接](Docs/Testing/Glide-2.0.3-Refactor/phone_final.jpg) · [iPad 布局](Docs/Testing/Glide-2.0.3-Refactor/pad_final.jpg)
 
 [官网](https://glide.sssnto.cn/) · [支持](https://glide.sssnto.cn/support.html) · [隐私政策](https://glide.sssnto.cn/privacy.html) · [App Store](https://apps.apple.com/app/id6814679647)
 
@@ -22,7 +24,11 @@ Glide 是 iPhone 与 iPad 上的 SwiftUI 私人媒体播放器，连接本地视
 
 ## 旋转后的文件夹预览
 
-没有独立封面的 Jellyfin 目录会跟随代表视频的最新已保存方向。Glide 在目录可见时批量检查状态，支持旋转、再次旋转与还原。手动刷新可立即重新检查。插件会通知 Jellyfin 重新检查父目录图片，保留锁定和外部提供的封面。目录展示的是一部代表视频，旋转其他视频不会强行替换该目录的封面。
+在 Glide 浏览 Jellyfin 家庭视频目录时，即使原有封面标签没有变化，Glide 也会批量检查当前可见目录的旋转记录。有可用记录时优先显示已保存方向的画面。下拉刷新可立即重新检查。已锁定的目录、手选的媒体库主图以及电影、剧集媒体库保留原来的显示方式。
+
+- 配合插件 **1.4.1**，历史目录首次显示时会从当前账号的旋转记录中查找已完成的主版本。优先取本层最近保存的视频，其次查找子目录。还原后的版本和已经清理原片副本的记录也有效。插件跳过受保护的外部图片，不需要重新旋转，不修改 Jellyfin 封面文件。
+- 兼容 **1.4.0** 等支持批量旋转的旧插件。Glide 会在目录最近的最多 20 个视频中查找已保存方向的主版本。旧接口无法判断图片文件的来源，升级插件可使用完整历史查询。
+- 查不到符合条件的视频或读取预览失败时，保留原封面。没有任何旋转记录的文件无法仅靠图片比例判断朝向。
 
 ## 清理隐藏视频
 

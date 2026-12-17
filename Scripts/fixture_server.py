@@ -187,13 +187,21 @@ class Handler(BaseHTTPRequestHandler):
         if not self.jelly_auth(): return self.send(401)
         if cover_fixture and path == '/debug/cover' and self.client_address[0] == '127.0.0.1':
             metrics['cover_state'] = data.get('state', 'original')
+            metrics['history_index'] = bool(data.get('indexed', False))
             return self.send(204)
+        if cover_fixture and path == prefix+'/GlideToolkit/Folders/RotationCovers':
+            if not metrics.get('history_index'): return self.send(404)
+            metrics['historyLookups'] = metrics.get('historyLookups', 0) + 1
+            state = metrics.get('cover_state', 'original')
+            matches = [dict(folderId=f, itemId='historic',revision=('b' if state == 'restored' else 'd')*64)
+                       for f in data.get('folderIds', []) if f == 'fixture-parent' and state != 'original']
+            return self.send(200, json.dumps(matches).encode())
         if cover_fixture and path == prefix+'/GlideToolkit/Items/RotationStates':
             state = metrics.get('cover_state', 'original')
             metrics['coverChecks'] = metrics.get('coverChecks', 0) + 1
             records = [] if state == 'original' else [
                 dict(itemId=key, mediaSourceId=key, state="completed", stage="completed", progress=100,
-                     restored=state == 'restored', revision=('b' if state=='restored' else 'a')*64)
+                     restored=state == 'restored', revision={'restored':'b','portrait':'c'}.get(state,'a')*64)
                 for key in data.get('itemIds', []) if key == 'demo2']
             return self.send(200, json.dumps(records).encode())
         if workspace_fixture and path == prefix+'/GlideToolkit/Cleanup/Jobs':
@@ -321,9 +329,9 @@ class Handler(BaseHTTPRequestHandler):
         metrics[path] = metrics.get(path,0)+1
         if workspace_fixture and path.startswith(prefix+'/GlideToolkit/'):
             if not self.jelly_auth(): return self.send(401)
-            if cover_fixture and path == prefix+'/GlideToolkit/Items/demo2/RotationPreview':
+            if cover_fixture and path in [prefix+'/GlideToolkit/Items/'+item+'/RotationPreview' for item in ('demo2','historic')]:
                 revision = parse_qs(urlsplit(self.path).query).get('revision', [''])[0]
-                if revision not in ['a'*64, 'b'*64]: return self.send(409)
+                if revision not in [x*64 for x in 'abcd']: return self.send(409)
                 return self.send(200, (hls/('rotated.jpg' if revision[0]=='a' else 'poster.jpg')).read_bytes(), 'image/jpeg')
             if path.startswith(prefix+'/GlideToolkit/Cleanup/Jobs'):
                 if metrics.get('legacy_cleanup'): return self.send(404)
@@ -343,6 +351,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200,json.dumps(dict(protocolVersion=1,pluginVersion='1.3.0.0',available=True,ready=True,maximumItems=500,softDelete=True,sameLibraryOnly=True)).encode())
             if path.endswith('/FileManagement/Batches'): return self.send(200,b'[]')
             if path.endswith('/Capabilities'):
+                if cover_fixture and metrics.get('history_index'):
+                    return self.send(200,json.dumps(dict(protocolVersion=1,pluginVersion='1.4.1',available=True,folderRotationCovers=True)).encode())
                 return self.send(200,json.dumps(dict(protocolVersion=1,pluginVersion='1.3.0',available=True)).encode())
             batches=[]
             for number,state in [(1,'running'),(2,'finished')]:
@@ -428,6 +438,8 @@ Dialogue: 0,0:00:00.00,0:02:00.00,Default,,0,0,0,,中文样式字幕
             return self.send(200, f'1\n00:00:00,000 --> 00:02:00,000\n{switch_subtitles[index]}\n'.encode(), 'application/x-subrip; charset=utf-8')
         if path == prefix+'/Items/person-b/Images/Primary': return self.send(404)
         if path.endswith('/Images/Primary'):
+            if cover_fixture and path.split('/')[-3] in ('fixture-parent','fixture-locked'):
+                return self.send(200,(hls/'rotated.jpg').read_bytes(),'image/jpeg')
             delayed = design_fixture and path == prefix+'/Items/demo0/Images/Primary' and parse_qs(urlsplit(self.path).query).get('maxWidth') == ['420'] and not metrics.get('design_first_poster_delivered')
             if delayed: time.sleep(1)
             result = self.send(200, (hls/'poster.jpg').read_bytes(), 'image/jpeg')
@@ -496,12 +508,21 @@ Dialogue: 0,0:00:00.00,0:02:00.00,Default,,0,0,0,,中文样式字幕
                 items = [{'Id':f'demo{i}', 'Name':name, 'Type':'Video', 'MediaType':'Video', 'IsFolder':False, 'ProductionYear':2026, 'RunTimeTicks':120000000, 'UserData':{'PlaybackPositionTicks':0}} for i,name in enumerate(['Fixture A', 'Fixture B', 'Fixture C'])]
                 if q.get('Recursive') != ['true'] and parent != 'fixture-leaf': items = []
                 items.sort(key=lambda item: item['Name'], reverse=q.get('SortOrder') == ['Descending'])
+                if cover_fixture and parent == 'fixture-parent' and q.get('Limit') == ['20']:
+                    # The first candidate has artwork but no rotation. The second
+                    # was rotated before this installation of Glide.
+                    items[0],items[1] = items[1],items[0]
+                    items[0]['ImageTags'] = {'Primary':'unrotated'}
                 term = q.get('SearchTerm', [''])[0].casefold()
                 items = [item for item in items if term in item['Name'].casefold()]
                 start = int(q.get('StartIndex', ['0'])[0])
                 # Intentionally force two pages, even if the client requests 200 rows.
                 return self.send(200,json.dumps({'Items':items[start:start+2],'TotalRecordCount':len(items)}).encode())
             child = 'fixture-parent' if parent == 'fixture-library' else 'fixture-leaf'
+            if cover_fixture and child == 'fixture-parent':
+                items=[dict(Id=child,Name='Nested directory',IsFolder=True,Type='Folder',ImageTags={'Primary':'stale'}),
+                       dict(Id='fixture-locked',Name='Locked directory',IsFolder=True,Type='Folder',LockData=True,ImageTags={'Primary':'locked'})]
+                return self.send(200,json.dumps({'Items':items,'TotalRecordCount':len(items)}).encode())
             return self.send(200,json.dumps({'Items':[{'Id':child,'Name':'Nested directory','Type':'Folder','IsFolder':True}], 'TotalRecordCount':1}).encode())
         if design_fixture and '/Items/design-' in path and path.endswith('/Download'): return self.media(resources/'demo0.mp4')
         if '/Videos/' in path and path.endswith('/stream'):

@@ -61,6 +61,27 @@ struct RotationBatch: Codable, Hashable, Identifiable, Sendable {
         }
     }
 }
+struct FolderPreviewCandidate: Equatable, Sendable {
+    let id: String
+    let tag: String?
+}
+
+struct FolderRotationCover: Decodable, Equatable, Sendable {
+    let folderId: String
+    let itemId: String
+    let revision: String
+
+    var valid: Bool {
+        !itemId.isEmpty && itemId.utf8.count <= 64 &&
+            itemId.utf8.allSatisfy { (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0 == 45 } &&
+            revision.utf8.count == 64 && revision.allSatisfy(\.isHexDigit)
+    }
+}
+
+enum FolderCoverSource: Equatable {
+    case checking, legacy, indexed(FolderRotationCover?)
+}
+
 struct RotationItemState: Codable, Equatable, Sendable {
     let itemId: String
     let mediaSourceId: String

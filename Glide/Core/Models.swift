@@ -231,7 +231,13 @@ struct MediaFolder: Identifiable, Codable, Equatable {
     var isLibrary = false
     var collectionType: String?
     var primaryImageTag: String? = nil
+    var isLocked: Bool? = nil
     var addedAt: Date? = nil
+
+    var checksRotationCover: Bool {
+        isLocked != true && LibraryExperience(collectionType: collectionType) == .home &&
+            (!isLibrary || primaryImageTag == nil)
+    }
 }
 
 struct LibraryPage {
