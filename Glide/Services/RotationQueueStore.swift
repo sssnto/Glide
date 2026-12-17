@@ -148,7 +148,8 @@ import Observation
         guard items.count == videos.count, (1...1000).contains(items.count), (1...3).contains(turns) else { throw JellyfinRotationFailure.code("invalid_batch") }
         let owner = scope(server)
         let prior = saved.pending.first { $0.scope == owner }
-        let body = prior?.request ?? RotationBatchRequest(requestId: requestID, quarterTurns: turns, items: items)
+        let body = prior?.request ?? RotationBatchRequest(requestId: requestID, quarterTurns: turns, items: items,
+                                                          deleteOriginalAfterSuccess: true)
         // An uncertain POST may only be retried with its original body and identity.
         guard body.quarterTurns == turns, body.items == items else { throw JellyfinRotationFailure.code("batch_pending") }
         if prior == nil { saved.pending.append(Pending(scope: owner, request: body)) }

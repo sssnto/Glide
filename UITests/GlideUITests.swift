@@ -338,19 +338,44 @@ extension GlideUITests {
         XCTAssertGreaterThanOrEqual(play.frame.height,44)
         workspaceShot("15 Movie Detail",app)
     }
-    @MainActor func testServerCleanupRequiresConfirmation() async throws {
+    @MainActor private func startCleanupFixture(legacy: Bool = false) async throws -> XCUIApplication {
         guard ProcessInfo.processInfo.environment["GLIDE_WORKSPACE_FIXTURE"] == "1" else { throw XCTSkip("Loopback cleanup fixture only") }
         continueAfterFailure = false
         var reset = URLRequest(url: URL(string: "http://127.0.0.1:8768/debug/reset-cleanup")!)
         reset.httpMethod = "POST"
+        reset.httpBody = try JSONEncoder().encode(["legacy": legacy])
         let (_, response) = try await URLSession.shared.data(for: reset)
         XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 204)
         let app = XCUIApplication()
-        app.launchArguments = ["--glide-jellyfin-fixture", "--glide-ui-audit", "-appAppearance", "light"]
+        app.launchArguments = ["--glide-jellyfin-fixture", "--glide-ui-audit", "-appAppearance", "light", "-glideSubtitleSwitchFixture", "NO"]
         openServerTasks(app)
         let shortcut = app.buttons["workspace.cleanup"]
         XCTAssertTrue(shortcut.waitForExistence(timeout: 8))
         shortcut.tap()
+        XCTAssertTrue(app.buttons["cleanup.all.rotation"].waitForExistence(timeout: 12), app.debugDescription)
+        return app
+    }
+
+    @MainActor func testServerCleanupStopAndLegacyPreview() async throws {
+        let app = try await startCleanupFixture()
+        app.buttons["cleanup.all.rotation"].tap()
+        app.buttons["cleanup.review"].tap()
+        app.alerts.buttons["永久删除"].tap()
+        let stop = app.buttons["cleanup.stop"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 4))
+        stop.tap()
+        let result = app.staticTexts["cleanup.result"]
+        XCTAssertTrue(result.waitForExistence(timeout: 8))
+        XCTAssertTrue(result.label.contains("已停止后续清理"))
+        XCTAssertTrue(app.buttons["cleanup.item.backup1"].waitForExistence(timeout: 5))
+        app.terminate()
+        let legacy = try await startCleanupFixture(legacy: true)
+        XCTAssertFalse(legacy.buttons["cleanup.all.rotation"].isEnabled)
+        XCTAssertFalse(legacy.buttons["cleanup.review"].exists)
+    }
+
+    @MainActor func testServerCleanupRequiresConfirmation() async throws {
+        let app = try await startCleanupFixture()
         let select = app.buttons["cleanup.all.rotation"]
         XCTAssertTrue(select.waitForExistence(timeout: 12), app.debugDescription)
         let review = app.buttons["cleanup.review"]
@@ -367,6 +392,12 @@ extension GlideUITests {
         XCTAssertTrue(app.buttons["cleanup.item.backup1"].exists)
         review.tap()
         app.alerts.buttons["永久删除"].tap()
+        XCTAssertTrue(app.buttons["cleanup.stop"].waitForExistence(timeout: 4))
+        app.terminate()
+        openServerTasks(app)
+        let shortcut = app.buttons["workspace.cleanup"]
+        XCTAssertTrue(shortcut.waitForExistence(timeout: 8))
+        shortcut.tap()
         XCTAssertTrue(app.staticTexts["cleanup.result"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["cleanup.result"].label.contains("已清理 2 项"))
         XCTAssertFalse(app.buttons["cleanup.item.backup1"].exists)

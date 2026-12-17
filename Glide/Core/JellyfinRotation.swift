@@ -43,6 +43,7 @@ struct JellyfinRotationRequest: Codable, Equatable, Sendable {
     let expectedVersion:String
     let quarterTurns:Int
     var restoreJobId:UUID?
+    var deleteOriginalAfterSuccess: Bool? = nil
 }
 struct JellyfinRotationJob: Codable, Equatable, Identifiable, Sendable {
     let jobId:UUID
@@ -69,6 +70,7 @@ struct JellyfinRotationJob: Codable, Equatable, Identifiable, Sendable {
         case "preparing":"服务器正在修正方向"
         case "verifying":"服务器正在校验视频"
         case "replacing":"服务器正在保存原文件"
+        case "cleaning_backup":"服务器正在清理原片副本"
         case "completed":"已保存到服务器原文件"
         case "needs_verification":"服务器正在等待核对保存结果"
         case "original_restored":"原片已从备份恢复"

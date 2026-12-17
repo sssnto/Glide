@@ -28,24 +28,44 @@ struct MediaCleanupService {
         return try result.checked()
     }
 
-    func purge(_ item: CleanupItem) async throws {
-        if let webDAV {
-            guard Credentials.read(server.id) != nil else { throw MediaError.message("请先重新登录 WebDAV。") }
-            try await webDAV.purgeBackup(item)
-            return
+    func purgeWebDAV(_ item: CleanupItem) async throws {
+        guard let webDAV, Credentials.read(server.id) != nil else { throw MediaError.message("请先重新登录 WebDAV。") }
+        try await webDAV.purgeBackup(item)
+    }
+
+    func recent() async throws -> [CleanupServerJob]? {
+        do {
+            let jobs: [CleanupServerJob] = try await JellyfinRotationClient.request(server: server, path: "Cleanup/Jobs")
+            return try jobs.map { try $0.checked() }
+        } catch JellyfinRotationFailure.code("plugin_missing") { return nil }
+    }
+
+    func submit(_ confirmed: [CleanupItem]) async throws -> CleanupServerJob {
+        let request = CleanupBatchRequest(requestId: UUID(), items: confirmed.map(\.request))
+        let body = try JSONEncoder().encode(request)
+        do {
+            let job: CleanupServerJob = try await JellyfinRotationClient.request(
+                server: server, path: "Cleanup/Jobs", method: "POST", body: body)
+            return try job.checked(request: request.requestId, count: confirmed.count)
+        } catch {
+            // A dropped POST response must not submit a second destructive job.
+            if let jobs = try? await recent(), let job = jobs.first(where: { $0.requestId == request.requestId }) {
+                return try job.checked(request: request.requestId, count: confirmed.count)
+            }
+            throw error
         }
-        let result: CleanupItem = try await JellyfinRotationClient.request(
-            server: server, path: "Cleanup", method: "POST", body: JSONEncoder().encode(item.request)
-        )
-        guard result.id == item.id, result.version == item.version else {
-            throw MediaError.message("未能确认服务器结果，请重新检查。")
-        }
+    }
+
+    func status(_ job: CleanupServerJob, stop: Bool = false) async throws -> CleanupServerJob {
+        let result: CleanupServerJob = try await JellyfinRotationClient.request(
+            server: server, path: "Cleanup/Jobs/\(job.jobId.uuidString)" + (stop ? "/Stop" : ""), method: stop ? "POST" : "GET")
+        return try result.checked(id: job.jobId, request: job.requestId, count: job.total)
     }
 
     static func message(_ error: Error) -> String {
         guard case JellyfinRotationFailure.code(let code) = error else { return error.localizedDescription }
         switch code {
-        case "plugin_missing", "plugin_update_required": return "请在 Jellyfin 安装或升级 Glide 视频工具至 1.3.1 或更高版本，重启服务器后再试。"
+        case "plugin_missing", "plugin_update_required": return "请在 Jellyfin 安装或升级 Glide 视频工具至 1.4.0 或更高版本，重启服务器后再试。"
         case "permission_denied": return "只有 Jellyfin 管理员能清理服务器上的备份。请切换到管理员账号。"
         case "file_busy": return "服务器正在处理其他任务，请在任务结束后重试。"
         case "backup_invalid", "file_changed", "job_missing": return "文件或任务已变化，请重新检查后再选择。"
@@ -61,7 +81,61 @@ final class CleanupModel {
     private(set) var loading = false
     private(set) var checkedCount = 0
     private(set) var stopping = false
-    func stopAfterCurrentItem() { stopping = true }
+    private(set) var job: CleanupServerJob?
+    private(set) var requiresUpgrade = false
+    @ObservationIgnored private var monitor: Task<Void, Never>?
+    func stopAfterCurrentItem() {
+        guard !stopping, let server = source else { return }
+        if server.kind == .webDAV { stopping = true; return }
+        guard let job, job.active else { return }
+        stopping = true
+        let token = revision
+        Task {
+            do {
+                let status = try await MediaCleanupService(server: server).status(job, stop: true)
+                guard revision == token, self.job?.jobId == job.jobId else { return }
+                follow(status, server: server)
+            } catch {
+                guard revision == token, self.job?.jobId == job.jobId else { return }
+                stopping = false
+                self.error = "停止请求未确认，任务可能仍在运行。" + MediaCleanupService.message(error)
+            }
+        }
+    }
+    // Only status reads depend on the app. Leaving the sheet, losing network
+    // access, or relaunching Glide never cancels accepted server work.
+    private func follow(_ status: CleanupServerJob, server: MediaServer) {
+        monitor?.cancel()
+        error = nil
+        selection = CleanupSelection()
+        inventory = CleanupInventory()
+        let token = revision
+        job = status
+        progress = status.progressTitle
+        stopping = status.state == "stopping"
+        monitor = Task { [weak self] in
+            let service = MediaCleanupService(server: server)
+            var latest = status
+            do {
+                while latest.active {
+                    try await Task.sleep(for: .seconds(2))
+                    latest = try await service.status(latest)
+                    guard let self, !Task.isCancelled, revision == token else { return }
+                    job = latest
+                    progress = latest.progressTitle
+                    if latest.state == "stopping" { stopping = true }
+                }
+                guard let self, !Task.isCancelled, revision == token else { return }
+                progress = nil; stopping = false; job = nil
+                result = latest.summary
+                await scan(server, preserveResult: true)
+            } catch {
+                guard let self, !Task.isCancelled, revision == token else { return }
+                progress = nil; stopping = false; job = nil
+                self.error = "暂时无法查询清理进度，服务器任务可能仍在运行。请重新检查。" + MediaCleanupService.message(error)
+            }
+        }
+    }
     private(set) var progress: String?
     private(set) var error: String?
     private(set) var result: String?
@@ -73,7 +147,9 @@ final class CleanupModel {
     var busy: Bool { loading || progress != nil }
 
     func scan(_ server: MediaServer, preserveResult: Bool = false) async {
-        guard progress == nil else { return }
+        guard progress == nil || (job != nil && source != server) else { return }
+        if source != server { monitor?.cancel(); job = nil; progress = nil; stopping = false; result = nil }
+        requiresUpgrade = false
         let token = UUID()
         revision = token
         source = server
@@ -85,7 +161,19 @@ final class CleanupModel {
         if !preserveResult { result = nil }
         defer { if revision == token { loading = false } }
         do {
-            let data = try await MediaCleanupService(server: server).preview { count in
+            let service = MediaCleanupService(server: server)
+            if server.kind == .jellyfin {
+                let jobs = try await service.recent()
+                guard revision == token, !Task.isCancelled else { return }
+                requiresUpgrade = jobs == nil
+                if let active = jobs?.first(where: { $0.active }) {
+                    result = nil
+                    follow(active, server: server)
+                    return
+                }
+                if let latest = jobs?.first { result = latest.summary }
+            }
+            let data = try await service.preview { count in
                 if self.revision == token { self.checkedCount = count }
             }
             guard revision == token, !Task.isCancelled else { return }
@@ -99,6 +187,22 @@ final class CleanupModel {
         guard !busy, source == server, !confirmed.isEmpty,
               confirmed == selection.selected(in: inventory.items) else { return }
         let service = MediaCleanupService(server: server)
+        if server.kind == .jellyfin {
+            guard !requiresUpgrade, confirmed.count <= CleanupBatchRequest.maximumItems else { return }
+            result = nil
+            error = nil
+            progress = "正在提交清理任务…"
+            do {
+                let status = try await service.submit(confirmed)
+                follow(status, server: server)
+            } catch {
+                progress = nil
+                selection = CleanupSelection()
+                inventory = CleanupInventory()
+                self.error = "未能确认提交结果，请重新检查服务器任务。" + MediaCleanupService.message(error)
+            }
+            return
+        }
         var removed: Int64 = 0
         var count = 0
         var reason: String?
@@ -107,7 +211,7 @@ final class CleanupModel {
             if stopping || Task.isCancelled { reason = "已停止后续清理。"; break }
             progress = "正在清理 \(index + 1)/\(confirmed.count) · \(item.title)"
             do {
-                try await service.purge(item)
+                try await service.purgeWebDAV(item)
                 count += 1
                 removed += item.bytes
             } catch {

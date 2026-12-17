@@ -138,6 +138,7 @@ private struct RotationBatchSummary: View {
     private func stageTitle(_ stage: String?) -> String {
         switch stage {
         case "backing_up": "正在备份原片"
+        case "cleaning_backup": "正在清理原片副本"
         case "preparing": "正在旋转"
         case "verifying": "正在校验"
         case "replacing": "正在保存"
@@ -321,7 +322,7 @@ struct RotationInlineControls: ViewModifier {
             .preference(key: LibrarySelectionActiveKey.self, value: selection.active)
             .confirmationDialog("将选中的 \(selection.selected.count) 个视频旋转并保存？",isPresented:$confirming,titleVisibility:.visible) {
                 Button("在服务器旋转并保存",role:.destructive) { Task { await submit() } }
-            } message: { Text("服务器将逐个替换原文件并保留备份。已保存过的视频仍会再旋转，请根据当前缩略图确认方向。退出 Glide 后队列继续执行。") }
+            } message: { Text("服务器将逐个替换视频。插件 1.4.0 起，每个视频校验成功后会删除本次原片副本，无法从该备份还原。已保存过的视频仍会再旋转。退出 Glide 后队列继续执行。") }
             .alert("无法加入旋转队列",isPresented:Binding(get:{selection.error != nil},set:{if !$0 {selection.error=nil}})) {
                 Button("知道了") { selection.error=nil }
             } message: { Text(selection.error ?? "") }

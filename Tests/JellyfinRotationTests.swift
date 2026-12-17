@@ -3,6 +3,21 @@ import Testing
 @testable import GlideCore
 
 struct JellyfinRotationTests {
+    @Test func newRotationRequestsPersistCleanupWhileOldRequestsKeepBackups() throws {
+        var single = JellyfinRotationRequest(requestId: UUID(), itemId: "v", mediaSourceId: "s",
+                                             expectedVersion: "v1", quarterTurns: 1)
+        var batch = RotationBatchRequest(requestId: UUID(), quarterTurns: 1,
+                                         items: [RotationBatchItem(itemId: "v", title: "片段")])
+        func roundTrip<T: Codable>(_ request: T) throws -> T {
+            try JSONDecoder().decode(T.self, from: JSONEncoder().encode(request))
+        }
+        #expect(try roundTrip(single).deleteOriginalAfterSuccess == nil)
+        #expect(try roundTrip(batch).deleteOriginalAfterSuccess == nil)
+        single.deleteOriginalAfterSuccess = true
+        batch.deleteOriginalAfterSuccess = true
+        #expect(try roundTrip(single).deleteOriginalAfterSuccess == true)
+        #expect(try roundTrip(batch).deleteOriginalAfterSuccess == true)
+    }
     private let server=MediaServer(name:"QA",kind:.jellyfin,address:URL(string:"https://example.test/jellyfin")!,username:"qa")
     @Test func onlyOnlineJellyfinCurrentVersionCanUseServerRotation() {
         let video=Video(id:"a",title:"a",subtitle:"",sourceID:server.id,remoteID:"item")

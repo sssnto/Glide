@@ -71,7 +71,8 @@ import Observation
                 guard capability.version == serverCapability?.version else { throw JellyfinRotationFailure.code("file_changed") }
                 guard let version=capability.version,turn != .original || restoring else { return false }
                 let request=JellyfinRotationRequest(requestId:UUID(),itemId:target.itemID,mediaSourceId:target.mediaSourceID,
-                    expectedVersion:version,quarterTurns:turn.rawValue,restoreJobId:restoring ? serverJob?.jobId : nil)
+                    expectedVersion:version,quarterTurns:turn.rawValue,restoreJobId:restoring ? serverJob?.jobId : nil,
+                    deleteOriginalAfterSuccess: !restoring)
                 if restoring,request.restoreJobId == nil { throw JellyfinRotationFailure.code("restore_conflict") }
                 pending=JellyfinRotationPending(sourceID:target.server.id,videoID:target.videoID,request:request)
                 try JellyfinRotationJournal.save(pending!)
@@ -94,7 +95,9 @@ import Observation
             if job.completed {
                 try JellyfinRotationJournal.remove(target)
                 serverHasPending=false
-                message=restoring ? "已在服务器从备份还原原文件。" : "已保存到服务器原文件，原始备份已保留。"
+                message = restoring ? "已在服务器从备份还原原文件。" : job.canRestore
+                    ? "已保存到服务器，仍有原片备份，可在空间清理中核对。"
+                    : "已保存到服务器，原片副本已清理。"
                 if job.refreshPending { message! += "服务器资料需要手动刷新。" }
                 serverCapability=try? await client.capability()
                 serverAvailable=serverCapability != nil
@@ -190,7 +193,7 @@ struct PlayerRotationControls: View {
             else if save.busy { ProgressView(save.stage.isEmpty ? "正在处理当前视频…" : save.stage).font(.caption).accessibilityIdentifier("player.rotation.progress") }
             else if let error=save.error { Text(error).font(.caption).foregroundStyle(.orange).accessibilityIdentifier("player.rotation.error") }
             else if let message=save.message { Text(message).font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("player.rotation.result") }
-            else if verticalSizeClass != .compact { Text(target.isServerTask ? "在服务器内处理并保留备份，无需下载或上传原片；退出播放器后任务继续。" : "只旋转画面；保存后会替换当前视频，保留备份。原有音轨和字幕不重新编码。").font(.caption).foregroundStyle(.secondary) }
+            else if verticalSizeClass != .compact { Text(target.isServerTask ? "插件 1.4.0 起，视频校验成功后自动清理原片副本。退出播放器后任务继续。" : "只旋转画面。保存后会替换当前视频，保留备份。原有音轨和字幕不重新编码。").font(.caption).foregroundStyle(.secondary) }
             if save.isServerJob,save.busy,save.serverJob?.isActive == true {
                 Button("退出播放器，后台继续",action:leave).font(.caption).accessibilityIdentifier("player.rotation.leave")
             }
@@ -202,8 +205,8 @@ struct PlayerRotationControls: View {
             }
         }.padding(.horizontal,16).padding(.vertical,10).background(.ultraThinMaterial)
             .confirmationDialog("将方向保存到当前视频？",isPresented:$confirming,titleVisibility:.visible) {
-                Button("备份并保存",role:.destructive,action:apply).accessibilityIdentifier("player.rotation.confirm")
-            } message: { Text((save.serverFileName ?? target.fileName)+(target.isServerTask ? "\n由 Jellyfin 服务器备份、处理并替换当前媒体版本的原文件。" : "\n使用当前 WebDAV 连接，校验备份后替换原文件。")) }
+                Button(target.isServerTask ? "旋转并保存" : "备份并保存",role:.destructive,action:apply).accessibilityIdentifier("player.rotation.confirm")
+            } message: { Text((save.serverFileName ?? target.fileName)+(target.isServerTask ? "\nJellyfin 将替换当前视频。插件 1.4.0 起，校验成功后会删除本次原片副本，无法从该备份还原。" : "\n使用当前 WebDAV 连接，校验备份后替换原文件。")) }
             .confirmationDialog("从备份还原当前视频？",isPresented:$restoring,titleVisibility:.visible) {
                 Button("还原原文件",role:.destructive,action:restore).accessibilityIdentifier("player.rotation.restore.confirm")
             } message: { Text(target.fileName+"\n当前文件未被其他人修改时才会还原；还原前也会备份。") }

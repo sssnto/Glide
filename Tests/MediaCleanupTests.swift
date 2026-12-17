@@ -17,6 +17,33 @@ struct MediaCleanupTests {
         #expect(selection.selected(in: items) == [trash])
     }
 
+    @Test func oneRequestContainsOnlyConfirmedVersionsAndRequestID() throws {
+        let batch = CleanupBatchRequest(requestId: UUID(), items: [backup.request, trash.request])
+        let data = try JSONEncoder().encode(batch)
+        let body = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(Set(body.keys) == ["requestId", "items"])
+        #expect(body["requestId"] as? String == batch.requestId.uuidString)
+        #expect(body["items"] as? [[String: String]] == [["id": "backup", "version": "1"], ["id": "trash", "version": "2"]])
+    }
+
+    @Test func validatesProgressAndSeparatesSkippedFromUnprocessed() throws {
+        let job = UUID(), request = UUID()
+        func status(_ state: String, removed: Int = 1) -> CleanupServerJob {
+            CleanupServerJob(jobId: job, requestId: request, state: state, total: 5, processed: 3,
+                             removed: removed, removedBytes: 100, errorCode: nil)
+        }
+        let active = try status("running").checked(id: job, request: request, count: 5)
+        #expect(active.active)
+        #expect(throws: (any Error).self) { try active.checked(id: UUID()) }
+        #expect(throws: (any Error).self) { try active.checked(request: UUID()) }
+        #expect(throws: (any Error).self) { try active.checked(count: 6) }
+        #expect(throws: (any Error).self) { try status("completed").checked() }
+        #expect(throws: (any Error).self) { try status("running", removed: 4).checked() }
+        let stopped = try status("cancelled").checked()
+        #expect(!stopped.active)
+        #expect(stopped.summary.contains("2 项未确认删除") && stopped.summary.contains("2 项未处理"))
+    }
+
     @Test func legacyServerCannotOfferUnverifiedRotationBackups() {
         var old = CleanupInventory(items: [backup, trash])
         old.protectUnverifiedBackups()

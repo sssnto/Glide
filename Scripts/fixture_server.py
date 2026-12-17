@@ -3,7 +3,7 @@
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlsplit, parse_qs
 from pathlib import Path
-import json, re, base64, subprocess, tempfile, os, time, shutil, threading
+import json, re, base64, subprocess, tempfile, os, time, shutil, threading, uuid
 
 resources = Path(__file__).resolve().parents[1] / 'Glide/Resources'
 hls = Path(tempfile.mkdtemp(prefix='glide-hls-'))
@@ -32,6 +32,13 @@ cleanup_samples = [
 ]
 cleanup_lock = threading.Lock()
 cleanup_items = cleanup_samples.copy()
+cleanup_jobs = []
+def complete_cleanup(job, items):
+    time.sleep(4)
+    with cleanup_lock:
+        if job not in cleanup_jobs or job['state'] != 'queued': return
+        for item in items: cleanup_items.remove(item)
+        job.update(state='completed', processed=len(items), removed=len(items), removedBytes=sum(i['bytes'] for i in items))
 subtitle_switch_fixture = os.environ.get('GLIDE_SUBTITLE_SWITCH_FIXTURE') == '1'
 if four_k_transport:
     assert four_k_file, 'Transport fixture requires the authored 4K MP4'
@@ -171,6 +178,8 @@ class Handler(BaseHTTPRequestHandler):
         if workspace_fixture and path == '/debug/reset-cleanup' and self.client_address[0] == '127.0.0.1':
             with cleanup_lock:
                 cleanup_items[:] = cleanup_samples
+                cleanup_jobs.clear()
+                metrics['legacy_cleanup'] = bool(data.get('legacy'))
             return self.send(204)
         if path == prefix+'/Users/AuthenticateByName':
             if data.get('Username') != 'demo' or data.get('Pw') != 'demo': return self.send(401)
@@ -187,6 +196,21 @@ class Handler(BaseHTTPRequestHandler):
                      restored=state == 'restored', revision=('b' if state=='restored' else 'a')*64)
                 for key in data.get('itemIds', []) if key == 'demo2']
             return self.send(200, json.dumps(records).encode())
+        if workspace_fixture and path == prefix+'/GlideToolkit/Cleanup/Jobs':
+            with cleanup_lock:
+                assert set(data) == {'requestId', 'items'}
+                items = [i for i in cleanup_items if {'id':i['id'], 'version':i['version']} in data['items']]
+                if not items or len(items) != len(data['items']): return self.send(409,b'{"errorCode":"file_changed"}')
+                job = dict(jobId=str(uuid.uuid4()), requestId=data['requestId'], state='queued',
+                           total=len(items), processed=0, removed=0, removedBytes=0)
+                cleanup_jobs.insert(0,job)
+                threading.Thread(target=complete_cleanup, args=(job,items), daemon=True).start()
+                return self.send(202,json.dumps(job).encode())
+        if workspace_fixture and path.startswith(prefix+'/GlideToolkit/Cleanup/Jobs/') and path.endswith('/Stop'):
+            with cleanup_lock:
+                job = next(j for j in cleanup_jobs if j['jobId'] == path.split('/')[-2].lower())
+                if job['state'] == 'queued': job['state'] = 'cancelled'
+                return self.send(200,json.dumps(job).encode())
         if workspace_fixture and path == prefix+'/GlideToolkit/Cleanup':
             with cleanup_lock:
                 for item in cleanup_items:
@@ -301,6 +325,12 @@ class Handler(BaseHTTPRequestHandler):
                 revision = parse_qs(urlsplit(self.path).query).get('revision', [''])[0]
                 if revision not in ['a'*64, 'b'*64]: return self.send(409)
                 return self.send(200, (hls/('rotated.jpg' if revision[0]=='a' else 'poster.jpg')).read_bytes(), 'image/jpeg')
+            if path.startswith(prefix+'/GlideToolkit/Cleanup/Jobs'):
+                if metrics.get('legacy_cleanup'): return self.send(404)
+                with cleanup_lock:
+                    if path.endswith('/Jobs'): return self.send(200,json.dumps(cleanup_jobs).encode())
+                    job = next((j for j in cleanup_jobs if j['jobId'] == path.split('/')[-1].lower()),None)
+                    return self.send(200,json.dumps(job).encode()) if job else self.send(404)
             if path == prefix+'/GlideToolkit/Cleanup':
                 with cleanup_lock:
                     query = parse_qs(urlsplit(self.path).query)

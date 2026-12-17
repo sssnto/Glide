@@ -9,6 +9,7 @@ struct RotationBatchRequest: Codable, Equatable, Sendable {
     let requestId: UUID
     let quarterTurns: Int
     let items: [RotationBatchItem]
+    var deleteOriginalAfterSuccess: Bool? = nil
 }
 struct RotationBatchEntry: Codable, Hashable, Identifiable, Sendable {
     let itemId: String

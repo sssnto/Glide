@@ -71,19 +71,34 @@ struct MediaCleanupView: View {
                 if sources.count > 1 {
                     Picker("媒体来源", selection: Binding(get: { server.id }, set: { serverID = $0 })) {
                         ForEach(sources) { Text($0.name).tag($0.id) }
-                    }.disabled(model.progress != nil)
+                    }.disabled(model.progress != nil && model.job == nil)
                 } else {
                     Label(server.name, systemImage: server.kind.symbol).font(.subheadline.weight(.semibold))
                 }
             } footer: {
                 Text(server.kind == .jellyfin
-                     ? "此清单包含服务器上所有用户的 Glide 备份和回收文件。"
+                     ? "此清单包含所有用户的 Glide 备份和回收文件。提交后由服务器后台清理，可以退出应用。"
                      : "仅检查本机记录的旋转备份。旧备份清理时需临时下载并校验。")
             }
             if let result = model.result {
                 Section { Text(result).font(.subheadline).accessibilityIdentifier("cleanup.result") }
             }
-            if model.loading {
+            if model.requiresUpgrade {
+                Label("后台清理需要 Glide 视频工具 1.4.0 或更高版本。请升级插件并重启 Jellyfin，当前清单仅供查看。", systemImage: "arrow.up.circle")
+                    .font(.subheadline)
+            }
+            if let job = model.job {
+                Section {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label("服务器后台清理", systemImage: "externaldrive")
+                            .font(.headline)
+                        ProgressView(value: Double(job.processed), total: Double(job.total)).tint(GlideTheme.accent)
+                        Text("已清理 \(job.removed) 项 · \(ByteCountFormatter.string(fromByteCount: job.removedBytes, countStyle: .file))")
+                            .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                        if let error = model.error { Text(error).font(.footnote).foregroundStyle(.secondary) }
+                    }
+                } footer: { Text("可以离开此页，稍后回来查看结果。停止后续清理时，服务器会先完成当前一组。") }
+            } else if model.loading {
                 Section { HStack(spacing: 12) { ProgressView(); Text(model.checkedCount == 0 ? "正在核对隐藏文件…" : "已核对 \(model.checkedCount) 项…").font(.subheadline) } }
             } else if let error = model.error {
                 Section {
@@ -99,13 +114,13 @@ struct MediaCleanupView: View {
                     let group = items.filter { $0.kind == kind }.sorted { ($0.createdAt ?? "") > ($1.createdAt ?? "") }
                     if !group.isEmpty { section(group, kind: kind) }
                 }
-            } else {
+            } else if model.progress == nil {
                 ContentUnavailableView("没有可清理的文件", systemImage: "checkmark.circle",
                     description: Text("这里只显示已核对的备份和回收文件。"))
                     .listRowBackground(Color.clear)
             }
-            if model.inventory.requiresRotationUpdate {
-                Label("已保护旧版插件的旋转备份。升级 Glide 视频工具到 1.3.1 并重启 Jellyfin 后可重新核对。", systemImage: "shield.lefthalf.filled")
+            if model.inventory.requiresRotationUpdate && !model.requiresUpgrade {
+                Label("已保护无法核对的旋转备份。请升级 Glide 视频工具到 1.4.0 或更高版本并重启 Jellyfin。", systemImage: "shield.lefthalf.filled")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             if model.inventory.skipped > 0 {
@@ -119,18 +134,23 @@ struct MediaCleanupView: View {
                     ProgressView()
                     Text(progress).font(.subheadline).lineLimit(2)
                     Spacer()
-                    Button(model.stopping ? "正在停止" : "停止后续") { model.stopAfterCurrentItem() }.disabled(model.stopping)
+                    if server.kind == .webDAV || model.job != nil {
+                        Button(model.stopping ? "正在停止" : "停止后续") { model.stopAfterCurrentItem() }
+                            .disabled(model.stopping).accessibilityIdentifier("cleanup.stop")
+                    }
                 }
                     .padding().frame(maxWidth: .infinity).background(.regularMaterial)
-            } else if !items.isEmpty {
+            } else if !items.isEmpty && !model.requiresUpgrade {
+                let overLimit = server.kind == .jellyfin && selected.count > CleanupBatchRequest.maximumItems
                 Button {
                     confirmation = Confirmation(server: server, items: selected)
                 } label: {
-                    Text(selected.isEmpty ? "请选择要清理的项目" : "清理 \(selectionSummary(selected)) · \(cleanupSize(selected))")
+                    Text(overLimit ? "一次最多清理 10,000 项，请减少选择" :
+                         selected.isEmpty ? "请选择要清理的项目" : "清理 \(selectionSummary(selected)) · \(cleanupSize(selected))")
                         .font(.subheadline.bold()).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, minHeight: 34)
                 }
-                .buttonStyle(.borderedProminent).tint(.red).disabled(selected.isEmpty)
+                .buttonStyle(.borderedProminent).tint(.red).disabled(selected.isEmpty || overLimit)
                 .accessibilityIdentifier("cleanup.review")
                 .padding(.horizontal, 20).padding(.vertical, 10).background(.regularMaterial)
             }
@@ -154,7 +174,7 @@ struct MediaCleanupView: View {
                         Text(cleanupSize([item])).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                     }.padding(.vertical, 6).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).disabled(model.progress != nil)
+                .buttonStyle(.plain).disabled(model.progress != nil || model.requiresUpgrade)
                 .accessibilityIdentifier("cleanup.item." + item.id)
                 .accessibilityAddTraits(checked ? .isSelected : [])
             }
@@ -163,7 +183,7 @@ struct MediaCleanupView: View {
                 Label(kind.title + " · \(items.count)", systemImage: kind == .rotation ? "rotate.right" : "trash")
                 Spacer()
                 Button(all ? "取消全选" : "全选") { model.selection.toggle(items) }
-                    .disabled(model.progress != nil).frame(minHeight: 44)
+                    .disabled(model.progress != nil || model.requiresUpgrade).frame(minHeight: 44)
                     .accessibilityIdentifier("cleanup.all." + kind.rawValue)
             }
         } footer: {

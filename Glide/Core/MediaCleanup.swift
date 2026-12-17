@@ -73,3 +73,58 @@ struct CleanupSelection {
         items.filter { ids.contains($0.id) }
     }
 }
+
+struct CleanupBatchRequest: Encodable, Sendable {
+    static let maximumItems = 10_000
+    let requestId: UUID
+    let items: [CleanupRequest]
+}
+
+struct CleanupServerJob: Decodable, Equatable, Sendable {
+    let jobId: UUID
+    let requestId: UUID
+    let state: String
+    let total: Int
+    let processed: Int
+    let removed: Int
+    let removedBytes: Int64
+    let errorCode: String?
+
+    var active: Bool { ["queued", "running", "stopping"].contains(state) }
+    var progressTitle: String {
+        switch state {
+        case "queued": "服务器已接收 \(total) 项，正在排队"
+        case "stopping": "正在完成当前一组文件"
+        default: "服务器清理中 · \(processed)/\(total) 项"
+        }
+    }
+    var summary: String {
+        let size = ByteCountFormatter.string(fromByteCount: removedBytes, countStyle: .file)
+        var text = "已清理 \(removed) 项，共 \(size)。"
+        if processed > removed { text += "有 \(processed - removed) 项未确认删除。" }
+        if total > processed { text += "剩余 \(total - processed) 项未处理。" }
+        if state == "cancelled" { text += "已停止后续清理。" }
+        switch errorCode {
+        case "permission_denied": text += "管理员权限已失效，任务已停止。"
+        case "file_changed", "backup_invalid", "job_missing", "outside_library":
+            text += "部分文件未通过核对，请重新检查。"
+        case "write_denied": text += "请检查服务器目录的写入权限。"
+        case .some: text += "请重新检查剩余文件。"
+        case nil: break
+        }
+        return text
+    }
+    func checked(id: UUID? = nil, request: UUID? = nil, count: Int? = nil) throws -> Self {
+        guard (id == nil || jobId == id), (request == nil || requestId == request),
+              (count == nil || total == count), (1...CleanupBatchRequest.maximumItems).contains(total),
+              processed >= 0, processed <= total,
+              removed >= 0, removed <= processed, removedBytes >= 0,
+              active || ["completed", "finished", "cancelled", "failed"].contains(state),
+              state != "completed" || removed == total,
+              state != "finished" || processed == total,
+              !active || processed < total else {
+            throw MediaError.message("服务器清理进度无效，请重新检查。")
+        }
+        return self
+    }
+}
