@@ -431,6 +431,11 @@ extension GlideUITests {
         attention.tap()
         XCTAssertTrue(app.navigationBars["旋转任务详情"].waitForExistence(timeout:10))
         XCTAssertFalse(app.buttons["重试未完成的视频"].exists,"Unverified commits must retain their existing safe recovery flow")
+        let code = app.staticTexts["rotation.failure.code"]
+        XCTAssertTrue(code.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(code.label.contains("unsupported_matrix"))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "方向矩阵")).firstMatch.exists)
+        workspaceShot("Rotation format error", app)
         if app.windows.firstMatch.frame.width >= 800 && UIDevice.current.userInterfaceIdiom == .pad {
             XCTAssertTrue(app.buttons["收起详情"].waitForExistence(timeout: 5))
             XCTAssertTrue(attention.isHittable)

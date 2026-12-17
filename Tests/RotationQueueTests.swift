@@ -67,6 +67,20 @@ final class RotationQueueTests: XCTestCase {
         XCTAssertFalse(batch.active)
         XCTAssertEqual(batch.stateTitle, "需要核对")
     }
+    func testFormatFailuresGiveDistinctReasonsAndOnlyExposeKnownCodes() {
+        func entry(_ code: String) -> RotationBatchEntry {
+            RotationBatchEntry(itemId: "1", mediaSourceId: nil, title: "video", state: "failed",
+                               jobId: nil, errorCode: code, stage: nil, progress: 0)
+        }
+        let cases = ["unsupported_format": "MP4", "invalid_container": "封装结构",
+                     "multiple_video_tracks": "多条视频轨", "unsupported_matrix": "方向矩阵"]
+        for (code, hint) in cases {
+            XCTAssertEqual(entry(code).formatErrorCode, code)
+            XCTAssertTrue(JellyfinRotationFailure.code(code).localizedDescription.contains(hint))
+        }
+        XCTAssertNil(entry("/private/video.mp4?token=secret").formatErrorCode)
+    }
+
     func testStableSubmissionIdentitySurvivesPersistence() throws {
         let request = RotationBatchRequest(requestId: UUID(), quarterTurns: 3, items: [RotationBatchItem(itemId: UUID().uuidString, title: "原创短片")])
         let persisted = try JSONEncoder().encode(request)

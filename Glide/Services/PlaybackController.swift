@@ -861,6 +861,7 @@ final class PlaybackController {
         diagnostic.firstBufferedSeconds = nil; diagnostic.startupElapsedSeconds = 0
         diagnostic.outputWidth = nil; diagnostic.outputHeight = nil; diagnostic.observedBitrate = nil; diagnostic.delivery = ""
         diagnostic.sourceBitrate = nil; diagnostic.sourceFrameRate = nil; diagnostic.indicatedBitrate = nil
+        diagnostic.recordSourceFormat(container: nil, path: nil, videoTracks: nil)
         diagnostic.droppedVideoFrames = nil; diagnostic.nativeStalls = nil; diagnostic.waitingReason = nil
         diagnostic.bufferEmpty = nil; diagnostic.rebufferCount = nil; diagnostic.lastResumeBufferedAheadSeconds = nil
         diagnostic.rebufferElapsedSeconds = nil; diagnostic.lastRebufferSeconds = nil
@@ -1109,6 +1110,8 @@ final class PlaybackController {
                 let frameRate = resource.videoStream?.AverageFrameRate ?? resource.videoStream?.RealFrameRate
                 diagnostic.sourceFrameRate = frameRate.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
                 diagnostic.codecTag = PlaybackDiagnostic.token(resource.videoStream?.CodecTag)
+                diagnostic.recordSourceFormat(container: resource.sourceContainer, path: resource.sourcePath,
+                                              videoTracks: resource.sourceVideoTrackCount)
                 diagnostic.profile = PlaybackDiagnostic.token(resource.videoStream?.Profile)
                 diagnostic.bitDepth = resource.videoStream?.BitDepth
                 diagnostic.width = resource.videoStream?.Width; diagnostic.height = resource.videoStream?.Height; diagnostic.level = resource.videoStream?.Level

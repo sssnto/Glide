@@ -184,6 +184,12 @@ struct RotationBatchDetail: View {
                             if entry.state == "running" { Text("\(entry.progress)%").monospacedDigit() }
                         }.font(.caption).foregroundStyle(entry.state == "failed" || entry.state == "needs_verification" ? GlideTheme.warning : .secondary)
                         if let code = entry.errorCode { Text(JellyfinRotationFailure.code(code).localizedDescription).font(.caption).foregroundStyle(.secondary) }
+                        if let code = entry.formatErrorCode {
+                            Text("错误码 \(code)")
+                                .font(.system(.caption, design: .monospaced))
+                                .foregroundStyle(.secondary).textSelection(.enabled)
+                                .accessibilityIdentifier("rotation.failure.code")
+                        }
                     }.padding(.vertical, 3)
                 }
             }

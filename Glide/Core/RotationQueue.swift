@@ -22,6 +22,11 @@ struct RotationBatchEntry: Codable, Hashable, Identifiable, Sendable {
     let progress: Int
     var id: String { itemId }
     var stateTitle: String { RotationBatch.stateTitle(state) }
+    // Only expose known, path-free identifiers from the server.
+    var formatErrorCode: String? {
+        guard let errorCode, ["unsupported_format", "invalid_container", "multiple_video_tracks", "unsupported_matrix"].contains(errorCode) else { return nil }
+        return errorCode
+    }
 }
 struct RotationBatch: Codable, Hashable, Identifiable, Sendable {
     let batchId: UUID

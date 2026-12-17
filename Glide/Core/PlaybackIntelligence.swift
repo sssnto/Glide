@@ -308,7 +308,7 @@ struct PGSReadDiagnostic: Codable {
 }
 
 struct PlaybackDiagnostic: Codable {
-    var schema = 13
+    var schema = 14
     var pgsRead: PGSReadDiagnostic?
     var sourceKind: String?
     var subtitleMethod: String?
@@ -325,6 +325,9 @@ struct PlaybackDiagnostic: Codable {
     var state = "准备中"
     var videoCodec: String?
     var codecTag: String?
+    var sourceContainer: String?
+    var sourceFileExtension: String?
+    var sourceVideoTrackCount: Int?
     var profile: String?
     var bitDepth: Int?
     var width: Int?
@@ -392,6 +395,18 @@ struct PlaybackDiagnostic: Codable {
         // Preserve earlier context when native notifications repeat every tick.
         guard events.last != code else { return }
         events.append(code); if events.count > 30 { events.removeFirst(events.count - 30) }
+    }
+    // Source metadata only. Do not infer the original format from an HLS
+    // delivery URL or allow arbitrary path fragments into shared diagnostics.
+    mutating func recordSourceFormat(container: String?, path: String?, videoTracks: Int?) {
+        let known: Set<String> = ["mp4", "mov", "m4v", "m4a", "mj2", "3gp", "3g2", "mkv", "matroska", "webm",
+                                  "avi", "ts", "mts", "m2ts", "mpegts", "mpeg", "mpg", "mxf", "flv", "wmv",
+                                  "asf", "vob", "iso", "m3u8"]
+        let formats = container?.lowercased().split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } ?? []
+        sourceContainer = !formats.isEmpty && formats.count <= 8 && formats.allSatisfy(known.contains)
+            ? formats.joined(separator: ",") : nil
+        sourceFileExtension = path.map { ($0 as NSString).pathExtension.lowercased() }.flatMap { known.contains($0) ? $0 : nil }
+        sourceVideoTrackCount = videoTracks.flatMap { $0 > 0 ? $0 : nil }
     }
     static func token(_ value: String?) -> String? {
         guard let value, value.count <= 48,

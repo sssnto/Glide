@@ -130,7 +130,7 @@ import Testing
     for i in 0..<40 { value.event("event_\(i)") }
     #expect(value.events.count == 30)
     #expect(!value.export.contains("api_key"))
-    #expect(value.schema == 13)
+    #expect(value.schema == 14)
     var pgs = PGSReadDiagnostic(index: 4)
     pgs.elapsedSeconds = 9.4
     #expect(pgs.status == "等待服务器 9 秒")
@@ -140,6 +140,21 @@ import Testing
     #expect(pgs.status == "已接收 25%")
     value.pgsRead = pgs
     #expect(value.export.contains("pgsRead"))
+}
+
+@Test func originalFormatDiagnosticsOmitNamesAndClearOnNewAttempt() {
+    var value = PlaybackDiagnostic()
+    value.recordSourceFormat(container: "MOV, MP4", path: "/personal/private recording.MP4", videoTracks: 2)
+    #expect(value.sourceContainer == "mov,mp4")
+    #expect(value.sourceFileExtension == "mp4")
+    #expect(value.sourceVideoTrackCount == 2)
+    #expect(!value.export.contains("personal") && !value.export.contains("private"))
+    let aliases = "mov,mp4,m4a,3gp,3g2,mj2"
+    value.recordSourceFormat(container: aliases, path: nil, videoTracks: 1)
+    #expect(value.sourceContainer == aliases && value.sourceFileExtension == nil)
+    value.recordSourceFormat(container: "https://private.test/movie", path: "file.secret", videoTracks: 0)
+    #expect(value.sourceContainer == nil && value.sourceFileExtension == nil && value.sourceVideoTrackCount == nil)
+    #expect(!value.export.contains("secret") && !value.export.contains("private"))
 }
 
 @Test func nativeHLSUnwrapsOnlyOneSelfContainedRendition() throws {

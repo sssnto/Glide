@@ -34,6 +34,7 @@ struct PlaybackResource {
     /// Set only by MediaClient after checking the selected WebDAV source scope.
     var webDAV = false
     var sourceContainer: String?
+    var sourceVideoTrackCount: Int?
     var resolvedTracks: TrackSelection?
     var preferredTextSubtitle = false
     var serverSubtitleRequest: ServerSubtitleRequest?

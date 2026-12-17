@@ -424,6 +424,7 @@ final class MediaClient: Sendable {
         }
         let playSessionID = info.PlaySessionId ?? (server.kind == .emby ? UUID().uuidString.replacingOccurrences(of: "-", with: "") : nil)
         let stream = source.MediaStreams?.first { $0.Type == "Video" }
+        let videoTrackCount = source.MediaStreams?.filter { $0.Type == "Video" }.count
 #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--glide-jellyfin-investigation") {
             let safeKeys = Set(["videocodec", "audiocodec", "allowvideostreamcopy", "allowaudiostreamcopy", "segmentcontainer", "transcodereasons", "subtitlemethod", "subtitlestreamindex", "h264-rangetype", "hevc-rangetype", "h264-profile", "hevc-profile", "h264-videobitdepth", "hevc-videobitdepth"])
@@ -499,6 +500,7 @@ final class MediaClient: Sendable {
         if quality == .original || (quality == .automatic && source.SupportsDirectPlay == true && !tracks.requiresServerSelection && !uncertainDirect) {
             let url = MediaServerAPI.directURL(server: server, itemID: item, sourceID: source.Id, sessionID: playSessionID, deviceID: deviceID, token: token)
             return PlaybackResource(url: url, sessionID: playSessionID, mediaSourceID: source.Id, videoStream: stream, sourceBitrate: sourceBitrate, supportsDirectStream: source.SupportsDirectStream, sourcePath: source.Path,
+                sourceContainer: source.Container, sourceVideoTrackCount: videoTrackCount,
                 serverSubtitleStreams: source.MediaStreams?.filter { $0.Type == "Subtitle" } ?? [],
                 serverAudioStreams: source.MediaStreams?.filter { $0.Type == "Audio" } ?? [],
                 serverAudioIndex: tracks.audioIndex ?? source.DefaultAudioStreamIndex)
@@ -537,6 +539,7 @@ final class MediaClient: Sendable {
                                         delivery: PlaybackDelivery.negotiated(url: streamURL, quality: outputQuality), videoStream: stream, sourceBitrate: sourceBitrate, supportsDirectStream: source.SupportsDirectStream, sourcePath: source.Path)
         resource.boundedStartup = bounded
         resource.sourceContainer = source.Container
+        resource.sourceVideoTrackCount = videoTrackCount
         resource.serverSubtitleStreams = source.MediaStreams?.filter { $0.Type == "Subtitle" } ?? []
         resource.serverAudioStreams = source.MediaStreams?.filter { $0.Type == "Audio" } ?? []
         resource.serverAudioIndex = URLComponents(url: nativeURL, resolvingAgainstBaseURL: false)?.queryItems?
