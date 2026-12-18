@@ -1,10 +1,17 @@
 <!doctype html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f5f5f7">
-<title>Glide 2.0.1 · 为 iPhone Duo 优化的私人媒体播放器</title>
-<meta name="description" content="Glide 2.0.1 已提交 App Store 审核。为 iPhone Duo 优化片库布局、展开全屏与画中画体验，连接本地、Jellyfin、Emby、SMB 与 WebDAV。">
-<link rel="canonical" href="https://glide.sssnto.cn/"><meta property="og:title" content="Glide 2.0.1 · 展开精彩，观看更自在"><meta property="og:description" content="2.0.1 已提交审核。了解 iPhone Duo 适配、展开全屏、画中画与 Jellyfin 登录改进。"><meta property="og:type" content="website"><meta property="og:url" content="https://glide.sssnto.cn/"><meta property="og:image" content="https://glide.sssnto.cn/assets/coast.jpg"><meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="assets/app-icon.png"><link rel="stylesheet" href="style.css?v=5c84b6154b6c"><script src="site.js" defer></script>
+<title>Glide 3.0 · 双视角同步播放，iPhone 与 iPad 私人媒体播放器</title>
+<meta name="description" content="Glide 3.0.0 已提交 App Store 审核。左右同步观看两段家庭视频，拖动进度条预览画面，按目录连续播放。连接本地、Jellyfin、Emby、SMB 和 WebDAV。">
+<link rel="canonical" href="https://glide.sssnto.cn/">
+<meta property="og:title" content="Glide 3.0 · 两个视角，一条进度条">
+<meta property="og:description" content="左右同步回看两段录像，校准开拍时间差，随时切换收音。3.0.0 已提交 App Store 审核。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://glide.sssnto.cn/">
+<meta property="og:image" content="https://glide.sssnto.cn/assets/v3-ipad-angles.jpg">
+<meta property="og:image:alt" content="Glide 在 iPad 上并排播放两段演示视频">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="assets/app-icon.png"><link rel="stylesheet" href="style.css?v=f4afa1796e69"><script src="site.js" defer></script>
 </head><body>
   <a class="skip-link" href="#main">跳到主要内容</a>
   <header class="site-header"><nav class="nav wrap" aria-label="主导航">
@@ -13,32 +20,48 @@
     <a class="button button-small" href="https://apps.apple.com/app/id6814679647">获取 Glide </a>
   </nav></header>
   <main id="main">
-<section class="hero wrap v2-intro">
-<div class="hero-copy"><a class="release-link" href="updates.html#v201"><span class="status-dot"></span>2.0.1 已提交审核 <span class="release-link-detail">· 为 iPhone Duo 优化</span></a>
-<h1>打开片库。<br><span>就想好好看。</span></h1>
-<p class="hero-description">接着上次看，找到下一部。<br class="desktop-break">观看、片库、收藏、任务，各就各位。</p>
-<div class="actions"><a class="button" href="https://apps.apple.com/app/id6814679647">在 App Store 查看 Glide</a><a class="text-link" href="#duo">看看 Duo 新体验</a></div>
-<p class="store-note">2.0.1 已提交 App Store 审核<br>iPhone 与 iPad · iOS 17 起 · 可用版本以商店为准</p></div>
-<figure class="hero-stage v2-hero"><img class="v2-primary" src="assets/v2-watch.png" width="1206" height="2622" alt="Glide 2.0 观看页：继续观看、按时间选片和我的频道" fetchpriority="high"><img class="v2-secondary" src="assets/v2-library.png" width="1206" height="2622" alt="Glide 2.0 紧凑片库网格：视频预览、片长和收藏状态"><figcaption>2.0 实际界面 · 原创演示素材</figcaption></figure>
+<section class="hero wrap v3-intro">
+  <div class="hero-copy">
+    <a class="release-link" href="updates.html#v300"><span class="status-dot"></span>Glide 3.0.0 已提交 App Store 审核 <span>查看更新</span></a>
+    <h1>两个视角，<br><span>一条进度条。</span></h1>
+    <p class="hero-description">一台相机拍全场，另一台记录特写。<br>把两段录像并排放，拖到同一刻，一起看。</p>
+    <div class="actions"><a class="button" href="https://apps.apple.com/app/id6814679647">在 App Store 查看</a><a class="text-link" href="#angles">了解双视角</a></div>
+    <p class="store-note">iPhone 和 iPad · iOS 或 iPadOS 17 起<br>当前可下载版本以商店显示为准。</p>
+  </div>
+  <figure class="v3-screens">
+    <img class="v3-pad" src="assets/v3-ipad-angles.jpg" width="2048" height="2732" alt="iPad 双视角播放器并排显示两段录像，下方共用一条进度条" fetchpriority="high">
+    <img class="v3-phone" src="assets/v3-player.jpg" width="1206" height="2622" alt="iPhone 播放器显示当前视频、下一段和播放控制">
+    <figcaption>Glide 3.0 · iPhone 与 iPad 演示画面</figcaption>
+  </figure>
 </section>
-<div class="intro-strip wrap"><p><svg class="icon" aria-hidden="true"><use href="icons.svg#device"></use></svg>熟悉的原生交互</p><p><svg class="icon" aria-hidden="true"><use href="icons.svg#library"></use></svg>一个入口，连接私人片库</p><p><svg class="icon" aria-hidden="true"><use href="icons.svg#shield"></use></svg>媒体直连你的来源</p></div>
-<section class="section wrap duo-section" id="duo" aria-labelledby="duo-title">
-<div class="section-heading"><p class="eyebrow">为 iPhone Duo 优化</p><h2 id="duo-title">展开精彩。<br>把空间留给画面。</h2><p>屏幕展开，观看也更舒展。全屏画面、顺手的控制，以及随可用空间调整的片库，沿用你熟悉的原生交互。</p></div>
-<div class="duo-showcase"><figure class="duo-main-screen"><img src="assets/duo-201-fullscreen.jpg" width="2007" height="2853" alt="Glide 2.0.1 在 Duo 展开屏上的全屏播放器，显示原创山野视频与播放控制" loading="lazy"><figcaption>展开屏全屏播放 · 轻点即可隐藏控制</figcaption></figure><div class="duo-details">
-<article><h3>展开，就好好看。</h3><p>展开屏默认全屏播放。控制器轻点显隐、自动收起；需要更多操作时，再手动打开控制面板。</p></article>
-<article><h3>回来，依然井然有序。</h3><p>优化屏幕空间变化与返回前台后的片库排布，让海报、媒体信息和系统栏各有位置。</p></article>
-<article><h3>换个 App，也能接着看。</h3><p>播放器主界面新增画中画快捷入口，并修复返回桌面后画中画可能中断或暂停的问题。</p></article>
-<a class="text-link" href="support.html#duo">了解 Duo 与画中画</a></div></div>
-<div class="duo-gallery"><figure><img src="assets/duo-201-library.jpg" width="2007" height="2853" alt="Glide 2.0.1 Duo 展开屏片库，原创视频封面与媒体信息按网格排列" loading="lazy"><figcaption>片库随屏展开，媒体信息清晰分层。</figcaption></figure><figure><img src="assets/duo-201-panel.jpg" width="2007" height="2853" alt="Glide 2.0.1 手动打开的 Duo 播放控制面板，可返回全屏观看" loading="lazy"><figcaption>控制面板按需打开，随时回到全屏。</figcaption></figure></div>
-<p class="duo-note">以上为 Glide 2.0.1 的实际模拟器界面，使用原创演示素材。画中画依赖设备、文件及可用的系统播放路线；应用外字幕输出存在限制。正式更新以 App Store 上架为准。</p>
+<div class="intro-strip wrap">
+  <p><svg class="icon" aria-hidden="true"><use href="icons.svg#device"></use></svg>双视角同步播放</p>
+  <p><svg class="icon" aria-hidden="true"><use href="icons.svg#library"></use></svg>家庭视频整层连播</p>
+  <p><svg class="icon" aria-hidden="true"><use href="icons.svg#shield"></use></svg>媒体直连你的来源</p>
+</div>
+<section class="section wrap angles-section" id="angles" aria-labelledby="angles-title">
+  <div class="angles-demo">
+    <img src="assets/v3-angles.jpg" width="1206" height="2622" alt="双视角播放，轻点 A 或 B 的名称切换收音" loading="lazy">
+    <img src="assets/v3-align.jpg" width="1206" height="2622" alt="校准面板可以按 0.1 秒、1 秒或 10 秒调整 B 画面的时间差" loading="lazy">
+  </div>
+  <div>
+    <p class="eyebrow">双视角播放</p>
+    <h2 id="angles-title">开拍有先后，<br>回看能对齐。</h2>
+    <ol>
+      <li><strong>选两段录像</strong>在家庭视频里长按第一段，选「双视角播放」，再点同一来源的另一段。</li>
+      <li><strong>找一个共同动作</strong>比如同一次击掌，A 在第 5 秒，B 在第 7 秒。点「校准」，把 B 调到 +2 秒，两边就对齐了。</li>
+      <li><strong>一起拖动，任选收音</strong>两边同步播放、暂停和跳转。点画面上的名称切换声音，也可以互换左右位置。</li>
+    </ol>
+    <a class="text-link" href="support.html#angles">用离线演示片库试一试</a>
+  </div>
 </section>
 <section class="discovery section wrap" id="discover" aria-labelledby="discover-title">
-<div class="section-heading"><p class="eyebrow">GLIDE 2.0 · 观看优先</p><h2 id="discover-title">常用的事，<br>终于各就各位。</h2><p>四个清晰的入口，更紧凑的媒体信息。让你少找按钮，多看内容。</p><p class="availability-note"><span class="tag">2.0.1 已提交审核</span>下面展示新版工作台，商店可用版本以 App Store 为准。</p></div>
-<div class="feature-tabs" role="tablist" aria-label="探索 Glide 2.0 工作台"><button type="button" id="tab-watch" role="tab" aria-controls="panel-watch" aria-selected="true" tabindex="0"><svg class="icon" aria-hidden="true"><use href="icons.svg#clock"></use></svg>继续观看</button><button type="button" id="tab-library" role="tab" aria-controls="panel-library" aria-selected="false" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="icons.svg#library"></use></svg>统一片库</button><button type="button" id="tab-collection" role="tab" aria-controls="panel-collection" aria-selected="false" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="icons.svg#map"></use></svg>收藏片段</button><button type="button" id="tab-tasks" role="tab" aria-controls="panel-tasks" aria-selected="false" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="icons.svg#download"></use></svg>任务与整理</button></div>
-<div class="feature-panel" id="panel-watch" role="tabpanel" aria-labelledby="tab-watch" tabindex="0"><div class="feature-copy"><span class="feature-number">01 / 继续观看</span><h3>先接着看，<br>再想下一部。</h3><p>打开就是继续观看。剧名、季集与播放进度分层呈现；有空时，让 Glide 按可用时间选一部，或打开自己的私人频道。</p><ul class="clean-list"><li>继续观看，直接回到上次的位置</li><li>按时间、剩余片长与观看进度挑选</li><li>频道中的剧集保留季集顺序</li></ul><span class="subtle">2.0 新工作台</span></div><figure class="feature-visual"><img class="screen-image" src="assets/v2-watch.png" width="1206" height="2622" alt="Glide 2.0 继续观看实际界面" loading="lazy"><figcaption>观看页 · 原创演示素材</figcaption></figure></div>
-<div class="feature-panel" id="panel-library" role="tabpanel" aria-labelledby="tab-library" tabindex="0"><div class="feature-copy"><span class="feature-number">02 / 统一片库</span><h3>封面之外，<br>也能认出每一部。</h3><p>减少重复标题和分散工具，把空间留给视频。剧集优先展示作品身份，搜索、范围、排序与播放顺序集中处理。</p><ul class="clean-list"><li>跨来源搜索，选择可用的文件版本</li><li>家庭视频与目录保留竖版预览</li><li>大字号使用左图右文，信息仍清楚</li></ul><span class="subtle">2.0 新工作台</span></div><figure class="feature-visual"><img class="screen-image" src="assets/v2-library.png" width="1206" height="2622" alt="Glide 2.0 统一片库实际界面" loading="lazy"><figcaption>片库页 · 原创演示素材</figcaption></figure></div>
-<div class="feature-panel" id="panel-collection" role="tabpanel" aria-labelledby="tab-collection" tabindex="0"><div class="feature-copy"><span class="feature-number">03 / 收藏片段</span><h3>喜欢的不止一部，<br>也可能是某一刻。</h3><p>视频收藏先出现，观看历史随时切换。把喜欢的位置留为时刻，把起止片段编成合集，下次直接回来。</p><ul class="clean-list"><li>收藏视频、命名时刻与精彩片段集</li><li>片段起止预览，跨视频连续回看</li><li>已有离线原文件时，也能断网回看</li></ul><span class="subtle">2.0 新工作台</span></div><figure class="feature-visual"><img class="screen-image" src="assets/v2-collection.png" width="1206" height="2622" alt="Glide 2.0 收藏片段实际界面" loading="lazy"><figcaption>收藏页 · 原创演示素材</figcaption></figure></div>
-<div class="feature-panel" id="panel-tasks" role="tabpanel" aria-labelledby="tab-tasks" tabindex="0"><div class="feature-copy"><span class="feature-number">04 / 任务与整理</span><h3>正在做什么，<br>还有多少，一眼看清。</h3><p>下载和 Jellyfin 旋转队列集中到任务页。直接在原视频网格勾选，保留方向预览，再查看每一批的完成和待处理数量。</p><ul class="clean-list"><li>进行中、需处理、全部，按状态筛选</li><li>离线片库、随身行程与空间管理</li><li>点击进入详情，暂停、继续或核对</li></ul><span class="subtle">2.0 新工作台</span></div><figure class="feature-visual"><img class="screen-image" src="assets/v2-tasks.png" width="1206" height="2622" alt="Glide 2.0 任务与整理实际界面" loading="lazy"><figcaption>任务页 · 合成测试数据</figcaption></figure></div>
+<div class="section-heading"><p class="eyebrow">观看与片库</p><h2 id="discover-title">从上次停下的地方，<br>接着看。</h2><p>在观看页预览接下来的内容。想连着看完整趟旅行的录像，在上层目录点「播放全部」，子目录里的视频也会加入队列。</p></div>
+<div class="feature-tabs" role="tablist" aria-label="探索 Glide 功能"><button type="button" id="tab-watch" role="tab" aria-controls="panel-watch" aria-selected="true" tabindex="0"><svg class="icon" aria-hidden="true"><use href="icons.svg#clock"></use></svg>继续观看</button><button type="button" id="tab-library" role="tab" aria-controls="panel-library" aria-selected="false" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="icons.svg#library"></use></svg>统一片库</button><button type="button" id="tab-collection" role="tab" aria-controls="panel-collection" aria-selected="false" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="icons.svg#map"></use></svg>收藏片段</button><button type="button" id="tab-tasks" role="tab" aria-controls="panel-tasks" aria-selected="false" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="icons.svg#download"></use></svg>任务与整理</button></div>
+<div class="feature-panel" id="panel-watch" role="tabpanel" aria-labelledby="tab-watch" tabindex="0"><div class="feature-copy"><span class="feature-number">01 / 继续观看</span><h3>下一段，提前看。</h3><p>滑动封面切换预览，点选想看的视频。打开播放队列，随时跳到下一段。</p><ul class="clean-list"><li>继续观看，直接回到上次的位置</li><li>按时间、剩余片长与观看进度挑选</li><li>频道中的剧集保留季集顺序</li></ul></div><figure class="feature-visual"><img class="screen-image watch-screen" src="assets/v3-watch.jpg" width="2048" height="2732" alt="iPad 观看页中的继续播放与队列预览" loading="lazy"><figcaption>观看页 · 原创演示素材</figcaption></figure></div>
+<div class="feature-panel" id="panel-library" role="tabpanel" aria-labelledby="tab-library" tabindex="0"><div class="feature-copy"><span class="feature-number">02 / 统一片库</span><h3>按目录找，<br>按顺序看。</h3><p>有子目录时先看文件夹，进入最后一层就能看到视频。文件和文件夹放在一起时，直接存放的录像会出现在「本层视频」。</p><ul class="clean-list"><li>跨来源搜索，选择可用的文件版本</li><li>按未看完或收藏筛选，按窗口宽度调整列数</li><li>大字号使用左图右文，信息仍清楚</li></ul></div><figure class="feature-visual"><img class="screen-image" src="assets/v3-library.jpg" width="1206" height="2622" alt="Glide 3.0 片库筛选和视频网格" loading="lazy"><figcaption>片库页 · 原创演示素材</figcaption></figure></div>
+<div class="feature-panel" id="panel-collection" role="tabpanel" aria-labelledby="tab-collection" tabindex="0"><div class="feature-copy"><span class="feature-number">03 / 收藏片段</span><h3>喜欢的不止一部，<br>也可能是某一刻。</h3><p>视频收藏先出现，观看历史随时切换。把喜欢的位置留为时刻，把起止片段编成合集，下次直接回来。</p><ul class="clean-list"><li>收藏视频、命名时刻与精彩片段集</li><li>片段起止预览，跨视频连续回看</li><li>已有离线原文件时，也能断网回看</li></ul></div><figure class="feature-visual"><img class="screen-image" src="assets/v2-collection.png" width="1206" height="2622" alt="Glide 2.0 收藏片段实际界面" loading="lazy"><figcaption>收藏页 · 2.0 界面示例</figcaption></figure></div>
+<div class="feature-panel" id="panel-tasks" role="tabpanel" aria-labelledby="tab-tasks" tabindex="0"><div class="feature-copy"><span class="feature-number">04 / 任务与整理</span><h3>下载和整理，<br>随时看进度。</h3><p>下载和 Jellyfin 旋转队列集中到任务页。直接在原视频网格勾选，保留方向预览，再查看每一批的完成和待处理数量。</p><ul class="clean-list"><li>进行中、需处理、全部，按状态筛选</li><li>离线片库、随身行程与空间管理</li><li>点击进入详情，暂停、继续或核对</li></ul></div><figure class="feature-visual"><img class="screen-image" src="assets/v2-tasks.png" width="1206" height="2622" alt="Glide 2.0 任务与整理实际界面" loading="lazy"><figcaption>任务页 · 2.0 界面示例</figcaption></figure></div>
 </section>
 
 <section class="section wrap capability-section" aria-labelledby="capability-title"><div class="section-heading"><p class="eyebrow">把现有片库，变成想看的片库</p><h2 id="capability-title">找到、带走、回看。<br>都留在 Glide。</h2></div><div class="capability-grid">
@@ -46,17 +69,60 @@
 <article><span class="tag tag-neutral">离线行程</span><h3>出发前，把想看的带上。</h3><p>按时间与容量准备行程，接着下载剧集。完成后做离线检查，没有网络也能连续看。</p></article>
 <article><span class="tag tag-neutral">内容地图</span><h3>记得画面，就能回来。</h3><p>结合时间缩略图、章节和收藏的时刻，浏览局部时间段，直接从记得的位置播放。</p></article>
 </div><p class="feature-footnote v2-scope">内容地图依赖系统可解码的本地／离线文件，或 Jellyfin 已生成的 Trickplay；离线能力以来源、文件格式及详情页实际可用操作为准。</p></section>
-<section class="rotation-section" aria-labelledby="rotation-title"><div class="wrap rotation-layout"><figure><img class="screen-image" src="assets/v2-selection.png" width="1206" height="2622" alt="Glide 在原视频网格勾选批量旋转，保留当前预览方向" loading="lazy"><figcaption>原列表直接勾选 · 原创测试片库</figcaption></figure><div><p class="eyebrow">方向对了，观看才顺手</p><h2 id="rotation-title">在看到问题的地方，<br>把它整理好。</h2><p>不用离开播放器重新找文件。旋转预览与保存接在当前视频后面；需要处理多部时，就在原列表看着缩略图勾选。</p><ul class="clean-list"><li>保存方向后更新预览与方向状态</li><li>Jellyfin 配套插件在服务器逐个处理，退出客户端后队列仍可继续</li><li>可写 WebDAV 提供下载处理、回传、备份与还原</li></ul><p class="feature-footnote">方向保存目前覆盖符合条件的 MP4／MOV／M4V。Jellyfin 需匹配服务器版本的 Glide Toolkit 1.1.0+、授权及可写媒体目录；WebDAV 需通过安全替换检查。SMB 与 Emby 暂不提供原文件方向保存。</p><a class="text-link" href="support.html#rotation">了解使用条件 </a></div></div></section>
-<section class="playback-section" aria-labelledby="playback-title"><div class="wrap playback-layout"><div class="playback-copy"><p class="eyebrow">播放器的本分</p><h2 id="playback-title">把注意力，<br>还给画面。</h2><p>系统与兼容内核、清楚的媒体信息。常用的音轨、字幕、倍速仍然直接可达，双指缩放和横竖屏观看各得其所。</p><div class="playback-points"><div><svg class="icon" aria-hidden="true"><use href="icons.svg#play"></use></svg><span><strong>系统与兼容播放</strong><small>按来源与格式使用适合的播放路线。</small></span></div><div><svg class="icon" aria-hidden="true"><use href="icons.svg#subtitles"></use></svg><span><strong>保留字幕原来的表达</strong><small>双外部字幕、PGS 与 ASS 原始字体、颜色、排版和特效。</small></span></div><div><svg class="icon" aria-hidden="true"><use href="icons.svg#repeat"></use></svg><span><strong>按自己的节奏看</strong><small>倍速、字幕定位、单句重播与 A–B 循环。</small></span></div></div><p class="dark-note">实际播放取决于设备、文件与服务器。ASS 原字体需实际提供；外部字幕层不随 PiP／AirPlay 输出。</p></div><figure class="player-device"><img src="assets/v2-player.png" width="1206" height="2622" alt="Glide 2.0 深色播放器，时间轴、倍速、音轨与字幕快捷控制" loading="lazy"><figcaption>实际播放器 · 原创演示素材</figcaption></figure></div></section>
+<section class="rotation-section" aria-labelledby="rotation-title">
+  <div class="wrap rotation-layout">
+    <figure><img class="screen-image" src="assets/v2-selection.png" width="1206" height="2622" alt="在视频网格勾选要旋转的视频" loading="lazy"><figcaption>批量选择 · 2.0 界面示例</figcaption></figure>
+    <div>
+      <p class="eyebrow">Jellyfin · Glide Video Toolkit 1.5.3</p>
+      <h2 id="rotation-title">视频转正了，<br>目录封面也跟上。</h2>
+      <p>配套插件把更新后的封面写入 Jellyfin。换一台设备，刷新目录也能看到。以前转过的视频，可以在插件设置里修复历史封面。</p>
+      <ul class="clean-list">
+        <li>在视频网格勾选多段录像，交给服务器处理</li>
+        <li>在「任务」里重试未完成的视频</li>
+        <li>管理员可提交后台清理，服务器接收后即可退出 Glide</li>
+      </ul>
+      <p class="feature-footnote"><strong>重要视频请先备份。</strong>使用新版 Glide 和插件旋转时，服务器在替换和校验成功后会删除本次生成的原片副本。方向保存支持符合条件的 MP4、MOV 和 M4V 文件。</p>
+      <a class="text-link" href="support.html#rotation">查看插件安装与清理说明</a>
+    </div>
+  </div>
+</section>
+<section class="playback-section" aria-labelledby="playback-title">
+  <div class="wrap playback-layout">
+    <div class="playback-copy">
+      <p class="eyebrow">进度预览与字幕</p>
+      <h2 id="playback-title">左右滑动，<br>松手就到那一刻。</h2>
+      <p>拖动进度条，或在未放大的画面上横滑。支持取帧时可以先看预览，松手后依然保留原来的倍速和暂停状态。</p>
+      <div class="playback-points">
+        <div><svg class="icon" aria-hidden="true"><use href="icons.svg#play"></use></svg><span><strong>拖到想看的画面</strong><small>优先使用 Jellyfin 的 Trickplay 预览图。部分来源只显示时间。</small></span></div>
+        <div><svg class="icon" aria-hidden="true"><use href="icons.svg#subtitles"></use></svg><span><strong>视频先播，字幕随后加载</strong><small>Jellyfin 字幕在后台读取，PGS 图形字幕支持边下载边解析。</small></span></div>
+        <div><svg class="icon" aria-hidden="true"><use href="icons.svg#repeat"></use></svg><span><strong>一句一句回看</strong><small>用文本字幕定位台词，也可以单句重播或设置 A–B 循环。</small></span></div>
+      </div>
+      <p class="dark-note">实际播放取决于设备、文件与服务器。ASS 原字体需由文件或用户提供。外部字幕层不随画中画或 AirPlay 输出。</p>
+    </div>
+    <figure class="player-device"><img src="assets/v3-player.jpg" width="1206" height="2622" alt="Glide 3.0 播放器中的进度条、播放队列和字幕入口" loading="lazy"><figcaption>iPhone 播放器 · 原创演示短片</figcaption></figure>
+  </div>
+</section>
 <section class="section wrap" id="sources" aria-labelledby="sources-title"><div class="section-heading horizontal-heading"><div><p class="eyebrow">你的媒体，不必搬家</p><h2 id="sources-title">一个入口，<br>打开自己的世界。</h2></div><p>视频可以留在原来的地方。Glide 连接你选择的来源，不提供影视片源，也不要求把片库上传到 Glide。</p></div><div class="sources-grid">
 <article class="source-item"><svg class="icon source-icon" aria-hidden="true"><use href="icons.svg#folder"></use></svg><div><h3>本地与离线</h3><p>导入视频，或授权原目录。管理下载和行程，在没有网络时继续看。</p><span class="source-status">iPhone 与 iPad</span></div></article>
 <article class="source-item"><svg class="icon source-icon" aria-hidden="true"><use href="icons.svg#server"></use></svg><div><h3>Jellyfin 与 Emby</h3><p>浏览电影、剧集与家庭视频，选择音轨字幕，继续服务器上的播放进度。</p><span class="source-status">Jellyfin 配套插件可提供服务器方向整理</span></div></article>
 <article class="source-item"><svg class="icon source-icon" aria-hidden="true"><use href="icons.svg#drive"></use></svg><div><h3>SMB 与 WebDAV</h3><p>连接 NAS，浏览目录与视频预览，匹配同名外挂字幕。WebDAV 缓存目录索引，主动刷新再获取变化。</p><span class="source-status">SMB 2/3 · WebDAV 可选方向保存</span></div></article>
 <article class="source-item"><svg class="icon source-icon" aria-hidden="true"><use href="icons.svg#link"></use></svg><div><h3>视频链接与 STRM</h3><p>打开有权限的 HTTP(S) 视频地址，导入 STRM 链接文件，集中管理入口。</p><span class="source-status">使用你有权访问的内容</span></div></article></div></section>
 <section class="privacy-banner wrap" aria-labelledby="privacy-title"><svg class="icon" aria-hidden="true"><use href="icons.svg#shield"></use></svg><div><h2 id="privacy-title">私人片库，就该保持私人。</h2><p>凭据保存在系统钥匙串，偏好与收藏保存在本机。媒体直接来自你的来源，方向处理也由设备或你自己的服务器完成。</p></div><a class="text-link" href="privacy.html">了解隐私处理 </a></section>
-<section class="section wrap versions-section" aria-labelledby="versions-title"><div class="section-heading"><p class="eyebrow">版本动态</p><h2 id="versions-title">为更自在的观看，<br>继续打磨。</h2></div><div class="version-grid"><article class="version-card version-preview"><div class="version-heading"><span class="tag">已提交审核</span><span>2026.11.19 · 已送审</span></div><h3>2.0.1</h3><p>为 iPhone Duo 优化布局与展开全屏，新增画中画快捷入口，修复画中画中断及部分 Jellyfin 登录问题。</p><a class="text-link" href="updates.html#v201">查看本次更新</a></article><article class="version-card"><div class="version-heading"><span class="tag tag-neutral">2.0 设计演进</span><span>观看、片库、收藏、任务</span></div><h3>更顺手。</h3><p>四个主入口，媒体信息重新分层。下载与旋转集中到任务，原视频网格直接勾选批量整理。</p><a class="text-link" href="updates.html#v200">了解工作台</a></article></div><p class="version-disclaimer">2.0.1 已提交 App Store 审核，尚待正式上架。下载按钮前往现有商店页面，实际可用版本以你的商店地区显示为准。</p></section>
-<section class="faq-section wrap" aria-labelledby="faq-title"><h2 id="faq-title">开始之前，<br>你可能想了解。</h2><div class="faq-list"><details><summary>Glide 自带影视资源吗？</summary><p>不提供。请导入你有权访问的视频，或连接自己的媒体服务器与 NAS。</p></details><details><summary>什么时候能更新到 2.0.1？</summary><p>2.0.1 已提交 App Store 审核。审核通过并正式上架后，可在商店查看更新；具体时间与地区可用性以 App Store 为准。</p></details><details><summary>大视频旋转会下载到手机吗？</summary><p>Jellyfin 配套插件在服务器端处理，手机负责提交与查看任务。WebDAV 则需要下载、处理和回传。具体条件见<a href="support.html#rotation">方向整理帮助</a>。</p></details><details><summary>遇到播放问题怎么反馈？</summary><p>提供版本、设备、来源类型及复现步骤，可主动分享预览后的脱敏诊断。<a href="support.html#feedback">前往支持页面</a>。</p></details></div></section>
-<section class="download-section wrap"><img src="assets/app-icon.png" width="72" height="72" alt="Glide 应用图标" loading="lazy"><h2>片库已经准备好了。<br><span>让观看，更顺手。</span></h2><a class="button" href="https://apps.apple.com/app/id6814679647">在 App Store 查看</a><p class="store-note">iPhone 与 iPad · 2.0.1 已提交审核</p></section>
+<section class="section wrap versions-section" aria-labelledby="versions-title">
+  <div class="section-heading"><p class="eyebrow">版本动态</p><h2 id="versions-title">Glide 有哪些新变化？</h2></div>
+  <div class="version-grid">
+    <article class="version-card version-preview">
+      <div class="version-heading"><span class="tag">已提交审核</span><time datetime="2026-12-18">2026.12.18</time></div>
+      <h3>3.0.0</h3><p>双视角同步回看，拖动预览，家庭视频整层播放。改进 Jellyfin 起播、字幕切换和方向整理。</p><a class="text-link" href="updates.html#v300">查看 3.0 更新</a>
+    </article>
+    <article class="version-card" id="duo">
+      <div class="version-heading"><span class="tag tag-neutral">历史版本</span><time datetime="2026-11-19">2026.11.19</time></div>
+      <h3>2.0.1</h3><p>优化 iPhone Duo 展开后的全屏播放和片库布局，新增画中画快捷入口。<a href="support.html#duo">查看使用帮助</a></p><a class="text-link" href="updates.html#v201">回顾 2.0.1</a>
+    </article>
+  </div>
+</section>
+<section class="faq-section wrap" aria-labelledby="faq-title"><h2 id="faq-title">开始之前，<br>你可能想了解。</h2><div class="faq-list"><details><summary>Glide 自带影视资源吗？</summary><p>不提供。请导入你有权访问的视频，或连接自己的媒体服务器与 NAS。</p></details><details><summary>什么时候能更新到 3.0？</summary><p>3.0.0 已提交 App Store 审核。正式上架后，可在商店查看更新。具体时间与地区可用性以 App Store 为准。</p></details><details><summary>预览和双视角要装插件吗？</summary><p>不需要。双视角要求两段视频来自同一支持的来源，且系统播放器能同时解码。Jellyfin 可使用内置的 Trickplay 生成预览图。<a href="support.html#preview">查看预览设置</a>。</p></details><details><summary>大视频旋转会下载到手机吗？</summary><p>Jellyfin 配套插件在服务器端处理，手机负责提交与查看任务。WebDAV 则需要下载、处理和回传。具体条件见<a href="support.html#rotation">方向整理帮助</a>。</p></details><details><summary>遇到播放问题怎么反馈？</summary><p>提供版本、设备、来源类型及复现步骤，可主动分享预览后的脱敏诊断。<a href="support.html#feedback">前往支持页面</a>。</p></details></div></section>
+<section class="download-section wrap"><img src="assets/app-icon.png" width="72" height="72" alt="Glide 应用图标" loading="lazy"><h2>片库已经准备好了。<br><span>让观看，更顺手。</span></h2><a class="button" href="https://apps.apple.com/app/id6814679647">在 App Store 查看</a><p class="store-note">iPhone 与 iPad · 3.0.0 已提交审核</p></section>
 </main>
   <footer class="site-footer"><div class="wrap footer-content"><div><a class="brand" href="./">Glide</a><p>私人媒体，自在观看。</p><small>© 2026 Glide</small></div><nav aria-label="页脚导航"><a href="updates.html">版本动态</a><a href="support.html">支持与帮助</a><a href="privacy.html">隐私政策</a><a href="https://github.com/sssnto/Glide">GitHub </a><a href="mailto:133317737@qq.com">联系支持</a></nav></div></footer>
 </body></html>

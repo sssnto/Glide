@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#f5f5f7">
-  <title>版本动态 · Glide</title>
-  <meta name="description" content="Glide 2.0.1 已提交审核：iPhone Duo 布局、展开全屏、画中画与 Jellyfin 登录改进。查看新版说明、支持范围及历史更新。">
+  <title>Glide 3.0.0 · 版本动态</title>
+  <meta name="description" content="Glide 3.0.0 已提交 App Store 审核。了解双视角播放、拖动预览、家庭视频目录与 Jellyfin 改进，查看历次更新。">
   <link rel="canonical" href="https://glide.sssnto.cn/updates.html">
   <link rel="icon" href="assets/app-icon.png">
-  <link rel="stylesheet" href="style.css?v=5c84b6154b6c">
+  <link rel="stylesheet" href="style.css?v=f4afa1796e69">
 </head>
 <body>
   <a class="skip-link" href="#main">跳到主要内容</a>
@@ -18,10 +18,29 @@
     <a class="button button-small" href="https://apps.apple.com/app/id6814679647">获取 Glide </a>
   </nav></header>
   <main id="main" class="wrap">
-    <div class="reading-header"><p class="eyebrow">每一步，都为观看</p><h1>版本动态</h1><p>从原生片库到私人频道，从时间选片到内容地图。这里记录已经实现的变化，也说明当前的支持范围。</p><p class="updated">更新于 2026 年 11 月 19 日</p></div>
-    <div class="reading-layout"><nav class="reading-toc" aria-label="本页目录"><strong>本页内容</strong><a href="#v201">2.0.1 已提交审核</a><a href="#v200">2.0 工作台演进</a><a href="#v116">1.16 能力演进</a><a href="#v115">1.15.0</a><a href="#v111">1.11.0</a><a href="#v110">1.10.0</a><a href="#v19">1.9.0</a><a href="#v18">1.8.0</a><a href="#v17">1.7.0</a><a href="#v16">1.6.0</a><a href="#v15">1.5.0 / 1.5.1</a><a href="#v14">1.4.0</a></nav><article class="reading-body">
-<div class="reading-callout"><p><strong>Glide 2.0.1 已提交 App Store 审核。</strong>下方展示本次送审内容；审核通过并正式上架后可更新，当前可用版本及地区差异请以 <a href="https://apps.apple.com/app/id6814679647">App Store</a> 为准。</p></div>
-<section class="release-entry" id="v201"><div class="version-heading"><span class="tag">已提交审核</span><span>2026.11.19 · 已送审</span></div><h2>2.0.1</h2><p class="release-title">为 iPhone Duo 优化，展开精彩，观看更自在。</p><ul><li>优化 Duo 内外屏、展开折叠及横竖屏布局，让浏览与播放操作更顺手。</li><li>展开后默认全屏观看；控制器轻点显隐、自动收起，也可手动打开控制面板。</li><li>优化片库在屏幕空间变化及返回前台后的排布，改善海报、文字被系统栏遮挡的问题。</li><li>新增播放器主界面的画中画快捷入口，方便边看视频边使用其他 App。</li><li>修复画中画返回桌面后可能意外中断或暂停的问题。</li><li>修复部分 Jellyfin 服务器新增连接时无法登录的问题，改善播放稳定性。</li></ul><p class="release-scope">本条对应已提交审核的 2.0.1，正式更新以 App Store 为准。画中画受设备、文件和播放路线限制；外部叠加字幕不随画中画输出。<a href="index.html#duo">查看 Duo 实际界面</a>。</p></section>
+    <div class="reading-header"><p class="eyebrow">每一步，都为观看</p><h1>版本动态</h1><p>查看 Glide 3.0 的新功能、适用条件与历次更新。</p><p class="updated">更新于 2026 年 12 月 18 日</p></div>
+    <div class="reading-layout"><nav class="reading-toc" aria-label="本页目录"><strong>本页内容</strong><a href="#v300">3.0.0 已提交审核</a><a href="#v201">2.0.1</a><a href="#v200">2.0 工作台演进</a><a href="#v116">1.16 能力演进</a><a href="#v115">1.15.0</a><a href="#v111">1.11.0</a><a href="#v110">1.10.0</a><a href="#v19">1.9.0</a><a href="#v18">1.8.0</a><a href="#v17">1.7.0</a><a href="#v16">1.6.0</a><a href="#v15">1.5.0 / 1.5.1</a><a href="#v14">1.4.0</a></nav><article class="reading-body">
+<div class="reading-callout"><p><strong>Glide 3.0.0 已提交 App Store 审核。</strong>正式上架后才可更新，当前可用版本请以所在地区的 <a href="https://apps.apple.com/app/id6814679647">App Store</a> 为准。</p></div>
+<section class="release-entry" id="v300">
+  <div class="version-heading"><span class="tag">已提交审核</span><time datetime="2026-12-18">2026.12.18 · 构建 23</time></div>
+  <h2>3.0.0</h2>
+  <p class="release-title">两个视角，一条进度条。</p>
+  <ul>
+    <li><a href="support.html#angles">双视角播放</a>。把同一来源的两段录像放在一起，左右同步播放和暂停。校准开拍时间差，切换收音，互换左右画面。</li>
+    <li><a href="support.html#preview">拖动预览</a>。拖动进度条或在未放大的画面上横滑，松手后跳转，保留倍速和暂停状态。双视角也能按校准后的时间预览。</li>
+    <li>家庭视频按目录浏览。上层的「播放全部」会把本层和子目录中的视频加入队列。观看页可以预览下一段，片库支持筛选未看完和收藏的内容。</li>
+    <li>调整 iPhone 和 iPad 上的海报列数与播放器控件，减少导航占用的空间。改进慢网络下的播放地址重试，首帧出现前保持原有播放进度。</li>
+    <li>Jellyfin 字幕在后台读取。PGS 图形字幕可分段解析，字幕菜单显示读取进度，加载失败可以换轨或重试。</li>
+    <li>配合 <a href="https://github.com/sssnto/GlideToolkit/releases/tag/v1.5.3">Glide Video Toolkit 1.5.3</a>，可在服务器后台清理文件、更新旋转后的目录封面并修复历史封面。改进部分 MP4、MOV 和 M4V 文件的方向保存。</li>
+  </ul>
+  <p class="release-scope"><strong>旋转前请备份重要视频。</strong>新版 Glide 和 Jellyfin 插件完成替换与校验后会删除本次生成的原片副本。历史备份可单独管理。<a href="support.html#rotation">查看使用条件</a>。</p>
+  <p><a href="index.html#angles">查看双视角界面</a> · <a href="https://github.com/sssnto/Glide/releases/tag/3.0.0">GitHub 版本说明</a></p>
+</section>
+<section class="release-entry" id="v201"><div class="version-heading"><span class="tag tag-neutral">历史版本</span><time datetime="2026-11-19">2026.11.19</time></div><h2>2.0.1</h2><p class="release-title">为 iPhone Duo 优化，展开精彩，观看更自在。</p><ul><li>优化 Duo 内外屏、展开折叠及横竖屏布局，让浏览与播放操作更顺手。</li><li>展开后默认全屏观看；控制器轻点显隐、自动收起，也可手动打开控制面板。</li><li>优化片库在屏幕空间变化及返回前台后的排布，改善海报、文字被系统栏遮挡的问题。</li><li>新增播放器主界面的画中画快捷入口，方便边看视频边使用其他 App。</li><li>修复画中画返回桌面后可能意外中断或暂停的问题。</li><li>修复部分 Jellyfin 服务器新增连接时无法登录的问题，改善播放稳定性。</li></ul><p class="release-scope">画中画受设备、文件和播放路线限制；外部叠加字幕不随画中画输出。<a href="support.html#duo">查看 Duo 使用帮助</a>。</p>
+<details><summary>查看 2.0.1 的 Duo 演示界面</summary>
+<p><a href="assets/duo-201-fullscreen.jpg">查看 Duo 全屏播放器原图</a></p>
+<div class="duo-gallery"><figure><img src="assets/duo-201-library.jpg" width="2007" height="2853" alt="Glide 2.0.1 Duo 展开屏片库，原创视频封面与媒体信息按网格排列" loading="lazy"><figcaption>片库随屏展开，媒体信息清晰分层。</figcaption></figure><figure><img src="assets/duo-201-panel.jpg" width="2007" height="2853" alt="Glide 2.0.1 手动打开的 Duo 播放控制面板，可返回全屏观看" loading="lazy"><figcaption>控制面板按需打开，随时回到全屏。</figcaption></figure></div>
+</details></section>
 <section class="release-entry" id="v200"><div class="version-heading"><span class="tag tag-neutral">2.0 设计演进</span><span>2026.11.11 · 工作台重设计</span></div><h2>2.0 工作台</h2><p class="release-title">观看与整理，都更顺手。</p><ul>
 <li>四个主入口：观看、片库、收藏、任务，减少来回寻找功能。</li>
 <li>观看页优先展示继续观看，把按时间选片、私人频道与媒体来源放到清晰的位置。</li>
