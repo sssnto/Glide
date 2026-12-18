@@ -2,7 +2,7 @@
 
 Glide 是 iPhone 与 iPad 上的 SwiftUI 私人媒体播放器，连接本地视频、Jellyfin、Emby、SMB 和 WebDAV，提供系统与兼容播放、统一搜索、离线行程、精彩片段和方向整理。
 
-当前开发版本为 **3.0.0 Beta 18（22）**。配合 Jellyfin 插件 1.5.2，旋转时可以处理影片头和轨道中的短零填充。若服务器无法安全保存方向，任务详情会显示具体失败位置。[查看升级说明和验证结果](Docs/Testing/Glide-3.0.0-Beta18/README.md)
+当前开发版本为 **3.0.0 Beta 19（23）**。旋转时可以保留部分 MP4、MOV 和 M4V 文件末尾的少量附加数据。Jellyfin 上遇到 `invalid_container · root.tail` 时，请将服务器插件更新至 1.5.3 后重试未完成项。[查看升级说明和验证结果](Docs/Testing/Glide-3.0.0-Beta19/README.md)
 
 配合 Jellyfin 插件 1.4.0，空间清理可以提交到服务器后台执行。新旋转的视频校验成功后会自动删除本次原片副本，无法再从该副本还原。
 

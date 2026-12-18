@@ -69,6 +69,35 @@ struct VideoFileRotationTests {
             }
         }
     }
+    @Test func opaqueTrailerIsPreservedOnlyAfterMovieAndMedia() throws {
+        let movie = atom("moov", track())
+        let media = atom("mdat", Data([1, 2, 3]), extended: true)
+        for length in 1...7 {
+            let body = length.isMultiple(of: 2) ? movie + media : media + movie
+            let trailer = length == 4 ? Data([0, 0, 1, 0]) : Data(repeating: 0xfe, count: length)
+            try withFile(body + trailer) { file in
+                let patch = try VideoFileRotation.inspect(file, turn: .clockwise)
+                try VideoFileRotation.apply(patch, toStagedFile: file)
+                var expected = body + trailer
+                let offset = Int(patch.matrixOffset)
+                expected.replaceSubrange(offset..<(offset + 36), with: patch.replacement)
+                #expect(try Data(contentsOf: file) == expected)
+                #expect(try VideoFileRotation.inspect(file, turn: .original).original == patch.replacement)
+            }
+        }
+        let tail = Data([1])
+        let valid = movie + media
+        let malformed: [Data] = [
+            movie + tail, media + tail, movie + atom("mdat", Data()) + tail,
+            valid + atom("moof", Data()) + tail, valid + movie + tail,
+            valid + bytes([9]) + Data("free".utf8), atom("moov", track() + tail) + media,
+        ]
+        for data in malformed {
+            try withFile(data) { file in
+                #expect(throws: VideoFileRotationError.invalidContainer) { try VideoFileRotation.inspect(file, turn: .clockwise) }
+            }
+        }
+    }
     @Test func malformedContainersAndAmbiguousVideoTracksAreRejectedWithoutMutation() throws {
         for data in [Data(), bytes([1000]) + Data("moov".utf8), atom("moov", track() + track()), atom("moov", track(kind: "soun"))] {
             try withFile(data) { file in

@@ -44,7 +44,7 @@ enum VideoFileRotation {
         try regularFile(file)
         let handle = try FileHandle(forReadingFrom: file); defer { try? handle.close() }
         let size = try handle.seekToEnd()
-        let roots = try boxes(handle, from: 0, to: size)
+        let roots = try boxes(handle, from: 0, to: size, topLevel: true)
         let movies = roots.filter { $0.type == "moov" }
         guard movies.count == 1 else { throw VideoFileRotationError.invalidContainer }
         let movie = movies[0], children = try boxes(handle, from: movie.payload, to: movie.end)
@@ -111,14 +111,21 @@ enum VideoFileRotation {
         return values.map { Int32($0) }
     }
 
-    private static func boxes(_ handle: FileHandle, from start: UInt64, to end: UInt64) throws -> [Box] {
+    private static func canPreserveTrailer(_ roots: [Box]) -> Bool {
+        guard let lastMedia = roots.last(where: { $0.type == "moof" || $0.type == "mdat" }),
+              lastMedia.type == "mdat", lastMedia.end > lastMedia.payload else { return false }
+        return roots.contains { $0.type == "moov" }
+    }
+
+    private static func boxes(_ handle: FileHandle, from start: UInt64, to end: UInt64, topLevel: Bool = false) throws -> [Box] {
         guard start <= end else { throw VideoFileRotationError.invalidContainer }
         var offset = start, result = [Box]()
         while offset < end {
             try Task.checkCancellation()
             if end - offset < 8 {
-                // A short alignment tail can follow a complete child inside a container.
-                guard !result.isEmpty, try read(handle, at: offset, count: Int(end - offset)).allSatisfy({ $0 == 0 })
+                // Preserve opaque bytes only at EOF. Nested padding must still be zero.
+                let tail = try read(handle, at: offset, count: Int(end - offset))
+                guard !result.isEmpty, tail.allSatisfy({ $0 == 0 }) || (topLevel && canPreserveTrailer(result))
                 else { throw VideoFileRotationError.invalidContainer }
                 break
             }
