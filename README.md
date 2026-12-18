@@ -2,9 +2,11 @@
 
 Glide 是 iPhone 与 iPad 上的 SwiftUI 私人媒体播放器，连接本地视频、Jellyfin、Emby、SMB 和 WebDAV，提供系统与兼容播放、统一搜索、离线行程、精彩片段和方向整理。
 
-当前开发版本为 **3.0.0 Beta 19（23）**。旋转时可以保留部分 MP4、MOV 和 M4V 文件末尾的少量附加数据。Jellyfin 上遇到 `invalid_container · root.tail` 时，请将服务器插件更新至 1.5.3 后重试未完成项。[查看升级说明和验证结果](Docs/Testing/Glide-3.0.0-Beta19/README.md)
+**Glide 3.0.0（构建 23）** 支持双视角同步播放、拖动预览和家庭视频整层播放，重新设计了 iPhone 和 iPad 的片库和播放器。[查看 3.0 更新说明](Docs/Publishing/3.0.0/zh-Hans/release-notes.txt) · [GitHub 发布页](https://github.com/sssnto/Glide/releases/tag/3.0.0) · [App Store](https://apps.apple.com/app/id6814679647)
 
-配合 Jellyfin 插件 1.4.0，空间清理可以提交到服务器后台执行。新旋转的视频校验成功后会自动删除本次原片副本，无法再从该副本还原。
+拖动进度条或在未放大的画面上横滑，松手后跳到目标位置，保留原来的倍速和暂停状态。预览图取决于视频来源和解码能力。[查看预览图设置](Docs/Testing/Glide-3.0.0-Beta17/README.md)
+
+配合 [Glide Video Toolkit 1.5.3](https://github.com/sssnto/GlideToolkit/releases/tag/v1.5.3)，Jellyfin 可以在后台清理文件，更新旋转后的目录封面并修复历史封面。遇到 `invalid_container · root.tail` 时，请升级插件并重启 Jellyfin，再[重试未完成项](Docs/Testing/Glide-3.0.0-Beta19/README.md)。**重要视频请先备份。** 插件在旋转成功并通过校验后会自动删除本次原片副本。
 
 在线播放 Jellyfin 视频时，Glide 可以边接收边解析 PGS 图形字幕，提前显示已确定起止时间的字幕。字幕菜单会显示等待服务器的时间、下载进度或已接收的数据量。
 

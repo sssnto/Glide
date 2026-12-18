@@ -1,0 +1,9 @@
+Glide is a personal media player for iPhone and iPad. It requires no Glide account. Users supply their own media. The app includes three original demo videos and offers no streaming catalog or subscription.
+
+To review without a server or credentials
+
+1. Open Library (片库), open Media Sources (媒体来源, drive icon) and select Offline Demo Library (离线演示片库).
+2. Tap a demo video. Tap the picture to show controls. Drag the timeline or swipe horizontally on the unzoomed picture and release to seek. The speed and pause state are preserved. Frame previews depend on the source.
+3. To try the two-angle player, use Media Sources to import two compatible H.264 MP4 clips from Files. In the local video list, long-press one clip, choose 双视角播放 and select the second. Both sides share one timeline. Use 校准 to align different start times, or tap the audio indicator to change the audible side.
+
+Remote sources are optional and use the user's own server. Server subtitle options depend on available tracks. Optional server-side file rotation, folder artwork repair and cleanup require a compatible Glide Video Toolkit plugin and write access on the user's Jellyfin server. No server setup or file modification is needed to review local playback.

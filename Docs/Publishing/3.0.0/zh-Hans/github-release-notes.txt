@@ -1,0 +1,24 @@
+Glide 3.0.0 面向 iPhone 和 iPad，最低支持 iOS / iPadOS 17。
+
+## 两个视角，一条进度条
+
+在家庭视频里长按一段录像，选择「双视角播放」，再点另一段。左右两路同步播放和拖动，点「校准」补偿开拍时间差，点收音标签切换声音。支持同一来源中可由系统播放器解码的本地、WebDAV、Jellyfin 和 Emby 视频。
+
+## 更快找到想看的画面
+
+- 拖动进度条，或在未放大的画面上左右滑动。松手后跳转，保留倍速和暂停状态。支持 Jellyfin Trickplay 和系统播放器取帧，部分来源只显示目标时间。
+- 家庭视频按目录结构浏览。在上层点「播放全部」即可连续观看子目录中的视频。
+- 片库按窗口宽度调整海报列数，精简导航和播放器控件。支持预览播放队列和筛选未看完的视频。
+- 改进弱网取址与首帧等待。Jellyfin 字幕在后台加载，支持 PGS 分段解析、进度显示和换轨重试。
+
+## Jellyfin 服务器升级
+
+需要后台清理、历史目录封面修复或无损旋转的用户，建议安装 [Glide Video Toolkit 1.5.3](https://github.com/sssnto/GlideToolkit/releases/tag/v1.5.3) 并重启 Jellyfin。遇到 `invalid_container · root.tail` 时，在「任务」中重试未完成的视频。普通播放和 Trickplay 预览无需该插件。
+
+**重要视频请先备份。** 新版插件在旋转成功且校验通过后会删除本次生成的原片副本。
+
+## 版本信息
+
+对应 iOS 构建 23。399 项客户端核心测试、212 项服务器插件检查通过。[查看旋转验证记录](https://github.com/sssnto/Glide/blob/3.0.0/Docs/Testing/Glide-3.0.0-Beta19/README.md)。
+
+此处发布源代码和版本资料。iOS 安装及可用版本请以 [App Store](https://apps.apple.com/app/id6814679647) 为准。
