@@ -11,7 +11,7 @@ import re
 import threading
 import uuid
 
-ORIGINAL = (Path(__file__).resolve().parents[1] / 'Glide/Resources/demo0.mp4').read_bytes()
+ORIGINAL = (Path(__file__).resolve().parents[1] / 'Zoet/Resources/demo0.mp4').read_bytes()
 FILES, LOCKS = {}, {}
 GUARD = threading.RLock()
 AUTH = 'Basic ' + base64.b64encode(b'glide:rotation-fixture').decode()

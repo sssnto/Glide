@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GlideCore
+@testable import ZoetCore
 
 @Test func libraryTypesAndLegacyPaths() throws {
     #expect(LibraryExperience(collectionType: "movies") == .movies)

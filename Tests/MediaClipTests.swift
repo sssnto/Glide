@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GlideCore
+@testable import ZoetCore
 
 struct MediaClipTests {
     private func clip(start: Double = 2, end: Double = 5) -> MediaClip {

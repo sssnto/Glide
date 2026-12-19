@@ -5,7 +5,7 @@ from urllib.parse import urlsplit, parse_qs
 from pathlib import Path
 import json, re, base64, subprocess, tempfile, os, time, shutil, threading, uuid
 
-resources = Path(__file__).resolve().parents[1] / 'Glide/Resources'
+resources = Path(__file__).resolve().parents[1] / 'Zoet/Resources'
 hls = Path(tempfile.mkdtemp(prefix='glide-hls-'))
 for i in range(3):
     subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', str(resources/f'demo{i}.mp4'), '-c', 'copy', '-hls_time', '4', '-hls_list_size', '0', str(hls/f'demo{i}.m3u8')], check=True)

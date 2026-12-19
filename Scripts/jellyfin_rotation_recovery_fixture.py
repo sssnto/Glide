@@ -38,7 +38,7 @@ def ready(token):
         time.sleep(.5)
     raise RuntimeError('Local plugin startup timed out')
 
-authored = Path(__file__).resolve().parents[1] / 'Glide/Resources/demo0.mp4'
+authored = Path(__file__).resolve().parents[1] / 'Zoet/Resources/demo0.mp4'
 docker('exec', CONTAINER, 'mkdir', '-p', MEDIA)
 exists = subprocess.run(['docker', 'exec', CONTAINER, 'test', '-f', VIDEO], capture_output=True)
 if exists.returncode == 1:
@@ -166,7 +166,7 @@ docker('cp', '/tmp/GlideJellyfinTools/recovery-rotated.mp4', CONTAINER + ':' + V
 fixture.call(recovery + '/RecoverMissing', 'POST', {'confirmed': True}, token, expected=(409,))
 check(digest(VIDEO) == rotated, 'existing_different_file_is_never_overwritten')
 # Return this authored fixture to its exact initial bytes, not a private file.
-docker('cp', str(Path(__file__).resolve().parents[1] / 'Glide/Resources/demo0.mp4'), CONTAINER + ':' + VIDEO)
+docker('cp', str(Path(__file__).resolve().parents[1] / 'Zoet/Resources/demo0.mp4'), CONTAINER + ':' + VIDEO)
 check(digest(VIDEO) == original, 'authored_fixture_returned_to_initial_bytes')
 # A user may copy the backup manually, as in the reported incident. Clear only
 # that task's uncertain state after the exact digest matches; don't write media.

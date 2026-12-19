@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit, parse_qs
 p=argparse.ArgumentParser();p.add_argument('--bind',default='127.0.0.1');p.add_argument('--port',type=int,default=8813);a=p.parse_args()
 root=Path(__file__).resolve().parents[1]
-clips=[root/f'Glide/Resources/demo{i}.mp4' for i in range(3)]
+clips=[root/f'Zoet/Resources/demo{i}.mp4' for i in range(3)]
 lock=threading.Lock();metrics={'searches':0,'playback':[],'streams':[],'frozen':False,'afterFreeze':0,'removedV2':False}
 def source(identifier,name,clip=0):
     return dict(Id=identifier,Name=name,Container='mp4',Size=clips[clip].stat().st_size,SupportsDirectPlay=True,SupportsDirectStream=True,MediaStreams=[dict(Index=0,Type='Video',Codec='h264',Width=480,Height=854,BitDepth=8)])
@@ -48,7 +48,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(503)
         if not self.auth(q):return self.send(401)
         if parts[0]=='slow':time.sleep(3);return self.send(503)
-        if 'Images' in parts:return self.send(200,(root/'Glide/Assets.xcassets/AppIcon.appiconset/AppIcon.png').read_bytes(),'image/png')
+        if 'Images' in parts:return self.send(200,(root/'Zoet/Assets.xcassets/AppIcon.appiconset/AppIcon.png').read_bytes(),'image/png')
         if parts[-1]=='MediaSegments':return self.send(200,b'{"Items":[]}')
         if parts[-1]=='Items':
             with lock:metrics['searches']+=1

@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GlideCore
+@testable import ZoetCore
 
 struct WebDAVMediaPresentationTests {
     private let root=URL(string:"https://dav.invalid/videos/")!

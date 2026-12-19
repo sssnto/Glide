@@ -16,7 +16,7 @@ name='GlideCIFSLargeRotation' if cifs else 'GlideSharedLargeRotation' if shared 
 file=Path('/tmp/GlideJellyfinQA/media' if shared else '/tmp/GlideJellyfinTools')/(name+'.mp4')
 container_file=('/media/' if shared or cifs else '/tmp/glide-native-media/')+name+'.mp4'
 container='glide-cifs-lock-qa' if cifs else 'glide-rotation-jellyfin-122'
-base=Path(__file__).resolve().parents[1]/'Glide/Resources/demo0.mp4'
+base=Path(__file__).resolve().parents[1]/'Zoet/Resources/demo0.mp4'
 with file.open('wb') as stream:
     stream.write(base.read_bytes());stream.write(struct.pack('>I4s',512*1024*1024+8,b'free'));stream.truncate(stream.tell()+512*1024*1024)
 def digest():

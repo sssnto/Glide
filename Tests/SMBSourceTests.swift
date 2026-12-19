@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GlideCore
+@testable import ZoetCore
 
 @Test func smbLocationsKeepCredentialsOutAndSpecialNamesRoundTrip() throws {
     let url = try SMBLocation.parse(address: "192.168.1.10:1445", share: "家庭 视频/电影 #100%")

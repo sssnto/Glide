@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GlideCore
+@testable import ZoetCore
 
 struct ArtworkWorkGateTests {
     @Test func cancelledOffscreenJobsNeverOccupyDecoderSlots() async throws {

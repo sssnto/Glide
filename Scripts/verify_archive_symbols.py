@@ -13,10 +13,10 @@ from prepare_compatibility_sdk import PIN, ROOT, digest, uuids, validate_symbols
 def application(archive):
     info = plistlib.loads((archive / 'Info.plist').read_bytes())
     if archive.suffix != '.xcarchive' or info.get('ApplicationProperties', {}).get('CFBundleIdentifier') != 'com.songpeng.glide':
-        raise SystemExit('Expected a Glide distribution archive')
-    app = archive / 'Products/Applications/Glide.app'
+        raise SystemExit('Expected a Zoet distribution archive')
+    app = archive / 'Products/Applications/Zoet.app'
     if not app.is_dir():
-        raise SystemExit('Missing archived Glide.app')
+        raise SystemExit('Missing archived Zoet.app')
     return app
 
 

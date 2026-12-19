@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GlideCore
+@testable import ZoetCore
 
 @Suite struct PlaybackFrameWatchdogTests {
     private func expect(_ tracker: inout PlaybackFrameWatchdog, at seconds: Double, requested: Bool = true,

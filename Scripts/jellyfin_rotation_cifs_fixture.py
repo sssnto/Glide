@@ -68,7 +68,7 @@ detail = fixture.call('/Items/' + item['Id'] + '?UserId=' + user, token=token)
 source = detail['MediaSources'][0]['Id']
 endpoint = '/GlideToolkit/Items/' + item['Id'] + '/Rotation?mediaSourceId=' + source
 current = fixture.call(endpoint, token=token)
-original = hashlib.sha256((repo / 'Glide/Resources/demo0.mp4').read_bytes()).hexdigest()
+original = hashlib.sha256((repo / 'Zoet/Resources/demo0.mp4').read_bytes()).hexdigest()
 check(digest('GlideRotation.mp4') == original, 'authored_original_matches_fixture')
 command = {'requestId': str(uuid.uuid4()), 'itemId': item['Id'], 'mediaSourceId': source,
            'expectedVersion': current['version'], 'quarterTurns': 1}

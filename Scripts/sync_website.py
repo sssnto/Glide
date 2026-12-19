@@ -22,11 +22,11 @@ def git(*arguments):
 if Path(git("rev-parse", "--show-toplevel")).resolve() != target:
     raise SystemExit("Use the root of a separate Pages checkout")
 remote = git("remote", "get-url", "origin")
-if remote not in ("https://github.com/sssnto/glide-privacy.git", "git@github.com:sssnto/glide-privacy.git"):
+if remote not in ("https://github.com/sssnto/glide-privacy.git", "git@github.com:sssnto/glide-privacy.git", "https://github.com/sssnto/zoet-privacy.git", "git@github.com:sssnto/zoet-privacy.git"):
     raise SystemExit("Refusing an unexpected publishing repository")
 if git("status", "--porcelain"):
     raise SystemExit("Publishing checkout has local changes; review them first")
-if (target / "CNAME").read_text().strip() != "glide.sssnto.cn":
+if (target / "CNAME").read_text().strip() not in ("zoet.sssnto.cn", "glide.sssnto.cn"):
     raise SystemExit("Existing custom domain differs; refusing to replace it")
 subprocess.run(["python3", str(root / "Scripts/check_website.py")], check=True)
 files = sorted(p for p in (root / "Website").rglob("*") if p.is_file())

@@ -1,7 +1,7 @@
 from PIL import Image, ImageDraw
 import math, subprocess
 from pathlib import Path
-out=Path(__file__).resolve().parents[1] / 'Glide/Resources'
+out=Path(__file__).resolve().parents[1] / 'Zoet/Resources'
 W,H=480,854
 palettes=[((24,68,76),(191,207,164)),((123,67,79),(245,180,118)),((16,32,72),(143,168,180))]
 for idx,(top,bottom) in enumerate(palettes):

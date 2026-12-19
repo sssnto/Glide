@@ -9,7 +9,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--bind', default='127.0.0.1')
 parser.add_argument('--port', type=int, default=8770)
 args = parser.parse_args()
-media = Path(__file__).resolve().parents[1] / 'Glide/Resources/demo0.mp4'
+media = Path(__file__).resolve().parents[1] / 'Zoet/Resources/demo0.mp4'
 temporary = tempfile.TemporaryDirectory(prefix='glide160-hls-')
 hls = Path(temporary.name)
 subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', str(media), '-c', 'copy', '-hls_time', '4', '-hls_list_size', '0', str(hls/'sample.m3u8')], check=True)

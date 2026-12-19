@@ -1,6 +1,6 @@
 import Testing
 import Foundation
-@testable import GlideCore
+@testable import ZoetCore
 
 struct ASSDocumentTests {
     private let script = #"""

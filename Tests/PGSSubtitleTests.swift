@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GlideCore
+@testable import ZoetCore
 
 struct PGSSubtitleTests {
     private func be(_ n: Int, _ bytes: Int = 2) -> [UInt8] { (0..<bytes).reversed().map { UInt8((n >> ($0 * 8)) & 255) } }

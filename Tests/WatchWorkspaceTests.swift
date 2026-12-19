@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GlideCore
+@testable import ZoetCore
 
 struct WatchWorkspaceTests {
     private func video(_ id: String) -> Video { Video(id: id, title: "Clip " + id, subtitle: "") }

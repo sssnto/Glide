@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GlideCore
+@testable import ZoetCore
 
 @Suite struct FileSizeSortTests {
     @Test func bothDirectionsUseBytesAndKeepUnknownLastWithStableTies() {

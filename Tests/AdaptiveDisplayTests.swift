@@ -1,7 +1,7 @@
 import Foundation
 import CoreGraphics
 import Testing
-@testable import GlideCore
+@testable import ZoetCore
 
 struct AdaptiveDisplayTests {
     @Test func playerHeaderIgnoresSideStatusRegionOutsideItsBand() {

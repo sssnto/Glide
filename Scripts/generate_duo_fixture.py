@@ -2,7 +2,7 @@
 from pathlib import Path
 import subprocess
 
-root = Path(__file__).resolve().parents[1] / "Glide/Resources"
+root = Path(__file__).resolve().parents[1] / "Zoet/Resources"
 subprocess.run([
     "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-stream_loop", "24",
     "-i", str(root / "demo0.mp4"), "-f", "lavfi", "-i", "sine=frequency=240:sample_rate=44100",

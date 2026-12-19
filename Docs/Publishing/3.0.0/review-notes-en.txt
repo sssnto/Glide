@@ -1,4 +1,4 @@
-Glide is a personal media player for iPhone and iPad. It requires no Glide account. Users supply their own media. The app includes three original demo videos and offers no streaming catalog or subscription.
+Zoet is a personal media player for iPhone and iPad. It requires no Zoet account. Users supply their own media. The app includes three original demo videos and offers no streaming catalog or subscription.
 
 To review without a server or credentials
 

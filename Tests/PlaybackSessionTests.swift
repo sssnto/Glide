@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GlideCore
+@testable import ZoetCore
 
 struct PlaybackSessionTests {
     private func video(_ id: String, remote: Bool = false, offlineOnly: Bool = false) -> Video {

@@ -14,7 +14,7 @@ import urllib.request
 
 ROOT = Path('/tmp/Glide170')
 MEDIA = ROOT / 'Media'
-SOURCE = Path(__file__).resolve().parents[1] / 'Glide/Resources/demo0.mp4'
+SOURCE = Path(__file__).resolve().parents[1] / 'Zoet/Resources/demo0.mp4'
 BASE = 'http://127.0.0.1:8772/emby/'
 AUTH = 'Emby Client="GlideFixture", Device="Mac", DeviceId="glide170-fixture", Version="1.7.0"'
 

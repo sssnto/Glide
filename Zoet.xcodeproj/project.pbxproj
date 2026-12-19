@@ -1,0 +1,1326 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		001EB14EE4B8E0C2DF538487 /* Zoet/Views/SubtitleTranscriptView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5DE949384D4D6039A8EF077 /* Zoet/Views/SubtitleTranscriptView.swift */; };
+		01D8DB8001BED0212F6EEAF0 /* Zoet/Core/OfflineTrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A786AAB3B84C95A0D948BE7 /* Zoet/Core/OfflineTrip.swift */; };
+		0323F52201987A5EAEE37B01 /* Zoet/Core/FileManagement.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB5832F0B1CC78342263E696 /* Zoet/Core/FileManagement.swift */; };
+		05DA19C739F5E3914AED1BAA /* Zoet/Resources/demo0.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = BD7E4CD3C8F5D4559A0CB38A /* Zoet/Resources/demo0.mp4 */; };
+		07ACE4D271FA55E16A5ADEE6 /* Zoet/Core/RotationQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 491FACEF65C26159CBC56260 /* Zoet/Core/RotationQueue.swift */; };
+		09048DB7158BC02410C5C832 /* Zoet/Services/NativePlaybackEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64532CB3A2D61AD50F584514 /* Zoet/Services/NativePlaybackEngine.swift */; };
+		0985974D58797C1B6724B772 /* Zoet/Services/PictureInPicture.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE933493E88C858BF979BEAC /* Zoet/Services/PictureInPicture.swift */; };
+		0B62D756104749E6B0B9A189 /* Zoet/Services/Compatibility/ZoetVLCFrameExtractor.m in Sources */ = {isa = PBXBuildFile; fileRef = CF2BF7B4770C434DAED6EC41 /* Zoet/Services/Compatibility/ZoetVLCFrameExtractor.m */; };
+		0CC1C05472A2E3F52F0BF02F /* Zoet/Core/PlaybackEngineModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93A85A9C49CE440BF41FF3CD /* Zoet/Core/PlaybackEngineModels.swift */; };
+		10B1239B81C15A22903A06D4 /* Zoet/Core/MediaServerAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C86D838514281788097CBC3 /* Zoet/Core/MediaServerAPI.swift */; };
+		11D607998E44ACAAD1DBF2DA /* Zoet/ZoetApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B908DAB7041C39316AEE4BD /* Zoet/ZoetApp.swift */; };
+		11F2457F83D21C8AEF88D0D3 /* CompatibilityQAProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28054353902C7AF13B24B895 /* CompatibilityQAProbe.swift */; };
+		11F9B0A976FE47669A141211 /* Zoet/Services/VideoZoomQAProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11F9B0A976FE47669A141212 /* Zoet/Services/VideoZoomQAProbe.swift */; };
+		1345F58F5E88756504BC1622 /* libiconv.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 4CF947080DD109DE84B25B83 /* libiconv.dylib */; };
+		146C660A5617434A4A61ECC8 /* Zoet/Views/SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C55247B9B5D9A4199B79ED0B /* Zoet/Views/SettingsView.swift */; };
+		16AA7DC0BB00605C5BB6FD6E /* Zoet/Services/WebDAVPresentationQAView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 957BC83083301A3B1FC9C66C /* Zoet/Services/WebDAVPresentationQAView.swift */; };
+		183D0C3352EA5172174EE5AE /* MobileVLCKit.xcframework in Embed Compatibility Framework */ = {isa = PBXBuildFile; fileRef = 56644A1673F13999A040DC55 /* MobileVLCKit.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		1D98D38595BBC4EEAE6298DA /* Zoet/Services/SubtitleStudyQAProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = D32E360E863F0536CDBECDC2 /* Zoet/Services/SubtitleStudyQAProbe.swift */; };
+		1EB40DA046590412E2B1A0B8 /* Zoet/Core/SubtitleAppearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08D2B40487DE07FAB90A4F8C /* Zoet/Core/SubtitleAppearance.swift */; };
+		1F2AA7A144D87DCA298E6CFA /* libxml2.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 8BB542CFEFFFC4DE0F6ADC9E /* libxml2.dylib */; };
+		1FEB8F2EE75759F0D9E53BF6 /* Zoet/Services/Credentials.swift in Sources */ = {isa = PBXBuildFile; fileRef = A83C8CAF5402899506703BAB /* Zoet/Services/Credentials.swift */; };
+		20328AA89B39FFC8F0905A2B /* Zoet/Views/WatchSpotlight.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4665A6C84E41B7B11425724 /* Zoet/Views/WatchSpotlight.swift */; };
+		2527FF87E0700F10E9EBE8D0 /* Zoet/Views/AdaptivePlayerLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 833DFA19D6F321A5B2DDFB04 /* Zoet/Views/AdaptivePlayerLayout.swift */; };
+		260398402950FF21C3068E60 /* Zoet/Core/PlaybackLoop.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A2A9459E7AB74983C258B44 /* Zoet/Core/PlaybackLoop.swift */; };
+		2639C185FDA349DCC2C989DB /* OpenGLES.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 235025B6B2A666E806287784 /* OpenGLES.framework */; };
+		27CD9A3E51181F4397B97AD7 /* Zoet/Views/SubtitleAppearanceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F514B3A7A7C74E964FF8A737 /* Zoet/Views/SubtitleAppearanceView.swift */; };
+		283CAA6E9EE47ED135F24068 /* Zoet/Core/CatalogSort.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BD3F57752F38D9740EB3D1F /* Zoet/Core/CatalogSort.swift */; };
+		288928410B66C925BB65B3CC /* Zoet/Views/PinnedDirectoriesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84BC83AB31913AAE638DBED4 /* Zoet/Views/PinnedDirectoriesView.swift */; };
+		2893CDE8230BCD2734C8B4C8 /* Zoet/Services/FileManagementStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25AEFDDAE3F994F6D46150EF /* Zoet/Services/FileManagementStore.swift */; };
+		296B8A50DE6709091B1B11FF /* Zoet/Resources/ass-style-qa.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 969D8BBB8F0B5FDC8DA6280A /* Zoet/Resources/ass-style-qa.mp4 */; };
+		2E8DB8428B56B3F580361DF9 /* Zoet/Views/ClipLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E67B0ED50C6C6EFE99670AF /* Zoet/Views/ClipLibraryView.swift */; };
+		2FDBB680DAE51FBEC7B2F443 /* Zoet/Views/PrivacySupportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8EFD46C035C87ED6906105A /* Zoet/Views/PrivacySupportView.swift */; };
+		31CF43C57B7B46494C3370AF /* Zoet/Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5D743AFCAC3B97ACF94AE326 /* Zoet/Assets.xcassets */; };
+		3541F95EB48C9FF14512DBC8 /* Zoet/Views/OfflineTripDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C0CB08AF61D8FA03D490CD5 /* Zoet/Views/OfflineTripDetail.swift */; };
+		37D267C8A3A7C38988340174 /* libbz2.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 47644EF292D804B9C9E7608D /* libbz2.dylib */; };
+		39E59B2196F47B27D34BE323 /* Zoet/Core/Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = F54269A2C69007C432784A01 /* Zoet/Core/Models.swift */; };
+		39F1F3AC27AB107042332CC5 /* Zoet/Services/VideoRotationEditorModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCAB91C470811ABB360FB867 /* Zoet/Services/VideoRotationEditorModel.swift */; };
+		3C1C90BE5B598935E740A99B /* ZoetSMBSession.m in Sources */ = {isa = PBXBuildFile; fileRef = 54ADD8770BD0B906BF42EADF /* ZoetSMBSession.m */; };
+		3D86E7D5196CEA58FF1272AC /* Zoet/Core/MediaResponseCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A16A4AD5085FB3B127304A8 /* Zoet/Core/MediaResponseCache.swift */; };
+		3DE0F23B37FA3B890D166539 /* CoreText.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 64314DCA6D6DEE2C7B9BC160 /* CoreText.framework */; };
+		3FD3450FBC863AC25E119A56 /* NetworkBufferQAProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = F630577DCB79FAEB0EEB77EA /* NetworkBufferQAProbe.swift */; };
+		3FF3B1829422FA089A0ACD32 /* Zoet/Services/StreamLinkStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 356FAE94B37014560D15A8AA /* Zoet/Services/StreamLinkStore.swift */; };
+		4081484E5164C5072EBF022B /* Zoet/Services/PlaybackEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5407149FC6A58D1308139B27 /* Zoet/Services/PlaybackEngine.swift */; };
+		41075A007EFE424C971E1954 /* Zoet/Services/WebDAVPlaybackQAProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 128CA4FC76EC4FE0B8B7934E /* Zoet/Services/WebDAVPlaybackQAProbe.swift */; };
+		4145D66F6565EB47C5EC3570 /* Zoet/Services/SubtitleSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 079F549B94A7DA0AB4D7A1A3 /* Zoet/Services/SubtitleSource.swift */; };
+		416CE722C80FFA9C31815B10 /* Zoet/Views/PlayerTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75F24394A9DFC4FE6381222B /* Zoet/Views/PlayerTimeline.swift */; };
+		42DA54F46A80294808323793 /* Zoet/Core/BrowseOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8071E5A04B6688FE96FB4AF /* Zoet/Core/BrowseOptions.swift */; };
+		439009A26E4FEC7E6802A1A3 /* Zoet/Services/PlaybackSkipSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8CB0831D8D39632CEA985A7 /* Zoet/Services/PlaybackSkipSession.swift */; };
+		448DC9A9BA152E7A0932BD51 /* Zoet/Services/SubtitleQAProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05176FFE7E9DA07D0CF55009 /* Zoet/Services/SubtitleQAProbe.swift */; };
+		455A40C19B28A19B09D0D605 /* Zoet/Views/WorkspaceTasksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F6BA1E7CA7B160E28CD8332 /* Zoet/Views/WorkspaceTasksView.swift */; };
+		468FE1FD4E4C44068DD1B60C /* Zoet/Core/JellyfinRotation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AF111FD51C9444FBAAB281E /* Zoet/Core/JellyfinRotation.swift */; };
+		484238C40B721399FD990642 /* Zoet/Services/UnifiedLibraryQAProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4342FE99D422BE14E12D2D0 /* Zoet/Services/UnifiedLibraryQAProbe.swift */; };
+		4C8E5FD96CCDBA8F102EE9C6 /* SubtitleFont-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 90F414C1FE145EFB59AF3B64 /* SubtitleFont-OFL.txt */; };
+		4E0CECF35D56C38B8761AA11 /* Zoet/Services/ScreenRotation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11B8CBBCE96DC9A812E7895D /* Zoet/Services/ScreenRotation.swift */; };
+		4FEB83AF11A3854B742E2544 /* Zoet/Services/WorkspaceTaskFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86D6A724F8092094F711C86D /* Zoet/Services/WorkspaceTaskFeed.swift */; };
+		5043FDBD13DC2BAD8AAB40B9 /* Zoet/Resources/demo1.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 0B9059EDE43C826D2AD77A7A /* Zoet/Resources/demo1.mp4 */; };
+		5109F20014B980031D06F9C3 /* Zoet/Core/SubtitleCue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58C77C8B99663A70DE1C3B9F /* Zoet/Core/SubtitleCue.swift */; };
+		51EFF4D02B6F3B73AB351F71 /* Zoet/Services/DiscoveryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FEFE0851BA4EEF7EA367F3F /* Zoet/Services/DiscoveryStore.swift */; };
+		535777C9514170DA42897C74 /* Zoet/Core/PersonalVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65A46FBF2F727966C1C7F627 /* Zoet/Core/PersonalVideo.swift */; };
+		546AA734E3EC39F6BFCA446E /* Zoet/Core/PlaybackSkip.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD1996DD533565EC6FE82F1C /* Zoet/Core/PlaybackSkip.swift */; };
+		555A2AD739D1A34496C2FF1B /* Zoet/Views/AdaptiveLibraryRoot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C97F708B1EF3AED4A5AE0E1 /* Zoet/Views/AdaptiveLibraryRoot.swift */; };
+		568D1848F2345747F5EEE44C /* Zoet/Core/CatalogSeekRecovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26AD4D980733D54F2500566A /* Zoet/Core/CatalogSeekRecovery.swift */; };
+		5825D39B8CC7F723B1132D26 /* Zoet/Services/PlaybackResource.swift in Sources */ = {isa = PBXBuildFile; fileRef = F04FCC3CB6E5601B3CB1A639 /* Zoet/Services/PlaybackResource.swift */; };
+		5C315F0DB5211C3959202570 /* Zoet/Views/LibraryVideoLabel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C72EFCC1DC6E051662D5B /* Zoet/Views/LibraryVideoLabel.swift */; };
+		5C6F19DC47DBCFC71CDCB4F1 /* VideoToolbox.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 52C2E7A7FBDFD9946413E19D /* VideoToolbox.framework */; };
+		5E457ADD6E5F01F91F48A2AA /* Zoet/Views/TrackChoicesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D102E8F72AECB9B626CCD86 /* Zoet/Views/TrackChoicesView.swift */; };
+		5F3BE71AFAB7A64E20EEE93D /* Zoet/Services/DualSubtitleQAProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB33A96D716C68716F195046 /* Zoet/Services/DualSubtitleQAProbe.swift */; };
+		6438C121B9F7430290488389 /* Zoet/Services/WebDAVArtworkQAProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB3060D8490B4211B948F1EB /* Zoet/Services/WebDAVArtworkQAProbe.swift */; };
+		650EED148E88CA80946AD7EC /* Zoet/Core/FontNameTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD271B9DC1B40CAA718F3162 /* Zoet/Core/FontNameTable.swift */; };
+		67505334AC52DD518062605F /* Zoet/Views/ClipEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8578B6522F09556CEB28A9D3 /* Zoet/Views/ClipEditorView.swift */; };
+		6D87F9238313606183F47A3A /* Zoet/Views/StreamLinksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2FE06C707AB24F3C8A03CDE /* Zoet/Views/StreamLinksView.swift */; };
+		6E515E350ECDF3E869267AFB /* Zoet/Views/OfflineTripComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0F29A47BEA2D8EDEE3FE172 /* Zoet/Views/OfflineTripComposer.swift */; };
+		6EA3A554DCE34F78378A984A /* Zoet/Views/VideoNavigationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58C7FC486F289745F920B5F8 /* Zoet/Views/VideoNavigationView.swift */; };
+		704FF95E6F189D12B1F986CE /* Zoet/Core/MediaSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = CABA9B5823F0CE81B0C5E27C /* Zoet/Core/MediaSource.swift */; };
+		723FE6665816622EB2179E30 /* Zoet/Core/OfflineMediaFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DC596BA4F074EC994F8F463 /* Zoet/Core/OfflineMediaFiles.swift */; };
+		74C756E791E49377BFA70714 /* Zoet/Services/UnifiedLibraryService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39B9B9587816B4D5C2281143 /* Zoet/Services/UnifiedLibraryService.swift */; };
+		7593F55A05AB3BDE5209FCB6 /* Zoet/Services/LocalMediaStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC9C72AE1007282F39FA9F02 /* Zoet/Services/LocalMediaStore.swift */; };
+		77FD8FE7135D49AA8B7B7680 /* Zoet/Services/JellyfinRotationClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 655EFEA55B504D3FBDF1C8E6 /* Zoet/Services/JellyfinRotationClient.swift */; };
+		7C25D5E502CCC338F9F9BEF4 /* Zoet/Core/PlaybackIntelligence.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D33B6DF4B5238A7D4381196 /* Zoet/Core/PlaybackIntelligence.swift */; };
+		7E6F03B313155F4748F1F27A /* Zoet/Core/ContinuousWatching.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B1A500BCE7880D315C366A /* Zoet/Core/ContinuousWatching.swift */; };
+		7ECA85A969AF5C0C05BCDCD5 /* Zoet/Views/Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D45204B4F2C39A229C8F2C4 /* Zoet/Views/Theme.swift */; };
+		7F9519955CE50C96A000EB2E /* Zoet/Services/MomentStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D21E3B7D9C3D002246E6F9AC /* Zoet/Services/MomentStore.swift */; };
+		80E700300B7EE6FE6DED52D9 /* Zoet/Views/TimePickView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98140E758C294A8C0F537871 /* Zoet/Views/TimePickView.swift */; };
+		81807138C71C40B53B2D249A /* Zoet/Services/ClipStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65142DEADA8A3665F22933FE /* Zoet/Services/ClipStore.swift */; };
+		8695E11C49950A9072F716C3 /* libc++.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = B732AF34D0005A8433337690 /* libc++.dylib */; };
+		86FEAEB217E4FAB9639C5EBC /* Zoet/Core/StreamLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FDCD04F4148E3D10837A02E /* Zoet/Core/StreamLink.swift */; };
+		873110B72D3B1946CAAFFBF2 /* Zoet/Services/SubtitleSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 493E6526664CEAEE663E52B3 /* Zoet/Services/SubtitleSession.swift */; };
+		88EB11E1C3A3A2E1EBE23B15 /* Zoet/Services/PlaybackPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1CD7D3E610F1423AA6DF331 /* Zoet/Services/PlaybackPreferences.swift */; };
+		B281727118242C8B8957CE6B /* Zoet/Views/CatalogBrowserBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB69A8DD11567F532D9DBC1B /* Zoet/Views/CatalogBrowserBar.swift */; };
+		89A001E7E8964E5E80A2B05C /* Zoet/Views/CatalogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84E64E4554E3A4F3B9BCE64D /* Zoet/Views/CatalogView.swift */; };
+		89CE92216022821CF74E8761 /* Zoet/Core/WatchWorkspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EF650CCB1E182D47C59FF26 /* Zoet/Core/WatchWorkspace.swift */; };
+		91CFBAD1BA8FA689843C8EF8 /* Zoet/Core/MediaBatchSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55F5DCAA64B88963C4D50011 /* Zoet/Core/MediaBatchSelection.swift */; };
+		8AD3D208A88B5D1E6AE3CFCC /* MobileVLCKit.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 56644A1673F13999A040DC55 /* MobileVLCKit.xcframework */; };
+		8D2A4797B46F415993B48790 /* Zoet/Services/Compatibility/WebDAVPlaybackBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 621891529D5048E69DB43717 /* Zoet/Services/Compatibility/WebDAVPlaybackBridge.swift */; };
+		8E486767F2CFA5E821D7ECF8 /* Zoet/Core/SubtitleMemoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 036FDFF7F7DE0B692A6D5596 /* Zoet/Core/SubtitleMemoryStore.swift */; };
+		8F69D2603037B23E80BB9FA3 /* UITests/ZoetUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DDE1B02B46FB05CF1955EC0 /* UITests/ZoetUITests.swift */; };
+		90BDB2F179273646ACCB4885 /* Zoet/Resources/demo2.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = FFA273B3ABF5DC56145F3E64 /* Zoet/Resources/demo2.mp4 */; };
+		91BE4F4A823D6393DD2014C5 /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FF8E6D20FD06A3A72D136772 /* Security.framework */; };
+		92218786482824D018E47683 /* Zoet/Services/MediaCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2DC07DC259F668E7E0F8E3B /* Zoet/Services/MediaCache.swift */; };
+		9265D4ED14AC7322E66B195B /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = ECE84C0ABAB532857602D5A5 /* QuartzCore.framework */; };
+		93A0A263887FD8EA0E797229 /* Zoet/Core/VideoFileRotation.swift in Sources */ = {isa = PBXBuildFile; fileRef = B037C9E38F0B542C8467E173 /* Zoet/Core/VideoFileRotation.swift */; };
+		9A409414E211E0C86D996595 /* Zoet/Core/AdaptiveDisplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 921CF421FB49E2733F6C0772 /* Zoet/Core/AdaptiveDisplay.swift */; };
+		9C94B721AB3E3847F3C99E91 /* Zoet/Services/OfflineTripStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13076C6AB0AEE820796A9228 /* Zoet/Services/OfflineTripStore.swift */; };
+		9DB7A9D2FC06E77EBBBBA835 /* Zoet/Views/ASSCanvasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2C2E6B8A0A715D2E15B058B /* Zoet/Views/ASSCanvasView.swift */; };
+		9E4E21EEBA0142667775F2D7 /* Zoet/Services/VideoNavigationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E2E8DBEBE9C0224C15DE393 /* Zoet/Services/VideoNavigationService.swift */; };
+		9EE1DD75580A8224389174AE /* Zoet/Core/PlaybackQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FC087321279EC7E3A60B4DE /* Zoet/Core/PlaybackQueue.swift */; };
+		AE7C547F8237B681939C232A /* Zoet/Core/PlaybackSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 168FD7BB298449AB92FF0F62 /* Zoet/Core/PlaybackSession.swift */; };
+		03E4F9C639177CD8C69BFC22 /* Zoet/Core/PlaybackConnectivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87B292F2B459072A8ED27FD6 /* Zoet/Core/PlaybackConnectivity.swift */; };
+		42799208EAAD582CF80948BE /* Zoet/Views/DualAnglePlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F27A0C6004B0E3CEBAAF606E /* Zoet/Views/DualAnglePlayer.swift */; };
+		4D0DD093805CE03FB3E0F40B /* Zoet/Services/DualAngleSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F096CE2388A1051E6EF4164 /* Zoet/Services/DualAngleSession.swift */; };
+		CBF7DF08BD52151DA2B5AE8C /* Zoet/Core/DualAngleTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DE8C0133B5E935DF591A98B /* Zoet/Core/DualAngleTimeline.swift */; };
+		A0956CDB6F804CC76031AD7A /* Zoet/Services/DiscoveryQAProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC24CD223803ED1D7D28A079 /* Zoet/Services/DiscoveryQAProbe.swift */; };
+		A1233C0338B410050F131B8B /* Zoet/Core/UnifiedLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50AAA6B7AFDF8585C360BE6B /* Zoet/Core/UnifiedLibrary.swift */; };
+		A12EFED512AAB7388CC21001 /* Zoet/Core/PlaybackWarmupPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A12EFED512AAB7388CC21002 /* Zoet/Core/PlaybackWarmupPolicy.swift */; };
+		A1A62AD09712495696945EE7 /* Zoet/Services/JellyfinRotationQAView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A74BA1D3702443C9AAFA643 /* Zoet/Services/JellyfinRotationQAView.swift */; };
+		A3CB12EF25359B59043B8CD5 /* Zoet/Views/RotationQueueView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E77FBC3AE2F6F2E8FBA6F27 /* Zoet/Views/RotationQueueView.swift */; };
+		71A950410F49FED5DC56A70B /* Zoet/Views/MediaSelectionBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8382522E286C28302D137650 /* Zoet/Views/MediaSelectionBar.swift */; };
+		A52D5E31B3DB2CD112FCB292 /* Zoet/Services/DuoQAView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31700EA42FD20545C4C05F47 /* Zoet/Services/DuoQAView.swift */; };
+		A5E685A2AB26968D8022BB16 /* AudioToolbox.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D03BEAE5ACD60F6CFADAAA6A /* AudioToolbox.framework */; };
+		A6A9A259AE67C00AA9FE5991 /* Zoet/Views/SourcesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3D6FB927E870567722BA7C0 /* Zoet/Views/SourcesView.swift */; };
+		A7701698EEC2284F721FD918 /* Zoet/Views/VideoSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42C40950ADADA7B2EC22DB02 /* Zoet/Views/VideoSurface.swift */; };
+		A7E849131550C412B50FE53A /* CoreMedia.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8958270854BF87913AA57B8E /* CoreMedia.framework */; };
+		A803F7F238684ED089E64704 /* Zoet/Core/WebDAVPlaybackPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EFCF7D1E8F44E178AE9BBFA /* Zoet/Core/WebDAVPlaybackPolicy.swift */; };
+		A8648B794352772B4DD4CA9D /* Zoet/Views/PlayerRotationControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = A38264E075FA47EF82A98505 /* Zoet/Views/PlayerRotationControls.swift */; };
+		AD876672B6EBE3E49DF76BDF /* Zoet/Core/LibrarySnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0637B8D9A96B7038E2000AC2 /* Zoet/Core/LibrarySnapshot.swift */; };
+		ADC072E913FFFF10EC069361 /* ThirdPartyNotices.txt in Resources */ = {isa = PBXBuildFile; fileRef = 54462BBD2835B7BE827242CB /* ThirdPartyNotices.txt */; };
+		AE4241E2AED11761E30C555B /* SMBQAProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60C39305EC24C40FE29E74A5 /* SMBQAProbe.swift */; };
+		AE504CAB1649F3534C7E743A /* Zoet/Views/FileManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 595480A9816F3C0068591993 /* Zoet/Views/FileManagementView.swift */; };
+		AFFD9441FFA2E88D47533AF3 /* Zoet/Views/DiscoveryScopePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FC2A239C69C5741F312147B /* Zoet/Views/DiscoveryScopePicker.swift */; };
+		B2786421E0C0DE57D1AB8D31 /* Zoet/Core/ViewingDiscovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 517A35591EA2533C52569E87 /* Zoet/Core/ViewingDiscovery.swift */; };
+		B3A27E7804C193FD546ED34F /* Zoet/Core/VideoNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4142F531DF98AB5FB5033558 /* Zoet/Core/VideoNavigation.swift */; };
+		B935CAA552CE93C03DB41AB4 /* Zoet/Services/DownloadStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33D56677C14AD04DA50C0819 /* Zoet/Services/DownloadStore.swift */; };
+		BBA45E6D72553C016D65FE05 /* SMBReadStall.swift in Sources */ = {isa = PBXBuildFile; fileRef = F66C3250866969C84823C319 /* SMBReadStall.swift */; };
+		BBCC2D5B36F122FD6D32C910 /* Zoet/Views/MomentLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12C3E2E65F5C40120E6F8210 /* Zoet/Views/MomentLibraryView.swift */; };
+		BC785C9D37473F02CD258FD2 /* Zoet/Views/TimelinePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7AC315EF2D2E4F80B3E4E25 /* Zoet/Views/TimelinePreview.swift */; };
+		BEC22994B25EAE002C91E353 /* Zoet/Views/DownloadsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 523D1112864C447E05FDE029 /* Zoet/Views/DownloadsView.swift */; };
+		BEC9895E7CD59401433424F9 /* Zoet/Views/LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD1615754FB7D1A905E5BFAA /* Zoet/Views/LibraryView.swift */; };
+		C9F6941646377A7FE009CDE8 /* Zoet/Views/LibraryNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 072FDB076CB85525326A7205 /* Zoet/Views/LibraryNavigation.swift */; };
+		C06FA6D1EF7B50D89D4ECC20 /* Zoet/Services/AuthenticatedAsset.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2582C0EE99F293CECA7AB18C /* Zoet/Services/AuthenticatedAsset.swift */; };
+		C12EE787B7B145F5DBDC36FC /* Zoet/Views/UnifiedLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44DBE171A00E58D4DA7A211E /* Zoet/Views/UnifiedLibraryView.swift */; };
+		C174BDBD887C5BE98CFFF6F7 /* Zoet/Services/ASSSubtitle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E4F059F310EC257E0166B46 /* Zoet/Services/ASSSubtitle.swift */; };
+		C31DE7FFCD81A1D4368C8059 /* Zoet/Services/RotationQueueStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4029843D367E8EFDE151107F /* Zoet/Services/RotationQueueStore.swift */; };
+		C81521F0C6B01E2DE2628B69 /* Zoet/Views/PlaybackLoopView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84F0194F26D3F54AB3867F78 /* Zoet/Views/PlaybackLoopView.swift */; };
+		C8515E40CF39D36160192C8E /* Zoet/Views/VideoRotationEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DC3C296F78DF591C55D4ECB /* Zoet/Views/VideoRotationEditor.swift */; };
+		C8AE4C66103AC2FEC81A3A68 /* Zoet/Views/PlaybackSkipSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02907019139C9F442D2BF3E4 /* Zoet/Views/PlaybackSkipSettings.swift */; };
+		CB48D750F431066D531B9088 /* Zoet/Services/PlaybackController.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB2AE59A6ADF34DE1845D365 /* Zoet/Services/PlaybackController.swift */; };
+		CBD429B7C8BD1250FBCC60AA /* SMBSourceProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4665AB89034C1BBB2E25089 /* SMBSourceProvider.swift */; };
+		CD63F28388C5702BE490BA12 /* Zoet/Views/PersonalLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39B02A04C19ABBC7B4524A72 /* Zoet/Views/PersonalLibraryView.swift */; };
+		CD6D3CAF0E44E1FEEAE9A005 /* Zoet/Core/SubtitleSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30230B9E6C583036C1225360 /* Zoet/Core/SubtitleSelection.swift */; };
+		CDB5596C892C1E47E59DEEF7 /* Zoet/Services/WebDAVArtwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0C2E24B73CEB2ADE9C82D6C /* Zoet/Services/WebDAVArtwork.swift */; };
+		CE34B41682D40809203F0D73 /* SubtitleFonts in Resources */ = {isa = PBXBuildFile; fileRef = B42A0AE3194A9749376D481C /* SubtitleFonts */; };
+		CEF650271C8F4C25A3CD5818 /* Zoet/Services/PlaybackAudioSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E63C50C803DDF54551C9780 /* Zoet/Services/PlaybackAudioSession.swift */; };
+		CFB4E38963027EA6AC57587C /* Zoet/Views/SubtitleControlsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C6740FFD6DA44868889CB66 /* Zoet/Views/SubtitleControlsView.swift */; };
+		D0F03F881DBA0E00A2A6E674 /* Zoet/Services/PlaybackWarmup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87BCC9908235A8E6EC280D82 /* Zoet/Services/PlaybackWarmup.swift */; };
+		D15E48D90E27B54FBE6564D4 /* Zoet/Views/PersonMediaView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B0FF3A2D2ECA8A545CF0E78 /* Zoet/Views/PersonMediaView.swift */; };
+		D26F4D10FDE813900DD1CBCB /* Zoet/Core/PGSSubtitle.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBE9D86841EC3708EE367AEB /* Zoet/Core/PGSSubtitle.swift */; };
+		D2A71CDBA3666AF2D323EC98 /* Zoet/Services/VideoNavigationQAProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE4EBC183219CC1C98AD64EE /* Zoet/Services/VideoNavigationQAProbe.swift */; };
+		D37EC1A72E4707AA5A6A5E14 /* Zoet/Core/DirectoryListingCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFBDE6865697B6230CD97FD5 /* Zoet/Core/DirectoryListingCache.swift */; };
+		D3B35C090E10BACF7D7A0183 /* Zoet/Core/RemoteVideoRotation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73E9FBF7CE369307A4454574 /* Zoet/Core/RemoteVideoRotation.swift */; };
+		D40D02D8E5E68925BF157B1E /* Zoet/Views/DiscoveryHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33F063B61232C6F2F85FEA6D /* Zoet/Views/DiscoveryHomeView.swift */; };
+		D49DE395CA1F94F917F43239 /* Zoet/Views/PlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 030955A1AB8E9CA1DFF2BC87 /* Zoet/Views/PlayerView.swift */; };
+		F3C259FAB35B5C5409F1DAD7 /* Zoet/Views/PlayerChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF94C9B08243D73FCF09790E /* Zoet/Views/PlayerChrome.swift */; };
+		D57B64FBB236BEA18EFC1CE3 /* Zoet/Views/AdaptiveMediaLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97B16F54238F9DFC07DC0C36 /* Zoet/Views/AdaptiveMediaLayout.swift */; };
+		D65087B42A8A095010C34A97 /* Zoet/Core/RecoverableStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7990C85CE4E4738632EDEA0 /* Zoet/Core/RecoverableStore.swift */; };
+		D67656447D030469E5F731EA /* libz.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 30466806FCF4FEAC0A80D9DF /* libz.dylib */; };
+		D6DB4A65C3B142D789D40560 /* Zoet/Core/ArtworkWorkGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20206F38B84549A5A0E2896D /* Zoet/Core/ArtworkWorkGate.swift */; };
+		DBB32032A4CB496AFF5CB8BB /* Zoet/Services/OfflineTripQAProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AFF8069AAD29F6DD70966EF /* Zoet/Services/OfflineTripQAProbe.swift */; };
+		DC545E4B5165C5856836010C /* CFNetwork.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A2DF8957C42441FF79A730CA /* CFNetwork.framework */; };
+		DD0E08A2983E5FB653DA26D3 /* Zoet/Services/Compatibility/ZoetASSRenderer.m in Sources */ = {isa = PBXBuildFile; fileRef = 8DB240CFD8801AF57C1A3C72 /* Zoet/Services/Compatibility/ZoetASSRenderer.m */; };
+		E3BAEDD37132078D91530F5A /* Zoet/Services/LinkSkipQAProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60FD3DE3B1A797E56E57348A /* Zoet/Services/LinkSkipQAProbe.swift */; };
+		E4125B5A3698C255F1E41358 /* MobileVLCKit-LGPL-2.1.txt in Resources */ = {isa = PBXBuildFile; fileRef = BC8AC34052D41B5AF07DBFA4 /* MobileVLCKit-LGPL-2.1.txt */; };
+		E4E84F52D831F1CF6FD89B13 /* Zoet/Core/WebDAVMediaPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CC783128E47684B3DBAEA1A /* Zoet/Core/WebDAVMediaPresentation.swift */; };
+		E58219AC246F4BFBAC0BB563 /* Zoet/Services/JellyfinRotationRecoveryProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CE6EE1DB1114D88A25096EF /* Zoet/Services/JellyfinRotationRecoveryProbe.swift */; };
+		E65B30A88A66B30A96CACF65 /* SMBSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64A0151F7EA30FAC25998048 /* SMBSource.swift */; };
+		E6EF2B134244EE6A79725771 /* Zoet/Resources/duo-continuity.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = D6C4B67B22DA8032DDDBB391 /* Zoet/Resources/duo-continuity.mp4 */; };
+		E74165D24EFEED2519EEBBC8 /* Zoet/Views/WorkspaceComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3B161CFC7886E7FF52F418A /* Zoet/Views/WorkspaceComponents.swift */; };
+		2AB1A2806A96751ECB9906DC /* Zoet/Services/MediaCleanupService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2554250A8BDC88D0AB61AD2 /* Zoet/Services/MediaCleanupService.swift */; };
+		4CA20039D2AAE227EDABB674 /* Zoet/Views/MediaCleanupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8E5A60C3029FAC5251984AC /* Zoet/Views/MediaCleanupView.swift */; };
+		D776A7760BB22C90FC2A1E8A /* Zoet/Core/MediaCleanup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 291CB9EE0EFFE8F9CE47C2A4 /* Zoet/Core/MediaCleanup.swift */; };
+		E7813E9B03A849C6A2E1F004 /* Zoet/Views/EpisodePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7813E9B03A849C6A2E1F003 /* Zoet/Views/EpisodePickerView.swift */; };
+		EA39442CFC0047DC9AD726B0 /* Zoet/Services/MediaClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC19A9EB591ABBA8F31195AD /* Zoet/Services/MediaClient.swift */; };
+		EA6709B34E3E0EF27E786F47 /* VLCClockPlayer.m in Sources */ = {isa = PBXBuildFile; fileRef = 77FCD7DAF096E7F3CB0F1155 /* VLCClockPlayer.m */; };
+		EAC86F7B06D235469D144723 /* Zoet/Core/PlaybackQuality.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E2F874F747C20BE1346622D /* Zoet/Core/PlaybackQuality.swift */; };
+		EB844306016153945D7612EC /* Zoet/Services/SourceProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DCE04BBC021C3AF2FFB868E /* Zoet/Services/SourceProvider.swift */; };
+		EDF1950F996B027BD249D172 /* Zoet/Resources/PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 4DFFD94745173472A3ADFAE9 /* Zoet/Resources/PrivacyInfo.xcprivacy */; };
+		EE6A77C8AC4607C5E8E0F120 /* Zoet/Services/EmbyQAProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F2A144B2BC32E73D9F76135 /* Zoet/Services/EmbyQAProbe.swift */; };
+		EFC591199F119273718EF848 /* Zoet/Core/MediaClip.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCA85C9F83062760EB37D6E4 /* Zoet/Core/MediaClip.swift */; };
+		F659E3682F9B49E68C6FE2A1 /* Zoet/Core/CatalogMedia.swift in Sources */ = {isa = PBXBuildFile; fileRef = E66DE99BCFE045DAE13E6681 /* Zoet/Core/CatalogMedia.swift */; };
+		F6B35DCE242EAE4871EA4946 /* Zoet/Services/ClipQAProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53DC1E75C16C6DEFB0D793F8 /* Zoet/Services/ClipQAProbe.swift */; };
+		F74DAB5EC81BF1DB894DBDB1 /* Zoet/Services/JellyfinPlaybackQAProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4B1CCD4DAFE6DAF9C89D69D /* Zoet/Services/JellyfinPlaybackQAProbe.swift */; };
+		F76B830C165A328AD692732E /* Zoet/Services/DirectoryCacheQAProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3479A8E1AB4DA6BA3019242 /* Zoet/Services/DirectoryCacheQAProbe.swift */; };
+		F777D2255E8390C11B19DBE0 /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 246C6B4FCE7443E743C616B8 /* CoreGraphics.framework */; };
+		F9558C9B61D2543C5CFFA37D /* Zoet/Core/ASSDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BE26692979EE237676264CE /* Zoet/Core/ASSDocument.swift */; };
+		F9B8B81F8B8FCD6DC72F5169 /* Zoet/Services/OfflineCompanions.swift in Sources */ = {isa = PBXBuildFile; fileRef = D307A812F9A64847A3124FFC /* Zoet/Services/OfflineCompanions.swift */; };
+		FA095C44269BD2F2609671B9 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C057559DFD19359FDE1825DE /* AVFoundation.framework */; };
+		FAE9473FEB1C87C74777A591 /* CompatibilityPlaybackUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 868273FA437CFEE6EB024D46 /* CompatibilityPlaybackUITests.swift */; };
+		FBA1B26D75CE842237C68813 /* Zoet/LibraryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6432BC37CF1E1EF0AA928233 /* Zoet/LibraryStore.swift */; };
+		FE003E5979B7BCA3D14D73AF /* VLCPlaybackEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4EA6C89E33380A6C2855E1D /* VLCPlaybackEngine.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		D799BAE6088A90139B415FCC /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 0E8A3AD980EC179856012B7E;
+			remoteInfo = Zoet;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		8BB5A0DA6437C043F49E3A9F /* Embed Compatibility Framework */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				183D0C3352EA5172174EE5AE /* MobileVLCKit.xcframework in Embed Compatibility Framework */,
+			);
+			name = "Embed Compatibility Framework";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		02907019139C9F442D2BF3E4 /* Zoet/Views/PlaybackSkipSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/PlaybackSkipSettings.swift; sourceTree = SOURCE_ROOT; };
+		030955A1AB8E9CA1DFF2BC87 /* Zoet/Views/PlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/PlayerView.swift; sourceTree = SOURCE_ROOT; };
+		AF94C9B08243D73FCF09790E /* Zoet/Views/PlayerChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/PlayerChrome.swift; sourceTree = SOURCE_ROOT; };
+		036FDFF7F7DE0B692A6D5596 /* Zoet/Core/SubtitleMemoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/SubtitleMemoryStore.swift; sourceTree = SOURCE_ROOT; };
+		05176FFE7E9DA07D0CF55009 /* Zoet/Services/SubtitleQAProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/SubtitleQAProbe.swift; sourceTree = SOURCE_ROOT; };
+		0637B8D9A96B7038E2000AC2 /* Zoet/Core/LibrarySnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/LibrarySnapshot.swift; sourceTree = SOURCE_ROOT; };
+		079F549B94A7DA0AB4D7A1A3 /* Zoet/Services/SubtitleSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/SubtitleSource.swift; sourceTree = SOURCE_ROOT; };
+		08D2B40487DE07FAB90A4F8C /* Zoet/Core/SubtitleAppearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/SubtitleAppearance.swift; sourceTree = SOURCE_ROOT; };
+		0AF111FD51C9444FBAAB281E /* Zoet/Core/JellyfinRotation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/JellyfinRotation.swift; sourceTree = SOURCE_ROOT; };
+		0B9059EDE43C826D2AD77A7A /* Zoet/Resources/demo1.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Zoet/Resources/demo1.mp4; sourceTree = SOURCE_ROOT; };
+		0BE26692979EE237676264CE /* Zoet/Core/ASSDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/ASSDocument.swift; sourceTree = SOURCE_ROOT; };
+		0C0CB08AF61D8FA03D490CD5 /* Zoet/Views/OfflineTripDetail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/OfflineTripDetail.swift; sourceTree = SOURCE_ROOT; };
+		0D33B6DF4B5238A7D4381196 /* Zoet/Core/PlaybackIntelligence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/PlaybackIntelligence.swift; sourceTree = SOURCE_ROOT; };
+		0E2F874F747C20BE1346622D /* Zoet/Core/PlaybackQuality.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/PlaybackQuality.swift; sourceTree = SOURCE_ROOT; };
+		0E4F059F310EC257E0166B46 /* Zoet/Services/ASSSubtitle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/ASSSubtitle.swift; sourceTree = SOURCE_ROOT; };
+		11B8CBBCE96DC9A812E7895D /* Zoet/Services/ScreenRotation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/ScreenRotation.swift; sourceTree = SOURCE_ROOT; };
+		11F9B0A976FE47669A141212 /* Zoet/Services/VideoZoomQAProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/VideoZoomQAProbe.swift; sourceTree = SOURCE_ROOT; };
+		128CA4FC76EC4FE0B8B7934E /* Zoet/Services/WebDAVPlaybackQAProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/WebDAVPlaybackQAProbe.swift; sourceTree = SOURCE_ROOT; };
+		12C3E2E65F5C40120E6F8210 /* Zoet/Views/MomentLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/MomentLibraryView.swift; sourceTree = SOURCE_ROOT; };
+		13076C6AB0AEE820796A9228 /* Zoet/Services/OfflineTripStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/OfflineTripStore.swift; sourceTree = SOURCE_ROOT; };
+		1EFCF7D1E8F44E178AE9BBFA /* Zoet/Core/WebDAVPlaybackPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/WebDAVPlaybackPolicy.swift; sourceTree = SOURCE_ROOT; };
+		1FEFE0851BA4EEF7EA367F3F /* Zoet/Services/DiscoveryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/DiscoveryStore.swift; sourceTree = "<group>"; };
+		20206F38B84549A5A0E2896D /* Zoet/Core/ArtworkWorkGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/ArtworkWorkGate.swift; sourceTree = SOURCE_ROOT; };
+		235025B6B2A666E806287784 /* OpenGLES.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = OpenGLES.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/OpenGLES.framework; sourceTree = DEVELOPER_DIR; };
+		246C6B4FCE7443E743C616B8 /* CoreGraphics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreGraphics.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/CoreGraphics.framework; sourceTree = DEVELOPER_DIR; };
+		2582C0EE99F293CECA7AB18C /* Zoet/Services/AuthenticatedAsset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/AuthenticatedAsset.swift; sourceTree = SOURCE_ROOT; };
+		25AEFDDAE3F994F6D46150EF /* Zoet/Services/FileManagementStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/FileManagementStore.swift; sourceTree = "<group>"; };
+		26AD4D980733D54F2500566A /* Zoet/Core/CatalogSeekRecovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/CatalogSeekRecovery.swift; sourceTree = SOURCE_ROOT; };
+		28054353902C7AF13B24B895 /* CompatibilityQAProbe.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = CompatibilityQAProbe.swift; path = Zoet/Services/Compatibility/CompatibilityQAProbe.swift; sourceTree = "<group>"; };
+		2D102E8F72AECB9B626CCD86 /* Zoet/Views/TrackChoicesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/TrackChoicesView.swift; sourceTree = SOURCE_ROOT; };
+		2DC3C296F78DF591C55D4ECB /* Zoet/Views/VideoRotationEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/VideoRotationEditor.swift; sourceTree = SOURCE_ROOT; };
+		2FC2A239C69C5741F312147B /* Zoet/Views/DiscoveryScopePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/DiscoveryScopePicker.swift; sourceTree = "<group>"; };
+		30230B9E6C583036C1225360 /* Zoet/Core/SubtitleSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/SubtitleSelection.swift; sourceTree = SOURCE_ROOT; };
+		30466806FCF4FEAC0A80D9DF /* libz.dylib */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = "compiled.mach-o.dylib"; name = libz.dylib; path = usr/lib/libz.dylib; sourceTree = SDKROOT; };
+		31700EA42FD20545C4C05F47 /* Zoet/Services/DuoQAView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/DuoQAView.swift; sourceTree = SOURCE_ROOT; };
+		33D56677C14AD04DA50C0819 /* Zoet/Services/DownloadStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/DownloadStore.swift; sourceTree = SOURCE_ROOT; };
+		33F063B61232C6F2F85FEA6D /* Zoet/Views/DiscoveryHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/DiscoveryHomeView.swift; sourceTree = "<group>"; };
+		356FAE94B37014560D15A8AA /* Zoet/Services/StreamLinkStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/StreamLinkStore.swift; sourceTree = SOURCE_ROOT; };
+		38A007151ABE87CC01A5B6E9 /* Zoet.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = Zoet.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		39B02A04C19ABBC7B4524A72 /* Zoet/Views/PersonalLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/PersonalLibraryView.swift; sourceTree = SOURCE_ROOT; };
+		39B9B9587816B4D5C2281143 /* Zoet/Services/UnifiedLibraryService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/UnifiedLibraryService.swift; sourceTree = SOURCE_ROOT; };
+		3A786AAB3B84C95A0D948BE7 /* Zoet/Core/OfflineTrip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/OfflineTrip.swift; sourceTree = SOURCE_ROOT; };
+		3C6740FFD6DA44868889CB66 /* Zoet/Views/SubtitleControlsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/SubtitleControlsView.swift; sourceTree = SOURCE_ROOT; };
+		3C86D838514281788097CBC3 /* Zoet/Core/MediaServerAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/MediaServerAPI.swift; sourceTree = SOURCE_ROOT; };
+		3CE6EE1DB1114D88A25096EF /* Zoet/Services/JellyfinRotationRecoveryProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/JellyfinRotationRecoveryProbe.swift; sourceTree = SOURCE_ROOT; };
+		4029843D367E8EFDE151107F /* Zoet/Services/RotationQueueStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/RotationQueueStore.swift; sourceTree = "<group>"; };
+		4142F531DF98AB5FB5033558 /* Zoet/Core/VideoNavigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/VideoNavigation.swift; sourceTree = SOURCE_ROOT; };
+		42C40950ADADA7B2EC22DB02 /* Zoet/Views/VideoSurface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/VideoSurface.swift; sourceTree = SOURCE_ROOT; };
+		44DBE171A00E58D4DA7A211E /* Zoet/Views/UnifiedLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/UnifiedLibraryView.swift; sourceTree = SOURCE_ROOT; };
+		47644EF292D804B9C9E7608D /* libbz2.dylib */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = "compiled.mach-o.dylib"; name = libbz2.dylib; path = usr/lib/libbz2.dylib; sourceTree = SDKROOT; };
+		491FACEF65C26159CBC56260 /* Zoet/Core/RotationQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/RotationQueue.swift; sourceTree = "<group>"; };
+		493E6526664CEAEE663E52B3 /* Zoet/Services/SubtitleSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/SubtitleSession.swift; sourceTree = SOURCE_ROOT; };
+		4CF947080DD109DE84B25B83 /* libiconv.dylib */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = "compiled.mach-o.dylib"; name = libiconv.dylib; path = usr/lib/libiconv.dylib; sourceTree = SDKROOT; };
+		4DDE1B02B46FB05CF1955EC0 /* UITests/ZoetUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITests/ZoetUITests.swift; sourceTree = SOURCE_ROOT; };
+		4DFFD94745173472A3ADFAE9 /* Zoet/Resources/PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = Zoet/Resources/PrivacyInfo.xcprivacy; sourceTree = SOURCE_ROOT; };
+		4E67B0ED50C6C6EFE99670AF /* Zoet/Views/ClipLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/ClipLibraryView.swift; sourceTree = SOURCE_ROOT; };
+		4E77FBC3AE2F6F2E8FBA6F27 /* Zoet/Views/RotationQueueView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/RotationQueueView.swift; sourceTree = "<group>"; };
+		8382522E286C28302D137650 /* Zoet/Views/MediaSelectionBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/MediaSelectionBar.swift; sourceTree = "<group>"; };
+		4EF650CCB1E182D47C59FF26 /* Zoet/Core/WatchWorkspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/WatchWorkspace.swift; sourceTree = SOURCE_ROOT; };
+		55F5DCAA64B88963C4D50011 /* Zoet/Core/MediaBatchSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/MediaBatchSelection.swift; sourceTree = SOURCE_ROOT; };
+		50AAA6B7AFDF8585C360BE6B /* Zoet/Core/UnifiedLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/UnifiedLibrary.swift; sourceTree = SOURCE_ROOT; };
+		517A35591EA2533C52569E87 /* Zoet/Core/ViewingDiscovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/ViewingDiscovery.swift; sourceTree = "<group>"; };
+		51AD4671C03D4B839392999D /* Zoet/Services/Compatibility/ZoetVLCFrameExtractor.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Zoet/Services/Compatibility/ZoetVLCFrameExtractor.h; sourceTree = SOURCE_ROOT; };
+		523D1112864C447E05FDE029 /* Zoet/Views/DownloadsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/DownloadsView.swift; sourceTree = SOURCE_ROOT; };
+		52C2E7A7FBDFD9946413E19D /* VideoToolbox.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = VideoToolbox.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/VideoToolbox.framework; sourceTree = DEVELOPER_DIR; };
+		53DC1E75C16C6DEFB0D793F8 /* Zoet/Services/ClipQAProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/ClipQAProbe.swift; sourceTree = SOURCE_ROOT; };
+		5407149FC6A58D1308139B27 /* Zoet/Services/PlaybackEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/PlaybackEngine.swift; sourceTree = SOURCE_ROOT; };
+		54462BBD2835B7BE827242CB /* ThirdPartyNotices.txt */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text; name = ThirdPartyNotices.txt; path = Zoet/Resources/ThirdPartyNotices.txt; sourceTree = "<group>"; };
+		54ADD8770BD0B906BF42EADF /* ZoetSMBSession.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = ZoetSMBSession.m; path = Zoet/Services/SMB/ZoetSMBSession.m; sourceTree = "<group>"; };
+		56644A1673F13999A040DC55 /* MobileVLCKit.xcframework */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = wrapper.xcframework; name = MobileVLCKit.xcframework; path = .build/CompatibilitySDK/MobileVLCKit.xcframework; sourceTree = "<group>"; };
+		58C77C8B99663A70DE1C3B9F /* Zoet/Core/SubtitleCue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/SubtitleCue.swift; sourceTree = SOURCE_ROOT; };
+		58C7FC486F289745F920B5F8 /* Zoet/Views/VideoNavigationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/VideoNavigationView.swift; sourceTree = SOURCE_ROOT; };
+		595480A9816F3C0068591993 /* Zoet/Views/FileManagementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/FileManagementView.swift; sourceTree = "<group>"; };
+		5B0FF3A2D2ECA8A545CF0E78 /* Zoet/Views/PersonMediaView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/PersonMediaView.swift; sourceTree = SOURCE_ROOT; };
+		5D743AFCAC3B97ACF94AE326 /* Zoet/Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Zoet/Assets.xcassets; sourceTree = SOURCE_ROOT; };
+		5FC087321279EC7E3A60B4DE /* Zoet/Core/PlaybackQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/PlaybackQueue.swift; sourceTree = SOURCE_ROOT; };
+		168FD7BB298449AB92FF0F62 /* Zoet/Core/PlaybackSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/PlaybackSession.swift; sourceTree = SOURCE_ROOT; };
+		87B292F2B459072A8ED27FD6 /* Zoet/Core/PlaybackConnectivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/PlaybackConnectivity.swift; sourceTree = SOURCE_ROOT; };
+		F27A0C6004B0E3CEBAAF606E /* Zoet/Views/DualAnglePlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/DualAnglePlayer.swift; sourceTree = SOURCE_ROOT; };
+		7F096CE2388A1051E6EF4164 /* Zoet/Services/DualAngleSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/DualAngleSession.swift; sourceTree = SOURCE_ROOT; };
+		0DE8C0133B5E935DF591A98B /* Zoet/Core/DualAngleTimeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/DualAngleTimeline.swift; sourceTree = SOURCE_ROOT; };
+		60C39305EC24C40FE29E74A5 /* SMBQAProbe.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SMBQAProbe.swift; path = Zoet/Services/SMB/SMBQAProbe.swift; sourceTree = "<group>"; };
+		60FD3DE3B1A797E56E57348A /* Zoet/Services/LinkSkipQAProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/LinkSkipQAProbe.swift; sourceTree = SOURCE_ROOT; };
+		621891529D5048E69DB43717 /* Zoet/Services/Compatibility/WebDAVPlaybackBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/Compatibility/WebDAVPlaybackBridge.swift; sourceTree = SOURCE_ROOT; };
+		64314DCA6D6DEE2C7B9BC160 /* CoreText.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreText.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/CoreText.framework; sourceTree = DEVELOPER_DIR; };
+		6432BC37CF1E1EF0AA928233 /* Zoet/LibraryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/LibraryStore.swift; sourceTree = SOURCE_ROOT; };
+		64532CB3A2D61AD50F584514 /* Zoet/Services/NativePlaybackEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/NativePlaybackEngine.swift; sourceTree = SOURCE_ROOT; };
+		64A0151F7EA30FAC25998048 /* SMBSource.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SMBSource.swift; path = Zoet/Core/SMBSource.swift; sourceTree = "<group>"; };
+		65142DEADA8A3665F22933FE /* Zoet/Services/ClipStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/ClipStore.swift; sourceTree = SOURCE_ROOT; };
+		655EFEA55B504D3FBDF1C8E6 /* Zoet/Services/JellyfinRotationClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/JellyfinRotationClient.swift; sourceTree = SOURCE_ROOT; };
+		65A46FBF2F727966C1C7F627 /* Zoet/Core/PersonalVideo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/PersonalVideo.swift; sourceTree = SOURCE_ROOT; };
+		6BD3F57752F38D9740EB3D1F /* Zoet/Core/CatalogSort.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/CatalogSort.swift; sourceTree = SOURCE_ROOT; };
+		6CC783128E47684B3DBAEA1A /* Zoet/Core/WebDAVMediaPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/WebDAVMediaPresentation.swift; sourceTree = SOURCE_ROOT; };
+		6D45204B4F2C39A229C8F2C4 /* Zoet/Views/Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/Theme.swift; sourceTree = SOURCE_ROOT; };
+		6E2E8DBEBE9C0224C15DE393 /* Zoet/Services/VideoNavigationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/VideoNavigationService.swift; sourceTree = SOURCE_ROOT; };
+		73E9FBF7CE369307A4454574 /* Zoet/Core/RemoteVideoRotation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/RemoteVideoRotation.swift; sourceTree = SOURCE_ROOT; };
+		75F24394A9DFC4FE6381222B /* Zoet/Views/PlayerTimeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/PlayerTimeline.swift; sourceTree = SOURCE_ROOT; };
+		77FCD7DAF096E7F3CB0F1155 /* VLCClockPlayer.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = VLCClockPlayer.m; path = Zoet/Services/Compatibility/VLCClockPlayer.m; sourceTree = "<group>"; };
+		7A1C72EFCC1DC6E051662D5B /* Zoet/Views/LibraryVideoLabel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/LibraryVideoLabel.swift; sourceTree = SOURCE_ROOT; };
+		7DC596BA4F074EC994F8F463 /* Zoet/Core/OfflineMediaFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/OfflineMediaFiles.swift; sourceTree = SOURCE_ROOT; };
+		833DFA19D6F321A5B2DDFB04 /* Zoet/Views/AdaptivePlayerLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/AdaptivePlayerLayout.swift; sourceTree = SOURCE_ROOT; };
+		84BC83AB31913AAE638DBED4 /* Zoet/Views/PinnedDirectoriesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/PinnedDirectoriesView.swift; sourceTree = SOURCE_ROOT; };
+		EB69A8DD11567F532D9DBC1B /* Zoet/Views/CatalogBrowserBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/CatalogBrowserBar.swift; sourceTree = SOURCE_ROOT; };
+		84E64E4554E3A4F3B9BCE64D /* Zoet/Views/CatalogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/CatalogView.swift; sourceTree = SOURCE_ROOT; };
+		84F0194F26D3F54AB3867F78 /* Zoet/Views/PlaybackLoopView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/PlaybackLoopView.swift; sourceTree = SOURCE_ROOT; };
+		8578B6522F09556CEB28A9D3 /* Zoet/Views/ClipEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/ClipEditorView.swift; sourceTree = SOURCE_ROOT; };
+		868273FA437CFEE6EB024D46 /* CompatibilityPlaybackUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = CompatibilityPlaybackUITests.swift; path = UITests/CompatibilityPlaybackUITests.swift; sourceTree = "<group>"; };
+		86D6A724F8092094F711C86D /* Zoet/Services/WorkspaceTaskFeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/WorkspaceTaskFeed.swift; sourceTree = SOURCE_ROOT; };
+		87BCC9908235A8E6EC280D82 /* Zoet/Services/PlaybackWarmup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/PlaybackWarmup.swift; sourceTree = SOURCE_ROOT; };
+		8958270854BF87913AA57B8E /* CoreMedia.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreMedia.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/CoreMedia.framework; sourceTree = DEVELOPER_DIR; };
+		8A16A4AD5085FB3B127304A8 /* Zoet/Core/MediaResponseCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/MediaResponseCache.swift; sourceTree = SOURCE_ROOT; };
+		8A2A9459E7AB74983C258B44 /* Zoet/Core/PlaybackLoop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/PlaybackLoop.swift; sourceTree = SOURCE_ROOT; };
+		8BB542CFEFFFC4DE0F6ADC9E /* libxml2.dylib */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = "compiled.mach-o.dylib"; name = libxml2.dylib; path = usr/lib/libxml2.dylib; sourceTree = SDKROOT; };
+		8DB240CFD8801AF57C1A3C72 /* Zoet/Services/Compatibility/ZoetASSRenderer.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = Zoet/Services/Compatibility/ZoetASSRenderer.m; sourceTree = SOURCE_ROOT; };
+		8F6BA1E7CA7B160E28CD8332 /* Zoet/Views/WorkspaceTasksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/WorkspaceTasksView.swift; sourceTree = SOURCE_ROOT; };
+		8FDCD04F4148E3D10837A02E /* Zoet/Core/StreamLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/StreamLink.swift; sourceTree = SOURCE_ROOT; };
+		90F414C1FE145EFB59AF3B64 /* SubtitleFont-OFL.txt */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text; name = "SubtitleFont-OFL.txt"; path = "Zoet/Resources/SubtitleFont-OFL.txt"; sourceTree = "<group>"; };
+		921CF421FB49E2733F6C0772 /* Zoet/Core/AdaptiveDisplay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/AdaptiveDisplay.swift; sourceTree = SOURCE_ROOT; };
+		93A85A9C49CE440BF41FF3CD /* Zoet/Core/PlaybackEngineModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/PlaybackEngineModels.swift; sourceTree = SOURCE_ROOT; };
+		957BC83083301A3B1FC9C66C /* Zoet/Services/WebDAVPresentationQAView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/WebDAVPresentationQAView.swift; sourceTree = SOURCE_ROOT; };
+		969D8BBB8F0B5FDC8DA6280A /* Zoet/Resources/ass-style-qa.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Zoet/Resources/ass-style-qa.mp4"; sourceTree = SOURCE_ROOT; };
+		97B16F54238F9DFC07DC0C36 /* Zoet/Views/AdaptiveMediaLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/AdaptiveMediaLayout.swift; sourceTree = SOURCE_ROOT; };
+		98140E758C294A8C0F537871 /* Zoet/Views/TimePickView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/TimePickView.swift; sourceTree = "<group>"; };
+		9A74BA1D3702443C9AAFA643 /* Zoet/Services/JellyfinRotationQAView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/JellyfinRotationQAView.swift; sourceTree = SOURCE_ROOT; };
+		9AFF8069AAD29F6DD70966EF /* Zoet/Services/OfflineTripQAProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/OfflineTripQAProbe.swift; sourceTree = SOURCE_ROOT; };
+		9B908DAB7041C39316AEE4BD /* Zoet/ZoetApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/ZoetApp.swift; sourceTree = SOURCE_ROOT; };
+		9C97F708B1EF3AED4A5AE0E1 /* Zoet/Views/AdaptiveLibraryRoot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/AdaptiveLibraryRoot.swift; sourceTree = SOURCE_ROOT; };
+		9D3AD977850B7EAC0E4F6585 /* ZoetUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = ZoetUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		9DCE04BBC021C3AF2FFB868E /* Zoet/Services/SourceProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/SourceProvider.swift; sourceTree = SOURCE_ROOT; };
+		9E63C50C803DDF54551C9780 /* Zoet/Services/PlaybackAudioSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/PlaybackAudioSession.swift; sourceTree = SOURCE_ROOT; };
+		9F2A144B2BC32E73D9F76135 /* Zoet/Services/EmbyQAProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/EmbyQAProbe.swift; sourceTree = SOURCE_ROOT; };
+		A12EFED512AAB7388CC21002 /* Zoet/Core/PlaybackWarmupPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/PlaybackWarmupPolicy.swift; sourceTree = "<group>"; };
+		A1B1A500BCE7880D315C366A /* Zoet/Core/ContinuousWatching.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/ContinuousWatching.swift; sourceTree = SOURCE_ROOT; };
+		A2DF8957C42441FF79A730CA /* CFNetwork.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CFNetwork.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/CFNetwork.framework; sourceTree = DEVELOPER_DIR; };
+		A38264E075FA47EF82A98505 /* Zoet/Views/PlayerRotationControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/PlayerRotationControls.swift; sourceTree = SOURCE_ROOT; };
+		A3D6FB927E870567722BA7C0 /* Zoet/Views/SourcesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/SourcesView.swift; sourceTree = SOURCE_ROOT; };
+		A7990C85CE4E4738632EDEA0 /* Zoet/Core/RecoverableStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/RecoverableStore.swift; sourceTree = SOURCE_ROOT; };
+		A83C8CAF5402899506703BAB /* Zoet/Services/Credentials.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/Credentials.swift; sourceTree = SOURCE_ROOT; };
+		A8CB0831D8D39632CEA985A7 /* Zoet/Services/PlaybackSkipSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/PlaybackSkipSession.swift; sourceTree = SOURCE_ROOT; };
+		AC24CD223803ED1D7D28A079 /* Zoet/Services/DiscoveryQAProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/DiscoveryQAProbe.swift; sourceTree = "<group>"; };
+		B037C9E38F0B542C8467E173 /* Zoet/Core/VideoFileRotation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/VideoFileRotation.swift; sourceTree = SOURCE_ROOT; };
+		B1CD7D3E610F1423AA6DF331 /* Zoet/Services/PlaybackPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/PlaybackPreferences.swift; sourceTree = SOURCE_ROOT; };
+		B3479A8E1AB4DA6BA3019242 /* Zoet/Services/DirectoryCacheQAProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/DirectoryCacheQAProbe.swift; sourceTree = SOURCE_ROOT; };
+		B42A0AE3194A9749376D481C /* SubtitleFonts */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder; name = SubtitleFonts; path = Zoet/Resources/SubtitleFonts; sourceTree = "<group>"; };
+		B4B1CCD4DAFE6DAF9C89D69D /* Zoet/Services/JellyfinPlaybackQAProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/JellyfinPlaybackQAProbe.swift; sourceTree = SOURCE_ROOT; };
+		B4EA6C89E33380A6C2855E1D /* VLCPlaybackEngine.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = VLCPlaybackEngine.swift; path = Zoet/Services/Compatibility/VLCPlaybackEngine.swift; sourceTree = "<group>"; };
+		B732AF34D0005A8433337690 /* libc++.dylib */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = "compiled.mach-o.dylib"; name = "libc++.dylib"; path = "usr/lib/libc++.dylib"; sourceTree = SDKROOT; };
+		BB2AE59A6ADF34DE1845D365 /* Zoet/Services/PlaybackController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/PlaybackController.swift; sourceTree = SOURCE_ROOT; };
+		BC8AC34052D41B5AF07DBFA4 /* MobileVLCKit-LGPL-2.1.txt */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text; name = "MobileVLCKit-LGPL-2.1.txt"; path = "Zoet/Resources/MobileVLCKit-LGPL-2.1.txt"; sourceTree = "<group>"; };
+		BD7E4CD3C8F5D4559A0CB38A /* Zoet/Resources/demo0.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Zoet/Resources/demo0.mp4; sourceTree = SOURCE_ROOT; };
+		C057559DFD19359FDE1825DE /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/AVFoundation.framework; sourceTree = DEVELOPER_DIR; };
+		C0F29A47BEA2D8EDEE3FE172 /* Zoet/Views/OfflineTripComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/OfflineTripComposer.swift; sourceTree = SOURCE_ROOT; };
+		C55247B9B5D9A4199B79ED0B /* Zoet/Views/SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/SettingsView.swift; sourceTree = SOURCE_ROOT; };
+		CABA9B5823F0CE81B0C5E27C /* Zoet/Core/MediaSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/MediaSource.swift; sourceTree = SOURCE_ROOT; };
+		CB33A96D716C68716F195046 /* Zoet/Services/DualSubtitleQAProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/DualSubtitleQAProbe.swift; sourceTree = SOURCE_ROOT; };
+		CBE9D86841EC3708EE367AEB /* Zoet/Core/PGSSubtitle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/PGSSubtitle.swift; sourceTree = SOURCE_ROOT; };
+		CD1615754FB7D1A905E5BFAA /* Zoet/Views/LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/LibraryView.swift; sourceTree = SOURCE_ROOT; };
+		072FDB076CB85525326A7205 /* Zoet/Views/LibraryNavigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/LibraryNavigation.swift; sourceTree = SOURCE_ROOT; };
+		CD1996DD533565EC6FE82F1C /* Zoet/Core/PlaybackSkip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/PlaybackSkip.swift; sourceTree = SOURCE_ROOT; };
+		CE4EBC183219CC1C98AD64EE /* Zoet/Services/VideoNavigationQAProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/VideoNavigationQAProbe.swift; sourceTree = SOURCE_ROOT; };
+		CF2BF7B4770C434DAED6EC41 /* Zoet/Services/Compatibility/ZoetVLCFrameExtractor.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = Zoet/Services/Compatibility/ZoetVLCFrameExtractor.m; sourceTree = SOURCE_ROOT; };
+		D03BEAE5ACD60F6CFADAAA6A /* AudioToolbox.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AudioToolbox.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/AudioToolbox.framework; sourceTree = DEVELOPER_DIR; };
+		D21E3B7D9C3D002246E6F9AC /* Zoet/Services/MomentStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/MomentStore.swift; sourceTree = SOURCE_ROOT; };
+		D2C2E6B8A0A715D2E15B058B /* Zoet/Views/ASSCanvasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/ASSCanvasView.swift; sourceTree = SOURCE_ROOT; };
+		D307A812F9A64847A3124FFC /* Zoet/Services/OfflineCompanions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/OfflineCompanions.swift; sourceTree = SOURCE_ROOT; };
+		D32E360E863F0536CDBECDC2 /* Zoet/Services/SubtitleStudyQAProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/SubtitleStudyQAProbe.swift; sourceTree = SOURCE_ROOT; };
+		D4665A6C84E41B7B11425724 /* Zoet/Views/WatchSpotlight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/WatchSpotlight.swift; sourceTree = SOURCE_ROOT; };
+		D4665AB89034C1BBB2E25089 /* SMBSourceProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SMBSourceProvider.swift; path = Zoet/Services/SMB/SMBSourceProvider.swift; sourceTree = "<group>"; };
+		D6C4B67B22DA8032DDDBB391 /* Zoet/Resources/duo-continuity.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Zoet/Resources/duo-continuity.mp4"; sourceTree = SOURCE_ROOT; };
+		DB5832F0B1CC78342263E696 /* Zoet/Core/FileManagement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/FileManagement.swift; sourceTree = "<group>"; };
+		DC19A9EB591ABBA8F31195AD /* Zoet/Services/MediaClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/MediaClient.swift; sourceTree = SOURCE_ROOT; };
+		DC9C72AE1007282F39FA9F02 /* Zoet/Services/LocalMediaStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/LocalMediaStore.swift; sourceTree = SOURCE_ROOT; };
+		DCA85C9F83062760EB37D6E4 /* Zoet/Core/MediaClip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/MediaClip.swift; sourceTree = SOURCE_ROOT; };
+		DD271B9DC1B40CAA718F3162 /* Zoet/Core/FontNameTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/FontNameTable.swift; sourceTree = SOURCE_ROOT; };
+		E0C2E24B73CEB2ADE9C82D6C /* Zoet/Services/WebDAVArtwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/WebDAVArtwork.swift; sourceTree = SOURCE_ROOT; };
+		E2DC07DC259F668E7E0F8E3B /* Zoet/Services/MediaCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/MediaCache.swift; sourceTree = SOURCE_ROOT; };
+		E2FE06C707AB24F3C8A03CDE /* Zoet/Views/StreamLinksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/StreamLinksView.swift; sourceTree = SOURCE_ROOT; };
+		E3B161CFC7886E7FF52F418A /* Zoet/Views/WorkspaceComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/WorkspaceComponents.swift; sourceTree = SOURCE_ROOT; };
+		A2554250A8BDC88D0AB61AD2 /* Zoet/Services/MediaCleanupService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/MediaCleanupService.swift; sourceTree = SOURCE_ROOT; };
+		C8E5A60C3029FAC5251984AC /* Zoet/Views/MediaCleanupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/MediaCleanupView.swift; sourceTree = SOURCE_ROOT; };
+		291CB9EE0EFFE8F9CE47C2A4 /* Zoet/Core/MediaCleanup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/MediaCleanup.swift; sourceTree = SOURCE_ROOT; };
+		E4342FE99D422BE14E12D2D0 /* Zoet/Services/UnifiedLibraryQAProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/UnifiedLibraryQAProbe.swift; sourceTree = SOURCE_ROOT; };
+		E5595343F733A64B2F3D0572 /* VLCClockPlayer.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; name = VLCClockPlayer.h; path = Zoet/Services/Compatibility/VLCClockPlayer.h; sourceTree = "<group>"; };
+		E5DE949384D4D6039A8EF077 /* Zoet/Views/SubtitleTranscriptView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/SubtitleTranscriptView.swift; sourceTree = SOURCE_ROOT; };
+		E66DE99BCFE045DAE13E6681 /* Zoet/Core/CatalogMedia.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/CatalogMedia.swift; sourceTree = SOURCE_ROOT; };
+		E7813E9B03A849C6A2E1F003 /* Zoet/Views/EpisodePickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/EpisodePickerView.swift; sourceTree = SOURCE_ROOT; };
+		E7AC315EF2D2E4F80B3E4E25 /* Zoet/Views/TimelinePreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/TimelinePreview.swift; sourceTree = SOURCE_ROOT; };
+		ECE84C0ABAB532857602D5A5 /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/QuartzCore.framework; sourceTree = DEVELOPER_DIR; };
+		EE933493E88C858BF979BEAC /* Zoet/Services/PictureInPicture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/PictureInPicture.swift; sourceTree = SOURCE_ROOT; };
+		F04FCC3CB6E5601B3CB1A639 /* Zoet/Services/PlaybackResource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/PlaybackResource.swift; sourceTree = SOURCE_ROOT; };
+		F514B3A7A7C74E964FF8A737 /* Zoet/Views/SubtitleAppearanceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/SubtitleAppearanceView.swift; sourceTree = SOURCE_ROOT; };
+		F54269A2C69007C432784A01 /* Zoet/Core/Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/Models.swift; sourceTree = SOURCE_ROOT; };
+		F630577DCB79FAEB0EEB77EA /* NetworkBufferQAProbe.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = NetworkBufferQAProbe.swift; path = Zoet/Services/NetworkBufferQAProbe.swift; sourceTree = "<group>"; };
+		F66C3250866969C84823C319 /* SMBReadStall.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SMBReadStall.swift; path = Zoet/Core/SMBReadStall.swift; sourceTree = "<group>"; };
+		F8071E5A04B6688FE96FB4AF /* Zoet/Core/BrowseOptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/BrowseOptions.swift; sourceTree = SOURCE_ROOT; };
+		F8EFD46C035C87ED6906105A /* Zoet/Views/PrivacySupportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Views/PrivacySupportView.swift; sourceTree = SOURCE_ROOT; };
+		FB3060D8490B4211B948F1EB /* Zoet/Services/WebDAVArtworkQAProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/WebDAVArtworkQAProbe.swift; sourceTree = SOURCE_ROOT; };
+		FCAB91C470811ABB360FB867 /* Zoet/Services/VideoRotationEditorModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Services/VideoRotationEditorModel.swift; sourceTree = SOURCE_ROOT; };
+		FF8E6D20FD06A3A72D136772 /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Security.framework; sourceTree = DEVELOPER_DIR; };
+		FFA273B3ABF5DC56145F3E64 /* Zoet/Resources/demo2.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Zoet/Resources/demo2.mp4; sourceTree = SOURCE_ROOT; };
+		FFBDE6865697B6230CD97FD5 /* Zoet/Core/DirectoryListingCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zoet/Core/DirectoryListingCache.swift; sourceTree = SOURCE_ROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		7561BFB015D8F536760CB671 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8AD3D208A88B5D1E6AE3CFCC /* MobileVLCKit.xcframework in Frameworks */,
+				9265D4ED14AC7322E66B195B /* QuartzCore.framework in Frameworks */,
+				3DE0F23B37FA3B890D166539 /* CoreText.framework in Frameworks */,
+				FA095C44269BD2F2609671B9 /* AVFoundation.framework in Frameworks */,
+				91BE4F4A823D6393DD2014C5 /* Security.framework in Frameworks */,
+				DC545E4B5165C5856836010C /* CFNetwork.framework in Frameworks */,
+				A5E685A2AB26968D8022BB16 /* AudioToolbox.framework in Frameworks */,
+				2639C185FDA349DCC2C989DB /* OpenGLES.framework in Frameworks */,
+				F777D2255E8390C11B19DBE0 /* CoreGraphics.framework in Frameworks */,
+				5C6F19DC47DBCFC71CDCB4F1 /* VideoToolbox.framework in Frameworks */,
+				A7E849131550C412B50FE53A /* CoreMedia.framework in Frameworks */,
+				8695E11C49950A9072F716C3 /* libc++.dylib in Frameworks */,
+				1F2AA7A144D87DCA298E6CFA /* libxml2.dylib in Frameworks */,
+				D67656447D030469E5F731EA /* libz.dylib in Frameworks */,
+				37D267C8A3A7C38988340174 /* libbz2.dylib in Frameworks */,
+				1345F58F5E88756504BC1622 /* libiconv.dylib in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		481DD03F12F7CF4EA7EF18F5 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				3CE6EE1DB1114D88A25096EF /* Zoet/Services/JellyfinRotationRecoveryProbe.swift */,
+				9A74BA1D3702443C9AAFA643 /* Zoet/Services/JellyfinRotationQAView.swift */,
+				655EFEA55B504D3FBDF1C8E6 /* Zoet/Services/JellyfinRotationClient.swift */,
+				4E77FBC3AE2F6F2E8FBA6F27 /* Zoet/Views/RotationQueueView.swift */,
+				8382522E286C28302D137650 /* Zoet/Views/MediaSelectionBar.swift */,
+				4029843D367E8EFDE151107F /* Zoet/Services/RotationQueueStore.swift */,
+				491FACEF65C26159CBC56260 /* Zoet/Core/RotationQueue.swift */,
+				0AF111FD51C9444FBAAB281E /* Zoet/Core/JellyfinRotation.swift */,
+				FB3060D8490B4211B948F1EB /* Zoet/Services/WebDAVArtworkQAProbe.swift */,
+				CF2BF7B4770C434DAED6EC41 /* Zoet/Services/Compatibility/ZoetVLCFrameExtractor.m */,
+				51AD4671C03D4B839392999D /* Zoet/Services/Compatibility/ZoetVLCFrameExtractor.h */,
+				20206F38B84549A5A0E2896D /* Zoet/Core/ArtworkWorkGate.swift */,
+				128CA4FC76EC4FE0B8B7934E /* Zoet/Services/WebDAVPlaybackQAProbe.swift */,
+				621891529D5048E69DB43717 /* Zoet/Services/Compatibility/WebDAVPlaybackBridge.swift */,
+				1EFCF7D1E8F44E178AE9BBFA /* Zoet/Core/WebDAVPlaybackPolicy.swift */,
+				DD271B9DC1B40CAA718F3162 /* Zoet/Core/FontNameTable.swift */,
+				969D8BBB8F0B5FDC8DA6280A /* Zoet/Resources/ass-style-qa.mp4 */,
+				8DB240CFD8801AF57C1A3C72 /* Zoet/Services/Compatibility/ZoetASSRenderer.m */,
+				D2C2E6B8A0A715D2E15B058B /* Zoet/Views/ASSCanvasView.swift */,
+				0E4F059F310EC257E0166B46 /* Zoet/Services/ASSSubtitle.swift */,
+				0BE26692979EE237676264CE /* Zoet/Core/ASSDocument.swift */,
+				FF505BE6B09097089B597D5A /* iOS */,
+				B732AF34D0005A8433337690 /* libc++.dylib */,
+				8BB542CFEFFFC4DE0F6ADC9E /* libxml2.dylib */,
+				30466806FCF4FEAC0A80D9DF /* libz.dylib */,
+				47644EF292D804B9C9E7608D /* libbz2.dylib */,
+				4CF947080DD109DE84B25B83 /* libiconv.dylib */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		B28B7AF69320201D1CF206EB = {
+			isa = PBXGroup;
+			children = (
+				A1B1A500BCE7880D315C366A /* Zoet/Core/ContinuousWatching.swift */,
+				87BCC9908235A8E6EC280D82 /* Zoet/Services/PlaybackWarmup.swift */,
+				A12EFED512AAB7388CC21002 /* Zoet/Core/PlaybackWarmupPolicy.swift */,
+				595480A9816F3C0068591993 /* Zoet/Views/FileManagementView.swift */,
+				25AEFDDAE3F994F6D46150EF /* Zoet/Services/FileManagementStore.swift */,
+				DB5832F0B1CC78342263E696 /* Zoet/Core/FileManagement.swift */,
+				F8071E5A04B6688FE96FB4AF /* Zoet/Core/BrowseOptions.swift */,
+				E66DE99BCFE045DAE13E6681 /* Zoet/Core/CatalogMedia.swift */,
+				6BD3F57752F38D9740EB3D1F /* Zoet/Core/CatalogSort.swift */,
+				CABA9B5823F0CE81B0C5E27C /* Zoet/Core/MediaSource.swift */,
+				A7990C85CE4E4738632EDEA0 /* Zoet/Core/RecoverableStore.swift */,
+				0637B8D9A96B7038E2000AC2 /* Zoet/Core/LibrarySnapshot.swift */,
+				9DCE04BBC021C3AF2FFB868E /* Zoet/Services/SourceProvider.swift */,
+				DC9C72AE1007282F39FA9F02 /* Zoet/Services/LocalMediaStore.swift */,
+				E7AC315EF2D2E4F80B3E4E25 /* Zoet/Views/TimelinePreview.swift */,
+				F04FCC3CB6E5601B3CB1A639 /* Zoet/Services/PlaybackResource.swift */,
+				64532CB3A2D61AD50F584514 /* Zoet/Services/NativePlaybackEngine.swift */,
+				5407149FC6A58D1308139B27 /* Zoet/Services/PlaybackEngine.swift */,
+				93A85A9C49CE440BF41FF3CD /* Zoet/Core/PlaybackEngineModels.swift */,
+				F54269A2C69007C432784A01 /* Zoet/Core/Models.swift */,
+				65A46FBF2F727966C1C7F627 /* Zoet/Core/PersonalVideo.swift */,
+				0D33B6DF4B5238A7D4381196 /* Zoet/Core/PlaybackIntelligence.swift */,
+				0E2F874F747C20BE1346622D /* Zoet/Core/PlaybackQuality.swift */,
+				5FC087321279EC7E3A60B4DE /* Zoet/Core/PlaybackQueue.swift */,
+				168FD7BB298449AB92FF0F62 /* Zoet/Core/PlaybackSession.swift */,
+				87B292F2B459072A8ED27FD6 /* Zoet/Core/PlaybackConnectivity.swift */,
+				F27A0C6004B0E3CEBAAF606E /* Zoet/Views/DualAnglePlayer.swift */,
+				7F096CE2388A1051E6EF4164 /* Zoet/Services/DualAngleSession.swift */,
+				0DE8C0133B5E935DF591A98B /* Zoet/Core/DualAngleTimeline.swift */,
+				CBE9D86841EC3708EE367AEB /* Zoet/Core/PGSSubtitle.swift */,
+				58C77C8B99663A70DE1C3B9F /* Zoet/Core/SubtitleCue.swift */,
+				9B908DAB7041C39316AEE4BD /* Zoet/ZoetApp.swift */,
+				957BC83083301A3B1FC9C66C /* Zoet/Services/WebDAVPresentationQAView.swift */,
+				A38264E075FA47EF82A98505 /* Zoet/Views/PlayerRotationControls.swift */,
+				E0C2E24B73CEB2ADE9C82D6C /* Zoet/Services/WebDAVArtwork.swift */,
+				6CC783128E47684B3DBAEA1A /* Zoet/Core/WebDAVMediaPresentation.swift */,
+				B3479A8E1AB4DA6BA3019242 /* Zoet/Services/DirectoryCacheQAProbe.swift */,
+				FFBDE6865697B6230CD97FD5 /* Zoet/Core/DirectoryListingCache.swift */,
+				2DC3C296F78DF591C55D4ECB /* Zoet/Views/VideoRotationEditor.swift */,
+				FCAB91C470811ABB360FB867 /* Zoet/Services/VideoRotationEditorModel.swift */,
+				73E9FBF7CE369307A4454574 /* Zoet/Core/RemoteVideoRotation.swift */,
+				B037C9E38F0B542C8467E173 /* Zoet/Core/VideoFileRotation.swift */,
+				6432BC37CF1E1EF0AA928233 /* Zoet/LibraryStore.swift */,
+				2582C0EE99F293CECA7AB18C /* Zoet/Services/AuthenticatedAsset.swift */,
+				A83C8CAF5402899506703BAB /* Zoet/Services/Credentials.swift */,
+				33D56677C14AD04DA50C0819 /* Zoet/Services/DownloadStore.swift */,
+				50AAA6B7AFDF8585C360BE6B /* Zoet/Core/UnifiedLibrary.swift */,
+				39B9B9587816B4D5C2281143 /* Zoet/Services/UnifiedLibraryService.swift */,
+				44DBE171A00E58D4DA7A211E /* Zoet/Views/UnifiedLibraryView.swift */,
+				E4342FE99D422BE14E12D2D0 /* Zoet/Services/UnifiedLibraryQAProbe.swift */,
+				9AFF8069AAD29F6DD70966EF /* Zoet/Services/OfflineTripQAProbe.swift */,
+				0C0CB08AF61D8FA03D490CD5 /* Zoet/Views/OfflineTripDetail.swift */,
+				C0F29A47BEA2D8EDEE3FE172 /* Zoet/Views/OfflineTripComposer.swift */,
+				13076C6AB0AEE820796A9228 /* Zoet/Services/OfflineTripStore.swift */,
+				D307A812F9A64847A3124FFC /* Zoet/Services/OfflineCompanions.swift */,
+				3A786AAB3B84C95A0D948BE7 /* Zoet/Core/OfflineTrip.swift */,
+				E2DC07DC259F668E7E0F8E3B /* Zoet/Services/MediaCache.swift */,
+				DC19A9EB591ABBA8F31195AD /* Zoet/Services/MediaClient.swift */,
+				EE933493E88C858BF979BEAC /* Zoet/Services/PictureInPicture.swift */,
+				9E63C50C803DDF54551C9780 /* Zoet/Services/PlaybackAudioSession.swift */,
+				7DC596BA4F074EC994F8F463 /* Zoet/Core/OfflineMediaFiles.swift */,
+				BB2AE59A6ADF34DE1845D365 /* Zoet/Services/PlaybackController.swift */,
+				B1CD7D3E610F1423AA6DF331 /* Zoet/Services/PlaybackPreferences.swift */,
+				11B8CBBCE96DC9A812E7895D /* Zoet/Services/ScreenRotation.swift */,
+				9C97F708B1EF3AED4A5AE0E1 /* Zoet/Views/AdaptiveLibraryRoot.swift */,
+				8F6BA1E7CA7B160E28CD8332 /* Zoet/Views/WorkspaceTasksView.swift */,
+				E3B161CFC7886E7FF52F418A /* Zoet/Views/WorkspaceComponents.swift */,
+				A2554250A8BDC88D0AB61AD2 /* Zoet/Services/MediaCleanupService.swift */,
+				C8E5A60C3029FAC5251984AC /* Zoet/Views/MediaCleanupView.swift */,
+				291CB9EE0EFFE8F9CE47C2A4 /* Zoet/Core/MediaCleanup.swift */,
+				86D6A724F8092094F711C86D /* Zoet/Services/WorkspaceTaskFeed.swift */,
+				8A16A4AD5085FB3B127304A8 /* Zoet/Core/MediaResponseCache.swift */,
+				7A1C72EFCC1DC6E051662D5B /* Zoet/Views/LibraryVideoLabel.swift */,
+				75F24394A9DFC4FE6381222B /* Zoet/Views/PlayerTimeline.swift */,
+				D4665A6C84E41B7B11425724 /* Zoet/Views/WatchSpotlight.swift */,
+				4EF650CCB1E182D47C59FF26 /* Zoet/Core/WatchWorkspace.swift */,
+				55F5DCAA64B88963C4D50011 /* Zoet/Core/MediaBatchSelection.swift */,
+				EB69A8DD11567F532D9DBC1B /* Zoet/Views/CatalogBrowserBar.swift */,
+				84E64E4554E3A4F3B9BCE64D /* Zoet/Views/CatalogView.swift */,
+				523D1112864C447E05FDE029 /* Zoet/Views/DownloadsView.swift */,
+				CD1615754FB7D1A905E5BFAA /* Zoet/Views/LibraryView.swift */,
+				072FDB076CB85525326A7205 /* Zoet/Views/LibraryNavigation.swift */,
+				5B0FF3A2D2ECA8A545CF0E78 /* Zoet/Views/PersonMediaView.swift */,
+				39B02A04C19ABBC7B4524A72 /* Zoet/Views/PersonalLibraryView.swift */,
+				84BC83AB31913AAE638DBED4 /* Zoet/Views/PinnedDirectoriesView.swift */,
+				030955A1AB8E9CA1DFF2BC87 /* Zoet/Views/PlayerView.swift */,
+				AF94C9B08243D73FCF09790E /* Zoet/Views/PlayerChrome.swift */,
+				F8EFD46C035C87ED6906105A /* Zoet/Views/PrivacySupportView.swift */,
+				C55247B9B5D9A4199B79ED0B /* Zoet/Views/SettingsView.swift */,
+				A3D6FB927E870567722BA7C0 /* Zoet/Views/SourcesView.swift */,
+				6D45204B4F2C39A229C8F2C4 /* Zoet/Views/Theme.swift */,
+				2D102E8F72AECB9B626CCD86 /* Zoet/Views/TrackChoicesView.swift */,
+				E7813E9B03A849C6A2E1F003 /* Zoet/Views/EpisodePickerView.swift */,
+				42C40950ADADA7B2EC22DB02 /* Zoet/Views/VideoSurface.swift */,
+				4DFFD94745173472A3ADFAE9 /* Zoet/Resources/PrivacyInfo.xcprivacy */,
+				BD7E4CD3C8F5D4559A0CB38A /* Zoet/Resources/demo0.mp4 */,
+				D6C4B67B22DA8032DDDBB391 /* Zoet/Resources/duo-continuity.mp4 */,
+				0B9059EDE43C826D2AD77A7A /* Zoet/Resources/demo1.mp4 */,
+				FFA273B3ABF5DC56145F3E64 /* Zoet/Resources/demo2.mp4 */,
+				5D743AFCAC3B97ACF94AE326 /* Zoet/Assets.xcassets */,
+				FBDC4F23F93125BBEEAE800C /* Products */,
+				4DDE1B02B46FB05CF1955EC0 /* UITests/ZoetUITests.swift */,
+				B4EA6C89E33380A6C2855E1D /* VLCPlaybackEngine.swift */,
+				77FCD7DAF096E7F3CB0F1155 /* VLCClockPlayer.m */,
+				E5595343F733A64B2F3D0572 /* VLCClockPlayer.h */,
+				56644A1673F13999A040DC55 /* MobileVLCKit.xcframework */,
+				481DD03F12F7CF4EA7EF18F5 /* Frameworks */,
+				54462BBD2835B7BE827242CB /* ThirdPartyNotices.txt */,
+				BC8AC34052D41B5AF07DBFA4 /* MobileVLCKit-LGPL-2.1.txt */,
+				868273FA437CFEE6EB024D46 /* CompatibilityPlaybackUITests.swift */,
+				28054353902C7AF13B24B895 /* CompatibilityQAProbe.swift */,
+				B42A0AE3194A9749376D481C /* SubtitleFonts */,
+				90F414C1FE145EFB59AF3B64 /* SubtitleFont-OFL.txt */,
+				F630577DCB79FAEB0EEB77EA /* NetworkBufferQAProbe.swift */,
+				64A0151F7EA30FAC25998048 /* SMBSource.swift */,
+				D4665AB89034C1BBB2E25089 /* SMBSourceProvider.swift */,
+				54ADD8770BD0B906BF42EADF /* ZoetSMBSession.m */,
+				60C39305EC24C40FE29E74A5 /* SMBQAProbe.swift */,
+				F66C3250866969C84823C319 /* SMBReadStall.swift */,
+				05176FFE7E9DA07D0CF55009 /* Zoet/Services/SubtitleQAProbe.swift */,
+				493E6526664CEAEE663E52B3 /* Zoet/Services/SubtitleSession.swift */,
+				60FD3DE3B1A797E56E57348A /* Zoet/Services/LinkSkipQAProbe.swift */,
+				02907019139C9F442D2BF3E4 /* Zoet/Views/PlaybackSkipSettings.swift */,
+				E2FE06C707AB24F3C8A03CDE /* Zoet/Views/StreamLinksView.swift */,
+				A8CB0831D8D39632CEA985A7 /* Zoet/Services/PlaybackSkipSession.swift */,
+				356FAE94B37014560D15A8AA /* Zoet/Services/StreamLinkStore.swift */,
+				CD1996DD533565EC6FE82F1C /* Zoet/Core/PlaybackSkip.swift */,
+				8FDCD04F4148E3D10837A02E /* Zoet/Core/StreamLink.swift */,
+				26AD4D980733D54F2500566A /* Zoet/Core/CatalogSeekRecovery.swift */,
+				9F2A144B2BC32E73D9F76135 /* Zoet/Services/EmbyQAProbe.swift */,
+				CB33A96D716C68716F195046 /* Zoet/Services/DualSubtitleQAProbe.swift */,
+				3C6740FFD6DA44868889CB66 /* Zoet/Views/SubtitleControlsView.swift */,
+				D32E360E863F0536CDBECDC2 /* Zoet/Services/SubtitleStudyQAProbe.swift */,
+				B4B1CCD4DAFE6DAF9C89D69D /* Zoet/Services/JellyfinPlaybackQAProbe.swift */,
+				84F0194F26D3F54AB3867F78 /* Zoet/Views/PlaybackLoopView.swift */,
+				F514B3A7A7C74E964FF8A737 /* Zoet/Views/SubtitleAppearanceView.swift */,
+				E5DE949384D4D6039A8EF077 /* Zoet/Views/SubtitleTranscriptView.swift */,
+				08D2B40487DE07FAB90A4F8C /* Zoet/Core/SubtitleAppearance.swift */,
+				8A2A9459E7AB74983C258B44 /* Zoet/Core/PlaybackLoop.swift */,
+				3C86D838514281788097CBC3 /* Zoet/Core/MediaServerAPI.swift */,
+				079F549B94A7DA0AB4D7A1A3 /* Zoet/Services/SubtitleSource.swift */,
+				036FDFF7F7DE0B692A6D5596 /* Zoet/Core/SubtitleMemoryStore.swift */,
+				30230B9E6C583036C1225360 /* Zoet/Core/SubtitleSelection.swift */,
+				AC24CD223803ED1D7D28A079 /* Zoet/Services/DiscoveryQAProbe.swift */,
+				98140E758C294A8C0F537871 /* Zoet/Views/TimePickView.swift */,
+				33F063B61232C6F2F85FEA6D /* Zoet/Views/DiscoveryHomeView.swift */,
+				2FC2A239C69C5741F312147B /* Zoet/Views/DiscoveryScopePicker.swift */,
+				1FEFE0851BA4EEF7EA367F3F /* Zoet/Services/DiscoveryStore.swift */,
+				517A35591EA2533C52569E87 /* Zoet/Core/ViewingDiscovery.swift */,
+				CE4EBC183219CC1C98AD64EE /* Zoet/Services/VideoNavigationQAProbe.swift */,
+				12C3E2E65F5C40120E6F8210 /* Zoet/Views/MomentLibraryView.swift */,
+				58C7FC486F289745F920B5F8 /* Zoet/Views/VideoNavigationView.swift */,
+				6E2E8DBEBE9C0224C15DE393 /* Zoet/Services/VideoNavigationService.swift */,
+				D21E3B7D9C3D002246E6F9AC /* Zoet/Services/MomentStore.swift */,
+				4142F531DF98AB5FB5033558 /* Zoet/Core/VideoNavigation.swift */,
+				833DFA19D6F321A5B2DDFB04 /* Zoet/Views/AdaptivePlayerLayout.swift */,
+				97B16F54238F9DFC07DC0C36 /* Zoet/Views/AdaptiveMediaLayout.swift */,
+				921CF421FB49E2733F6C0772 /* Zoet/Core/AdaptiveDisplay.swift */,
+				53DC1E75C16C6DEFB0D793F8 /* Zoet/Services/ClipQAProbe.swift */,
+				31700EA42FD20545C4C05F47 /* Zoet/Services/DuoQAView.swift */,
+				11F9B0A976FE47669A141212 /* Zoet/Services/VideoZoomQAProbe.swift */,
+				8578B6522F09556CEB28A9D3 /* Zoet/Views/ClipEditorView.swift */,
+				4E67B0ED50C6C6EFE99670AF /* Zoet/Views/ClipLibraryView.swift */,
+				65142DEADA8A3665F22933FE /* Zoet/Services/ClipStore.swift */,
+				DCA85C9F83062760EB37D6E4 /* Zoet/Core/MediaClip.swift */,
+			);
+			sourceTree = "<group>";
+		};
+		FBDC4F23F93125BBEEAE800C /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				38A007151ABE87CC01A5B6E9 /* Zoet.app */,
+				9D3AD977850B7EAC0E4F6585 /* ZoetUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		FF505BE6B09097089B597D5A /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				ECE84C0ABAB532857602D5A5 /* QuartzCore.framework */,
+				64314DCA6D6DEE2C7B9BC160 /* CoreText.framework */,
+				C057559DFD19359FDE1825DE /* AVFoundation.framework */,
+				FF8E6D20FD06A3A72D136772 /* Security.framework */,
+				A2DF8957C42441FF79A730CA /* CFNetwork.framework */,
+				D03BEAE5ACD60F6CFADAAA6A /* AudioToolbox.framework */,
+				235025B6B2A666E806287784 /* OpenGLES.framework */,
+				246C6B4FCE7443E743C616B8 /* CoreGraphics.framework */,
+				52C2E7A7FBDFD9946413E19D /* VideoToolbox.framework */,
+				8958270854BF87913AA57B8E /* CoreMedia.framework */,
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		0E8A3AD980EC179856012B7E /* Zoet */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C57128001CE614BF8549D6BB /* Build configuration list for PBXNativeTarget "Zoet" */;
+			buildPhases = (
+				BCE16DD0260827ECF338C787 /* Sources */,
+				7561BFB015D8F536760CB671 /* Frameworks */,
+				0189424A5A60FED329FA868E /* Resources */,
+				8BB5A0DA6437C043F49E3A9F /* Embed Compatibility Framework */,
+				3BD6878CCC01257E98E319FF /* Validate Compatibility SDK */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Zoet;
+			productName = Zoet;
+			productReference = 38A007151ABE87CC01A5B6E9 /* Zoet.app */;
+			productType = "com.apple.product-type.application";
+		};
+		D24B997AF00C71C20D86BE4D /* ZoetUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 3646145E0A90C6FF41610EFE /* Build configuration list for PBXNativeTarget "ZoetUITests" */;
+			buildPhases = (
+				95FC400A54C228DD62344224 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				DE58E2B17C19600779694943 /* PBXTargetDependency */,
+			);
+			name = ZoetUITests;
+			productName = ZoetUITests;
+			productReference = 9D3AD977850B7EAC0E4F6585 /* ZoetUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		98F54143AB4E86B28C3AFEE0 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 2700;
+			};
+			buildConfigurationList = 862894B703A6DEDF96A9DD6C /* Build configuration list for PBXProject "Zoet" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = zh_CN;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+				zh_CN,
+			);
+			mainGroup = B28B7AF69320201D1CF206EB;
+			productRefGroup = FBDC4F23F93125BBEEAE800C /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				0E8A3AD980EC179856012B7E /* Zoet */,
+				D24B997AF00C71C20D86BE4D /* ZoetUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		0189424A5A60FED329FA868E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				296B8A50DE6709091B1B11FF /* Zoet/Resources/ass-style-qa.mp4 in Resources */,
+				EDF1950F996B027BD249D172 /* Zoet/Resources/PrivacyInfo.xcprivacy in Resources */,
+				05DA19C739F5E3914AED1BAA /* Zoet/Resources/demo0.mp4 in Resources */,
+				E6EF2B134244EE6A79725771 /* Zoet/Resources/duo-continuity.mp4 in Resources */,
+				5043FDBD13DC2BAD8AAB40B9 /* Zoet/Resources/demo1.mp4 in Resources */,
+				90BDB2F179273646ACCB4885 /* Zoet/Resources/demo2.mp4 in Resources */,
+				31CF43C57B7B46494C3370AF /* Zoet/Assets.xcassets in Resources */,
+				ADC072E913FFFF10EC069361 /* ThirdPartyNotices.txt in Resources */,
+				E4125B5A3698C255F1E41358 /* MobileVLCKit-LGPL-2.1.txt in Resources */,
+				CE34B41682D40809203F0D73 /* SubtitleFonts in Resources */,
+				4C8E5FD96CCDBA8F102EE9C6 /* SubtitleFont-OFL.txt in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		3BD6878CCC01257E98E319FF /* Validate Compatibility SDK */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(TARGET_BUILD_DIR)/$(FRAMEWORKS_FOLDER_PATH)/MobileVLCKit.framework/MobileVLCKit",
+				"$(BUILT_PRODUCTS_DIR)/MobileVLCKit.framework.dSYM/Contents/Resources/DWARF/MobileVLCKit",
+			);
+			name = "Validate Compatibility SDK";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -eu\ntest -s \"$SCRIPT_INPUT_FILE_0\" || { echo \"error: Compatibility SDK was not embedded. Run python3 Scripts/prepare_compatibility_sdk.py\"; exit 1; }\nif [ \"$CONFIGURATION\" = \"Release\" ]; then\n    test -s \"$SCRIPT_INPUT_FILE_1\" || { echo \"error: Official MobileVLCKit dSYM is missing. Run python3 Scripts/prepare_compatibility_sdk.py\"; exit 1; }\n    binary_uuids=\"$(/usr/bin/xcrun dwarfdump --uuid \"$SCRIPT_INPUT_FILE_0\" | /usr/bin/awk '{print $2}' | /usr/bin/sort)\"\n    symbol_uuids=\"$(/usr/bin/xcrun dwarfdump --uuid \"$SCRIPT_INPUT_FILE_1\" | /usr/bin/awk '{print $2}' | /usr/bin/sort)\"\n    test -n \"$binary_uuids\" && test \"$binary_uuids\" = \"$symbol_uuids\" || { echo \"error: MobileVLCKit binary and dSYM UUIDs differ.\"; exit 1; }\nfi";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		95FC400A54C228DD62344224 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8F69D2603037B23E80BB9FA3 /* UITests/ZoetUITests.swift in Sources */,
+				FAE9473FEB1C87C74777A591 /* CompatibilityPlaybackUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BCE16DD0260827ECF338C787 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E58219AC246F4BFBAC0BB563 /* Zoet/Services/JellyfinRotationRecoveryProbe.swift in Sources */,
+				A1A62AD09712495696945EE7 /* Zoet/Services/JellyfinRotationQAView.swift in Sources */,
+				77FD8FE7135D49AA8B7B7680 /* Zoet/Services/JellyfinRotationClient.swift in Sources */,
+				A3CB12EF25359B59043B8CD5 /* Zoet/Views/RotationQueueView.swift in Sources */,
+				71A950410F49FED5DC56A70B /* Zoet/Views/MediaSelectionBar.swift in Sources */,
+				C31DE7FFCD81A1D4368C8059 /* Zoet/Services/RotationQueueStore.swift in Sources */,
+				07ACE4D271FA55E16A5ADEE6 /* Zoet/Core/RotationQueue.swift in Sources */,
+				468FE1FD4E4C44068DD1B60C /* Zoet/Core/JellyfinRotation.swift in Sources */,
+				6438C121B9F7430290488389 /* Zoet/Services/WebDAVArtworkQAProbe.swift in Sources */,
+				0B62D756104749E6B0B9A189 /* Zoet/Services/Compatibility/ZoetVLCFrameExtractor.m in Sources */,
+				D6DB4A65C3B142D789D40560 /* Zoet/Core/ArtworkWorkGate.swift in Sources */,
+				A803F7F238684ED089E64704 /* Zoet/Core/WebDAVPlaybackPolicy.swift in Sources */,
+				8D2A4797B46F415993B48790 /* Zoet/Services/Compatibility/WebDAVPlaybackBridge.swift in Sources */,
+				41075A007EFE424C971E1954 /* Zoet/Services/WebDAVPlaybackQAProbe.swift in Sources */,
+				16AA7DC0BB00605C5BB6FD6E /* Zoet/Services/WebDAVPresentationQAView.swift in Sources */,
+				A8648B794352772B4DD4CA9D /* Zoet/Views/PlayerRotationControls.swift in Sources */,
+				CDB5596C892C1E47E59DEEF7 /* Zoet/Services/WebDAVArtwork.swift in Sources */,
+				E4E84F52D831F1CF6FD89B13 /* Zoet/Core/WebDAVMediaPresentation.swift in Sources */,
+				F76B830C165A328AD692732E /* Zoet/Services/DirectoryCacheQAProbe.swift in Sources */,
+				D37EC1A72E4707AA5A6A5E14 /* Zoet/Core/DirectoryListingCache.swift in Sources */,
+				C8515E40CF39D36160192C8E /* Zoet/Views/VideoRotationEditor.swift in Sources */,
+				39F1F3AC27AB107042332CC5 /* Zoet/Services/VideoRotationEditorModel.swift in Sources */,
+				D3B35C090E10BACF7D7A0183 /* Zoet/Core/RemoteVideoRotation.swift in Sources */,
+				93A0A263887FD8EA0E797229 /* Zoet/Core/VideoFileRotation.swift in Sources */,
+				650EED148E88CA80946AD7EC /* Zoet/Core/FontNameTable.swift in Sources */,
+				F9558C9B61D2543C5CFFA37D /* Zoet/Core/ASSDocument.swift in Sources */,
+				C174BDBD887C5BE98CFFF6F7 /* Zoet/Services/ASSSubtitle.swift in Sources */,
+				9DB7A9D2FC06E77EBBBBA835 /* Zoet/Views/ASSCanvasView.swift in Sources */,
+				DD0E08A2983E5FB653DA26D3 /* Zoet/Services/Compatibility/ZoetASSRenderer.m in Sources */,
+				A0956CDB6F804CC76031AD7A /* Zoet/Services/DiscoveryQAProbe.swift in Sources */,
+				80E700300B7EE6FE6DED52D9 /* Zoet/Views/TimePickView.swift in Sources */,
+				D40D02D8E5E68925BF157B1E /* Zoet/Views/DiscoveryHomeView.swift in Sources */,
+				AFFD9441FFA2E88D47533AF3 /* Zoet/Views/DiscoveryScopePicker.swift in Sources */,
+				51EFF4D02B6F3B73AB351F71 /* Zoet/Services/DiscoveryStore.swift in Sources */,
+				B2786421E0C0DE57D1AB8D31 /* Zoet/Core/ViewingDiscovery.swift in Sources */,
+				D2A71CDBA3666AF2D323EC98 /* Zoet/Services/VideoNavigationQAProbe.swift in Sources */,
+				BBCC2D5B36F122FD6D32C910 /* Zoet/Views/MomentLibraryView.swift in Sources */,
+				6EA3A554DCE34F78378A984A /* Zoet/Views/VideoNavigationView.swift in Sources */,
+				9E4E21EEBA0142667775F2D7 /* Zoet/Services/VideoNavigationService.swift in Sources */,
+				7F9519955CE50C96A000EB2E /* Zoet/Services/MomentStore.swift in Sources */,
+				B3A27E7804C193FD546ED34F /* Zoet/Core/VideoNavigation.swift in Sources */,
+				2527FF87E0700F10E9EBE8D0 /* Zoet/Views/AdaptivePlayerLayout.swift in Sources */,
+				D57B64FBB236BEA18EFC1CE3 /* Zoet/Views/AdaptiveMediaLayout.swift in Sources */,
+				9A409414E211E0C86D996595 /* Zoet/Core/AdaptiveDisplay.swift in Sources */,
+				F6B35DCE242EAE4871EA4946 /* Zoet/Services/ClipQAProbe.swift in Sources */,
+				A52D5E31B3DB2CD112FCB292 /* Zoet/Services/DuoQAView.swift in Sources */,
+				11F9B0A976FE47669A141211 /* Zoet/Services/VideoZoomQAProbe.swift in Sources */,
+				67505334AC52DD518062605F /* Zoet/Views/ClipEditorView.swift in Sources */,
+				2E8DB8428B56B3F580361DF9 /* Zoet/Views/ClipLibraryView.swift in Sources */,
+				81807138C71C40B53B2D249A /* Zoet/Services/ClipStore.swift in Sources */,
+				EFC591199F119273718EF848 /* Zoet/Core/MediaClip.swift in Sources */,
+				7E6F03B313155F4748F1F27A /* Zoet/Core/ContinuousWatching.swift in Sources */,
+				D0F03F881DBA0E00A2A6E674 /* Zoet/Services/PlaybackWarmup.swift in Sources */,
+				A12EFED512AAB7388CC21001 /* Zoet/Core/PlaybackWarmupPolicy.swift in Sources */,
+				AE504CAB1649F3534C7E743A /* Zoet/Views/FileManagementView.swift in Sources */,
+				2893CDE8230BCD2734C8B4C8 /* Zoet/Services/FileManagementStore.swift in Sources */,
+				0323F52201987A5EAEE37B01 /* Zoet/Core/FileManagement.swift in Sources */,
+				42DA54F46A80294808323793 /* Zoet/Core/BrowseOptions.swift in Sources */,
+				F659E3682F9B49E68C6FE2A1 /* Zoet/Core/CatalogMedia.swift in Sources */,
+				283CAA6E9EE47ED135F24068 /* Zoet/Core/CatalogSort.swift in Sources */,
+				39E59B2196F47B27D34BE323 /* Zoet/Core/Models.swift in Sources */,
+				535777C9514170DA42897C74 /* Zoet/Core/PersonalVideo.swift in Sources */,
+				7C25D5E502CCC338F9F9BEF4 /* Zoet/Core/PlaybackIntelligence.swift in Sources */,
+				EAC86F7B06D235469D144723 /* Zoet/Core/PlaybackQuality.swift in Sources */,
+				9EE1DD75580A8224389174AE /* Zoet/Core/PlaybackQueue.swift in Sources */,
+				AE7C547F8237B681939C232A /* Zoet/Core/PlaybackSession.swift in Sources */,
+				03E4F9C639177CD8C69BFC22 /* Zoet/Core/PlaybackConnectivity.swift in Sources */,
+				42799208EAAD582CF80948BE /* Zoet/Views/DualAnglePlayer.swift in Sources */,
+				4D0DD093805CE03FB3E0F40B /* Zoet/Services/DualAngleSession.swift in Sources */,
+				CBF7DF08BD52151DA2B5AE8C /* Zoet/Core/DualAngleTimeline.swift in Sources */,
+				D26F4D10FDE813900DD1CBCB /* Zoet/Core/PGSSubtitle.swift in Sources */,
+				5109F20014B980031D06F9C3 /* Zoet/Core/SubtitleCue.swift in Sources */,
+				11D607998E44ACAAD1DBF2DA /* Zoet/ZoetApp.swift in Sources */,
+				704FF95E6F189D12B1F986CE /* Zoet/Core/MediaSource.swift in Sources */,
+				D65087B42A8A095010C34A97 /* Zoet/Core/RecoverableStore.swift in Sources */,
+				AD876672B6EBE3E49DF76BDF /* Zoet/Core/LibrarySnapshot.swift in Sources */,
+				EB844306016153945D7612EC /* Zoet/Services/SourceProvider.swift in Sources */,
+				7593F55A05AB3BDE5209FCB6 /* Zoet/Services/LocalMediaStore.swift in Sources */,
+				BC785C9D37473F02CD258FD2 /* Zoet/Views/TimelinePreview.swift in Sources */,
+				5825D39B8CC7F723B1132D26 /* Zoet/Services/PlaybackResource.swift in Sources */,
+				09048DB7158BC02410C5C832 /* Zoet/Services/NativePlaybackEngine.swift in Sources */,
+				4081484E5164C5072EBF022B /* Zoet/Services/PlaybackEngine.swift in Sources */,
+				0CC1C05472A2E3F52F0BF02F /* Zoet/Core/PlaybackEngineModels.swift in Sources */,
+				FBA1B26D75CE842237C68813 /* Zoet/LibraryStore.swift in Sources */,
+				C06FA6D1EF7B50D89D4ECC20 /* Zoet/Services/AuthenticatedAsset.swift in Sources */,
+				1FEB8F2EE75759F0D9E53BF6 /* Zoet/Services/Credentials.swift in Sources */,
+				B935CAA552CE93C03DB41AB4 /* Zoet/Services/DownloadStore.swift in Sources */,
+				A1233C0338B410050F131B8B /* Zoet/Core/UnifiedLibrary.swift in Sources */,
+				74C756E791E49377BFA70714 /* Zoet/Services/UnifiedLibraryService.swift in Sources */,
+				C12EE787B7B145F5DBDC36FC /* Zoet/Views/UnifiedLibraryView.swift in Sources */,
+				484238C40B721399FD990642 /* Zoet/Services/UnifiedLibraryQAProbe.swift in Sources */,
+				DBB32032A4CB496AFF5CB8BB /* Zoet/Services/OfflineTripQAProbe.swift in Sources */,
+				3541F95EB48C9FF14512DBC8 /* Zoet/Views/OfflineTripDetail.swift in Sources */,
+				6E515E350ECDF3E869267AFB /* Zoet/Views/OfflineTripComposer.swift in Sources */,
+				9C94B721AB3E3847F3C99E91 /* Zoet/Services/OfflineTripStore.swift in Sources */,
+				F9B8B81F8B8FCD6DC72F5169 /* Zoet/Services/OfflineCompanions.swift in Sources */,
+				01D8DB8001BED0212F6EEAF0 /* Zoet/Core/OfflineTrip.swift in Sources */,
+				92218786482824D018E47683 /* Zoet/Services/MediaCache.swift in Sources */,
+				EA39442CFC0047DC9AD726B0 /* Zoet/Services/MediaClient.swift in Sources */,
+				0985974D58797C1B6724B772 /* Zoet/Services/PictureInPicture.swift in Sources */,
+				CEF650271C8F4C25A3CD5818 /* Zoet/Services/PlaybackAudioSession.swift in Sources */,
+				723FE6665816622EB2179E30 /* Zoet/Core/OfflineMediaFiles.swift in Sources */,
+				CB48D750F431066D531B9088 /* Zoet/Services/PlaybackController.swift in Sources */,
+				88EB11E1C3A3A2E1EBE23B15 /* Zoet/Services/PlaybackPreferences.swift in Sources */,
+				4E0CECF35D56C38B8761AA11 /* Zoet/Services/ScreenRotation.swift in Sources */,
+				555A2AD739D1A34496C2FF1B /* Zoet/Views/AdaptiveLibraryRoot.swift in Sources */,
+				455A40C19B28A19B09D0D605 /* Zoet/Views/WorkspaceTasksView.swift in Sources */,
+				E74165D24EFEED2519EEBBC8 /* Zoet/Views/WorkspaceComponents.swift in Sources */,
+				2AB1A2806A96751ECB9906DC /* Zoet/Services/MediaCleanupService.swift in Sources */,
+				4CA20039D2AAE227EDABB674 /* Zoet/Views/MediaCleanupView.swift in Sources */,
+				D776A7760BB22C90FC2A1E8A /* Zoet/Core/MediaCleanup.swift in Sources */,
+				4FEB83AF11A3854B742E2544 /* Zoet/Services/WorkspaceTaskFeed.swift in Sources */,
+				3D86E7D5196CEA58FF1272AC /* Zoet/Core/MediaResponseCache.swift in Sources */,
+				5C315F0DB5211C3959202570 /* Zoet/Views/LibraryVideoLabel.swift in Sources */,
+				416CE722C80FFA9C31815B10 /* Zoet/Views/PlayerTimeline.swift in Sources */,
+				20328AA89B39FFC8F0905A2B /* Zoet/Views/WatchSpotlight.swift in Sources */,
+				89CE92216022821CF74E8761 /* Zoet/Core/WatchWorkspace.swift in Sources */,
+				91CFBAD1BA8FA689843C8EF8 /* Zoet/Core/MediaBatchSelection.swift in Sources */,
+				B281727118242C8B8957CE6B /* Zoet/Views/CatalogBrowserBar.swift in Sources */,
+				89A001E7E8964E5E80A2B05C /* Zoet/Views/CatalogView.swift in Sources */,
+				BEC22994B25EAE002C91E353 /* Zoet/Views/DownloadsView.swift in Sources */,
+				BEC9895E7CD59401433424F9 /* Zoet/Views/LibraryView.swift in Sources */,
+				C9F6941646377A7FE009CDE8 /* Zoet/Views/LibraryNavigation.swift in Sources */,
+				D15E48D90E27B54FBE6564D4 /* Zoet/Views/PersonMediaView.swift in Sources */,
+				CD63F28388C5702BE490BA12 /* Zoet/Views/PersonalLibraryView.swift in Sources */,
+				288928410B66C925BB65B3CC /* Zoet/Views/PinnedDirectoriesView.swift in Sources */,
+				D49DE395CA1F94F917F43239 /* Zoet/Views/PlayerView.swift in Sources */,
+				F3C259FAB35B5C5409F1DAD7 /* Zoet/Views/PlayerChrome.swift in Sources */,
+				2FDBB680DAE51FBEC7B2F443 /* Zoet/Views/PrivacySupportView.swift in Sources */,
+				146C660A5617434A4A61ECC8 /* Zoet/Views/SettingsView.swift in Sources */,
+				A6A9A259AE67C00AA9FE5991 /* Zoet/Views/SourcesView.swift in Sources */,
+				7ECA85A969AF5C0C05BCDCD5 /* Zoet/Views/Theme.swift in Sources */,
+				5E457ADD6E5F01F91F48A2AA /* Zoet/Views/TrackChoicesView.swift in Sources */,
+				E7813E9B03A849C6A2E1F004 /* Zoet/Views/EpisodePickerView.swift in Sources */,
+				A7701698EEC2284F721FD918 /* Zoet/Views/VideoSurface.swift in Sources */,
+				FE003E5979B7BCA3D14D73AF /* VLCPlaybackEngine.swift in Sources */,
+				EA6709B34E3E0EF27E786F47 /* VLCClockPlayer.m in Sources */,
+				11F2457F83D21C8AEF88D0D3 /* CompatibilityQAProbe.swift in Sources */,
+				3FD3450FBC863AC25E119A56 /* NetworkBufferQAProbe.swift in Sources */,
+				E65B30A88A66B30A96CACF65 /* SMBSource.swift in Sources */,
+				CBD429B7C8BD1250FBCC60AA /* SMBSourceProvider.swift in Sources */,
+				3C1C90BE5B598935E740A99B /* ZoetSMBSession.m in Sources */,
+				AE4241E2AED11761E30C555B /* SMBQAProbe.swift in Sources */,
+				BBA45E6D72553C016D65FE05 /* SMBReadStall.swift in Sources */,
+				448DC9A9BA152E7A0932BD51 /* Zoet/Services/SubtitleQAProbe.swift in Sources */,
+				873110B72D3B1946CAAFFBF2 /* Zoet/Services/SubtitleSession.swift in Sources */,
+				E3BAEDD37132078D91530F5A /* Zoet/Services/LinkSkipQAProbe.swift in Sources */,
+				C8AE4C66103AC2FEC81A3A68 /* Zoet/Views/PlaybackSkipSettings.swift in Sources */,
+				6D87F9238313606183F47A3A /* Zoet/Views/StreamLinksView.swift in Sources */,
+				439009A26E4FEC7E6802A1A3 /* Zoet/Services/PlaybackSkipSession.swift in Sources */,
+				3FF3B1829422FA089A0ACD32 /* Zoet/Services/StreamLinkStore.swift in Sources */,
+				546AA734E3EC39F6BFCA446E /* Zoet/Core/PlaybackSkip.swift in Sources */,
+				86FEAEB217E4FAB9639C5EBC /* Zoet/Core/StreamLink.swift in Sources */,
+				568D1848F2345747F5EEE44C /* Zoet/Core/CatalogSeekRecovery.swift in Sources */,
+				EE6A77C8AC4607C5E8E0F120 /* Zoet/Services/EmbyQAProbe.swift in Sources */,
+				5F3BE71AFAB7A64E20EEE93D /* Zoet/Services/DualSubtitleQAProbe.swift in Sources */,
+				CFB4E38963027EA6AC57587C /* Zoet/Views/SubtitleControlsView.swift in Sources */,
+				1D98D38595BBC4EEAE6298DA /* Zoet/Services/SubtitleStudyQAProbe.swift in Sources */,
+				F74DAB5EC81BF1DB894DBDB1 /* Zoet/Services/JellyfinPlaybackQAProbe.swift in Sources */,
+				C81521F0C6B01E2DE2628B69 /* Zoet/Views/PlaybackLoopView.swift in Sources */,
+				27CD9A3E51181F4397B97AD7 /* Zoet/Views/SubtitleAppearanceView.swift in Sources */,
+				001EB14EE4B8E0C2DF538487 /* Zoet/Views/SubtitleTranscriptView.swift in Sources */,
+				1EB40DA046590412E2B1A0B8 /* Zoet/Core/SubtitleAppearance.swift in Sources */,
+				260398402950FF21C3068E60 /* Zoet/Core/PlaybackLoop.swift in Sources */,
+				10B1239B81C15A22903A06D4 /* Zoet/Core/MediaServerAPI.swift in Sources */,
+				4145D66F6565EB47C5EC3570 /* Zoet/Services/SubtitleSource.swift in Sources */,
+				8E486767F2CFA5E821D7ECF8 /* Zoet/Core/SubtitleMemoryStore.swift in Sources */,
+				CD6D3CAF0E44E1FEEAE9A005 /* Zoet/Core/SubtitleSelection.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		DE58E2B17C19600779694943 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 0E8A3AD980EC179856012B7E /* Zoet */;
+			targetProxy = D799BAE6088A90139B415FCC /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		003254340176A76C2BC8F6D4 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.songpeng.glide.uitests;
+				PRODUCT_NAME = ZoetUITests;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Zoet;
+			};
+			name = Release;
+		};
+		4391BB81FAA03D233E3C8ED4 /* CompatibilityQA */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 23;
+				DEVELOPMENT_TEAM = FR9RTRV9BC;
+				GENERATE_INFOPLIST_FILE = NO;
+				ZOET_DISPLAY_NAME = "Zoet 兼容验证";
+				ZOET_DUO_SDK_FLAG = "";
+				"ZOET_DUO_SDK_FLAG[sdk=iphoneos27.1*]" = ZOET_DUO_SDK;
+				"ZOET_DUO_SDK_FLAG[sdk=iphoneos27.2*]" = ZOET_DUO_SDK;
+				"ZOET_DUO_SDK_FLAG[sdk=iphonesimulator27.1*]" = ZOET_DUO_SDK;
+				"ZOET_DUO_SDK_FLAG[sdk=iphonesimulator27.2*]" = ZOET_DUO_SDK;
+				ZOET_QA_BUNDLE_IDENTIFIER = com.songpeng.glide.compatibilityqa;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Zoet/Services/SMB/Vendor",
+				);
+				INFOPLIST_FILE = Zoet/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 3.0.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(ZOET_QA_BUNDLE_IDENTIFIER)";
+				PRODUCT_NAME = Zoet;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(ZOET_DUO_SDK_FLAG)";
+				SWIFT_OBJC_BRIDGING_HEADER = Zoet/Services/Compatibility/VLCClockPlayer.h;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = CompatibilityQA;
+		};
+		59CE1A55E3C0DC7EDB1A684D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.songpeng.glide.uitests;
+				PRODUCT_NAME = ZoetUITests;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Zoet;
+			};
+			name = Debug;
+		};
+		639A7CA24D39909E713B47F7 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 23;
+				DEVELOPMENT_TEAM = FR9RTRV9BC;
+				GENERATE_INFOPLIST_FILE = NO;
+				ZOET_DISPLAY_NAME = Zoet;
+				ZOET_DUO_SDK_FLAG = "";
+				"ZOET_DUO_SDK_FLAG[sdk=iphoneos27.1*]" = ZOET_DUO_SDK;
+				"ZOET_DUO_SDK_FLAG[sdk=iphoneos27.2*]" = ZOET_DUO_SDK;
+				"ZOET_DUO_SDK_FLAG[sdk=iphonesimulator27.1*]" = ZOET_DUO_SDK;
+				"ZOET_DUO_SDK_FLAG[sdk=iphonesimulator27.2*]" = ZOET_DUO_SDK;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Zoet/Services/SMB/Vendor",
+				);
+				INFOPLIST_FILE = Zoet/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 3.0.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.songpeng.glide;
+				PRODUCT_NAME = Zoet;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(ZOET_DUO_SDK_FLAG)";
+				SWIFT_OBJC_BRIDGING_HEADER = Zoet/Services/Compatibility/VLCClockPlayer.h;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		7082CC0B6FC1282FCEABD07A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 23;
+				DEVELOPMENT_TEAM = FR9RTRV9BC;
+				GENERATE_INFOPLIST_FILE = NO;
+				ZOET_DISPLAY_NAME = Zoet;
+				ZOET_DUO_SDK_FLAG = "";
+				"ZOET_DUO_SDK_FLAG[sdk=iphoneos27.1*]" = ZOET_DUO_SDK;
+				"ZOET_DUO_SDK_FLAG[sdk=iphoneos27.2*]" = ZOET_DUO_SDK;
+				"ZOET_DUO_SDK_FLAG[sdk=iphonesimulator27.1*]" = ZOET_DUO_SDK;
+				"ZOET_DUO_SDK_FLAG[sdk=iphonesimulator27.2*]" = ZOET_DUO_SDK;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Zoet/Services/SMB/Vendor",
+				);
+				INFOPLIST_FILE = Zoet/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 3.0.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.songpeng.glide;
+				PRODUCT_NAME = Zoet;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(ZOET_DUO_SDK_FLAG)";
+				SWIFT_OBJC_BRIDGING_HEADER = Zoet/Services/Compatibility/VLCClockPlayer.h;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		7B885AC1B286E36E570BFC5E /* CompatibilityQA */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = FR9RTRV9BC;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.songpeng.glide.compatibilityqa.uitests;
+				PRODUCT_NAME = ZoetUITests;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Zoet;
+			};
+			name = CompatibilityQA;
+		};
+		89E1FD6268CC0F221A2BE178 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		E308AB60FD3628C06147A373 /* CompatibilityQA */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = CompatibilityQA;
+		};
+		E6DE6C99132752C914FEF632 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		3646145E0A90C6FF41610EFE /* Build configuration list for PBXNativeTarget "ZoetUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				59CE1A55E3C0DC7EDB1A684D /* Debug */,
+				003254340176A76C2BC8F6D4 /* Release */,
+				7B885AC1B286E36E570BFC5E /* CompatibilityQA */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		862894B703A6DEDF96A9DD6C /* Build configuration list for PBXProject "Zoet" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				89E1FD6268CC0F221A2BE178 /* Debug */,
+				E6DE6C99132752C914FEF632 /* Release */,
+				E308AB60FD3628C06147A373 /* CompatibilityQA */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C57128001CE614BF8549D6BB /* Build configuration list for PBXNativeTarget "Zoet" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7082CC0B6FC1282FCEABD07A /* Debug */,
+				639A7CA24D39909E713B47F7 /* Release */,
+				4391BB81FAA03D233E3C8ED4 /* CompatibilityQA */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+}

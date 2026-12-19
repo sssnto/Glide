@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GlideCore
+@testable import ZoetCore
 
 private func tripCandidate(_ id: String, seconds: Double = 100, bytes: Int64 = 100, source: UUID? = nil, series: String? = nil, season: Int = 1, episode: Int = 1) -> OfflineTripCandidate {
     .init(video: Video(id: id, title: id, subtitle: "", sourceID: source, duration: seconds, mediaType: series == nil ? "Movie" : "Episode", seriesID: series, seasonNumber: season, episodeNumber: episode), bytes: bytes)

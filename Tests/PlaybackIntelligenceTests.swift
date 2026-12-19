@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GlideCore
+@testable import ZoetCore
 
 @Test func original4KBufferingIncludesPortraitVideoAndExcludesConvertedOrLocalMedia() {
     #expect(NativeRebufferPolicy.eligible(local: false, preservesVideo: true, width: 2160, height: 3840, bitrate: nil))

@@ -77,7 +77,7 @@ if __name__ == '__main__':
     check(cap['pluginVersion'] == '1.1.0' and cap['available'], 'batch_plugin_110_available')
     # Use the existing isolated native Linux library, never a production mount.
     source = Path('/tmp/GlideBatchAuthored.mp4')
-    original = Path('Glide/Resources/demo0.mp4').read_bytes()
+    original = Path('Zoet/Resources/demo0.mp4').read_bytes()
     source.write_bytes(original)
     paths = []
     for number in range(3):

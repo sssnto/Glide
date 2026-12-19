@@ -13,7 +13,7 @@ import Vision
         var records: [[String: Any]] = []
         let started = ProcessInfo.processInfo.systemUptime
         for index in 0..<3 {
-            let input = root.appendingPathComponent("Glide/Resources/demo\(index).mp4")
+            let input = root.appendingPathComponent("Zoet/Resources/demo\(index).mp4")
             let asset = AVURLAsset(url: input), duration = try await asset.load(.duration).seconds
             let generator = AVAssetImageGenerator(asset: asset)
             generator.appliesPreferredTrackTransform = true

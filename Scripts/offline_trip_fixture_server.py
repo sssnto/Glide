@@ -18,11 +18,11 @@ args = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
 temporary = tempfile.TemporaryDirectory(prefix='glide1120-')
 folder = Path(temporary.name)
-subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', str(root/'Glide/Resources/demo1.mp4'), '-c', 'copy', str(folder/'sample.mkv')], check=True)
-subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', str(root/'Glide/Resources/demo0.mp4'), '-frames:v', '1', str(folder/'poster.jpg')], check=True)
-font = root/'Glide/Resources/SubtitleFonts/GlideSubtitleFallback.otf'
+subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', str(root/'Zoet/Resources/demo1.mp4'), '-c', 'copy', str(folder/'sample.mkv')], check=True)
+subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', str(root/'Zoet/Resources/demo0.mp4'), '-frames:v', '1', str(folder/'poster.jpg')], check=True)
+font = root/'Zoet/Resources/SubtitleFonts/GlideSubtitleFallback.otf'
 pgs = make_pgs(font, 480, 854)
-media = {'mp4': root/'Glide/Resources/demo0.mp4', 'mkv': folder/'sample.mkv', 'retry': root/'Glide/Resources/demo2.mp4', 'slow': root/'Glide/Resources/demo0.mp4', 'pgs': root/'Glide/Resources/demo2.mp4', 'unavailable': root/'Glide/Resources/demo0.mp4'}
+media = {'mp4': root/'Zoet/Resources/demo0.mp4', 'mkv': folder/'sample.mkv', 'retry': root/'Zoet/Resources/demo2.mp4', 'slow': root/'Zoet/Resources/demo0.mp4', 'pgs': root/'Zoet/Resources/demo2.mp4', 'unavailable': root/'Zoet/Resources/demo0.mp4'}
 lock = threading.Lock()
 metrics = {'requests': 0, 'downloads': 0, 'retries': 0, 'requestsAfterFreeze': 0, 'frozen': False}
 ass = '''[Script Info]

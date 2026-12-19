@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GlideCore
+@testable import ZoetCore
 
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["GLIDE_ROTATION_HTTP_FIXTURE"] == "1"))
 struct RemoteVideoRotationTests {

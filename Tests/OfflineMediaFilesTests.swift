@@ -1,13 +1,13 @@
 import Foundation
 import AVFoundation
 import Testing
-@testable import GlideCore
+@testable import ZoetCore
 
 @Test func downloadedMovieRetainsContainerAndCanBePublishedAfterRestart() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent("glide-offline-test-" + UUID().uuidString, isDirectory: true)
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("zoet-offline-test-" + UUID().uuidString, isDirectory: true)
     defer { try? FileManager.default.removeItem(at: root) }
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-    let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Glide/Resources/demo0.mp4")
+    let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Zoet/Resources/demo0.mp4")
     let temporary = root.appendingPathComponent("URLSession-download.tmp")
     try FileManager.default.copyItem(at: source, to: temporary)
     let directory = root.appendingPathComponent("OfflineMedia", isDirectory: true)

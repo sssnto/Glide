@@ -19,7 +19,7 @@ REQUIRED = {
 
 def verify(sdk):
     manifest = json.loads((ROOT / 'Docs/Dependencies/libsmb2-4.0.0-headers.json').read_text())
-    headers = ROOT / 'Glide/Services/SMB/Vendor'
+    headers = ROOT / 'Zoet/Services/SMB/Vendor'
     for name, expected in manifest['headers'].items():
         path = (headers / name).resolve()
         if not path.is_relative_to(headers.resolve()) or hashlib.sha256(path.read_bytes()).hexdigest() != expected:

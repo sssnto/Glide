@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GlideCore
+@testable import ZoetCore
 
 @Test func explicitScopeAndSortApplyToEveryPageAndSearch() {
     let options = BrowseOptions(includesDescendants: false, sort: .nameDescending)

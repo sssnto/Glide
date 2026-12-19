@@ -21,8 +21,8 @@ def verify(path):
     name = path.relative_to(ROOT).as_posix()
     for attempt in range(3):
         try:
-            request = Request("https://glide.sssnto.cn/" + name,
-                              headers={"User-Agent": "Glide-Website-Verification/1.0"})
+            request = Request("https://zoet.sssnto.cn/" + name,
+                              headers={"User-Agent": "Zoet-Website-Verification/1.0"})
             with urlopen(request, timeout=25) as response:
                 data = response.read()
                 return {"file": name, "status": response.status, "bytes": len(data),
@@ -35,7 +35,7 @@ def verify(path):
 
 with ThreadPoolExecutor(max_workers=4) as executor:
     results = list(executor.map(verify, sorted(p for p in ROOT.rglob("*") if p.is_file())))
-report = {"site": "https://glide.sssnto.cn/", "timestamp": datetime.now(timezone.utc).isoformat(),
+report = {"site": "https://zoet.sssnto.cn/", "timestamp": datetime.now(timezone.utc).isoformat(),
           "passed": all(r["matchesSource"] for r in results), "files": results,
           "scope": "Unversioned public URLs, bytes and SHA-256; does not render or interact with the site"}
 if args.output:

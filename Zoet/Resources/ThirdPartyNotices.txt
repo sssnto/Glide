@@ -1,0 +1,53 @@
+MobileVLCKit 3.7.3 / libVLC
+
+Copyright © the VideoLAN and VLCKit authors.
+Distributed under the GNU Lesser General Public License, version 2.1 or later.
+The full LGPL 2.1 text is included as MobileVLCKit-LGPL-2.1.txt.
+
+Official SDK: https://download.videolan.org/pub/cocoapods/prod/MobileVLCKit-3.7.3-319ed2c0-79128878.tar.xz
+VLCKit source: https://code.videolan.org/videolan/VLCKit/-/tree/319ed2c0
+libVLC base source: https://code.videolan.org/videolan/vlc/-/tree/79128878
+Project: https://www.videolan.org/vlc/libvlc.html
+
+Zoet keeps the official decoder binary and removes unused architecture slices.
+Zoet normalizes four public headers to use framework-qualified angle-bracket
+imports; no decoder implementation is changed. Reproducible preparation:
+Scripts/prepare_compatibility_sdk.py in the Zoet source tree.
+
+Glide Subtitle Fallback / Noto Sans CJK SC 2.004
+
+Copyright 2014-2021 Adobe (http://www.adobe.com/).
+Noto is a trademark of Google Inc.
+Licensed under the SIL Open Font License 1.1; full text: SubtitleFont-OFL.txt.
+Source: https://github.com/notofonts/noto-cjk/tree/Sans2.004
+Zoet renames the font and adds a legacy family alias for libVLC 3's default
+ASS fallback. The original glyphs, copyright and license metadata are retained.
+Reproducible build: Scripts/prepare_subtitle_font.py in the Zoet source tree.
+
+libsmb2 4.0.0
+
+Copyright (C) 2016 Ronnie Sahlberg and contributors.
+LGPL 2.1 or later; full text: MobileVLCKit-LGPL-2.1.txt.
+Source: https://github.com/sahlberg/libsmb2/tree/v4.0.0
+Zoet uses the libsmb2 binary already included in the fixed MobileVLCKit SDK.
+Unmodified public headers are in Zoet/Services/SMB/Vendor/smb2; provenance:
+Docs/Dependencies/libsmb2-4.0.0-headers.json.
+
+libass 0.17.3 (in the fixed MobileVLCKit binary)
+
+Copyright (C) 2006-2016 libass contributors
+Public headers: Copyright (C) 2006 Evgeniy Stepanov; (C) 2011 Grigori Goronzy.
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+Zoet invokes libass's public API for original ASS/SSA subtitle rendering.
+Public headers: https://github.com/libass/libass/tree/0.17.3/libass
+No decoder binary changes or additional framework are introduced.

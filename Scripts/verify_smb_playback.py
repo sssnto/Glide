@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Drive the opt-in SMB QA probe against ONLY Glide's isolated Samba fixture.
 
-Launch GlideCompatibilityQA with --glide-smb-probe --glide-smb-stress first.
+Launch ZoetCompatibilityQA with --glide-smb-probe --glide-smb-stress first.
 This script never connects to or interrupts a user's NAS.
 """
 import argparse

@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GlideCore
+@testable import ZoetCore
 
 struct MediaBatchSelectionTests {
     private func video(_ n: Int) -> Video {

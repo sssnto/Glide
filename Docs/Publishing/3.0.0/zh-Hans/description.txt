@@ -1,4 +1,4 @@
-Glide 是 iPhone 和 iPad 上的私人媒体播放器。导入本地视频，或连接自己的 Jellyfin、Emby、SMB 和 WebDAV 片库，随时接着看。
+Zoet 是 iPhone 和 iPad 上的私人媒体播放器。导入本地视频，或连接自己的 Jellyfin、Emby、SMB 和 WebDAV 片库，随时接着看。
 
 两个视角，一起看
 两台相机分别拍下舞台和观众？在家庭视频里长按第一段，选择「双视角播放」，再选另一段。两边共用一条进度条，可以校准开拍时间差、互换画面或切换收音。双视角需要两路可由系统播放器解码的视频，支持的来源包括本地文件、WebDAV 和 Jellyfin、Emby 家庭视频。
@@ -18,7 +18,7 @@ Glide 是 iPhone 和 iPad 上的私人媒体播放器。导入本地视频，或
 整理视频方向
 为符合条件的 MP4、MOV 或 M4V 文件保存方向。Jellyfin 服务器上的批量旋转、目录封面修复和后台清理需要管理员安装兼容的 Glide Video Toolkit 插件并授予相应权限。新版插件在旋转成功并校验后会删除本次生成的原片副本，重要视频请先备份。
 
-Glide 无需注册账号，提供离线演示片库。个人媒体直接来自你选择的来源。Glide 不提供影视片源或在线字幕搜索，请使用有权访问的媒体和服务器。
+Zoet 无需注册账号，提供离线演示片库。个人媒体直接来自你选择的来源。Zoet 不提供影视片源或在线字幕搜索，请使用有权访问的媒体和服务器。
 
-技术支持 https://glide.sssnto.cn/support.html
-隐私政策 https://glide.sssnto.cn/privacy.html
+技术支持 https://zoet.sssnto.cn/support.html
+隐私政策 https://zoet.sssnto.cn/privacy.html

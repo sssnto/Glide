@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 import AVFoundation
-@testable import GlideCore
+@testable import ZoetCore
 
 struct VideoFileRotationTests {
     private let unit: [Int32] = [65536,0,0,0,65536,0,0,0,1 << 30]
@@ -119,7 +119,7 @@ struct VideoFileRotationTests {
     }
     @Test func originalAuthoredMP4LoadsWithCorrectedTrackTransform() async throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        let original = root.appendingPathComponent("Glide/Resources/demo0.mp4")
+        let original = root.appendingPathComponent("Zoet/Resources/demo0.mp4")
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
         try FileManager.default.copyItem(at: original, to: file); defer { try? FileManager.default.removeItem(at: file) }
         let before = try await AVURLAsset(url: file).loadTracks(withMediaType: .video).first!

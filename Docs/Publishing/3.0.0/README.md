@@ -1,11 +1,11 @@
-# Glide 视频播放器 3.0.0 · 送审材料
+# Zoet 逐影 - 私人媒体播放器 3.0.0 · 送审材料
 
 **iOS 版本 3.0.0，构建版本 23。** 在 [App Store Connect](https://appstoreconnect.apple.com/apps/6814679647/distribution) 核对应用名称和版本。若已有 3.0.0 草稿，直接编辑即可。构建区请选择 3.0.0（23）。
 
 ## 此版本的新增内容
 
 ~~~text
-Glide 3.0 支持同时看两个视角。把两台相机拍下的同一刻放在一起，找到想看的细节。
+Zoet 3.0 支持同时看两个视角。把两台相机拍下的同一刻放在一起，找到想看的细节。
 
 • 双视角播放。在家庭视频里长按一段录像，选择「双视角播放」，再点另一段。左右画面共用一条进度条，能校准开拍时间差，也能切换收音。
 • 拖动预览。拖动进度条或在画面上左右滑动，松手就能跳转。支持预览的片源会显示目标画面，跳转后保留原来的倍速和暂停状态。
@@ -20,13 +20,13 @@ Glide 3.0 支持同时看两个视角。把两台相机拍下的同一刻放在�
 ## 宣传文本
 
 ~~~text
-同一场演出，两台相机，一条进度条。用 Glide 3.0 左右同步回看两个视角，校准开拍时间差，随时切换收音。拖动进度条预览画面，快速找到想重看的那一刻。
+同一场演出，两台相机，一条进度条。用 Zoet 3.0 左右同步回看两个视角，校准开拍时间差，随时切换收音。拖动进度条预览画面，快速找到想重看的那一刻。
 ~~~
 
 ## App 审核信息中的备注
 
 ~~~text
-Glide is a personal media player for iPhone and iPad. It requires no Glide account. Users supply their own media. The app includes three original demo videos and offers no streaming catalog or subscription.
+Zoet is a personal media player for iPhone and iPad. It requires no Zoet account. Users supply their own media. The app includes three original demo videos and offers no streaming catalog or subscription.
 
 To review without a server or credentials
 
@@ -41,7 +41,7 @@ Remote sources are optional and use the user's own server. Server subtitle optio
 
 - 如果描述中还保留旧版本号，可粘贴[新版描述](zh-Hans/description.txt)。
 - 应用名称、副标题和关键词可沿用现有设置。[简体中文文案](zh-Hans/)和[结构化资料](metadata-zh-Hans.json)提供参考。
-- [技术支持](https://glide.sssnto.cn/support.html) 和 [隐私政策](https://glide.sssnto.cn/privacy.html)。
+- [技术支持](https://zoet.sssnto.cn/support.html) 和 [隐私政策](https://zoet.sssnto.cn/privacy.html)。
 - 检查截图、审核联系人、隐私信息和出口合规信息。若希望审核通过后直接上线，请选择「自动发布此版本」。
 - 保存后点「添加以供审核」，在提交页确认版本与待审项目，再点「提交以供审核」。可在 App 审核页面核实状态。
 
@@ -49,4 +49,4 @@ Remote sources are optional and use the user's own server. Server subtitle optio
 
 ## 构建核对
 
-正式归档来自 [ef7a032](https://github.com/sssnto/Glide/commit/ef7a03292898b206d98008c6cc24b17a5f3b6a2b)。归档签名、版本和调试符号已核对，构建 23 的 Apple 处理状态为 `VALID`。App Store 审核和发布状态以 App Store Connect 为准。
+正式归档来自 [ef7a032](https://github.com/sssnto/Zoet/commit/ef7a03292898b206d98008c6cc24b17a5f3b6a2b)。归档签名、版本和调试符号已核对，构建 23 的 Apple 处理状态为 `VALID`。App Store 审核和发布状态以 App Store Connect 为准。

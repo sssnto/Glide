@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GlideCore
+@testable import ZoetCore
 
 private func clip(_ id: String) -> Video { Video(id: id, title: id, subtitle: "") }
 

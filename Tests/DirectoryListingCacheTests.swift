@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GlideCore
+@testable import ZoetCore
 
 struct DirectoryListingCacheTests {
     private func source() -> MediaServer { MediaServer(name:"NAS",kind:.webDAV,address:URL(string:"https://nas.invalid/videos/")!,username:"viewer") }

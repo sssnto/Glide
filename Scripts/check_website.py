@@ -62,7 +62,7 @@ def check():
         if not all((page.h1 == 1, page.title, page.description, page.viewport, page.main, page.lang)):
             failures.append("missing document semantics or metadata")
         if path.name != "404.html":
-            expected = "https://glide.sssnto.cn/" + ("" if path.name == "index.html" else path.name)
+            expected = "https://zoet.sssnto.cn/" + ("" if path.name == "index.html" else path.name)
             if page.canonical != expected:
                 failures.append("incorrect canonical URL")
         for href in page.links:
@@ -84,7 +84,7 @@ def check():
                 if unquote(url.fragment) not in ids:
                     failures.append("missing anchor: " + href)
         errors.extend(f"{path.name}: {message}" for message in failures)
-    if (ROOT / "CNAME").read_text().strip() != "glide.sssnto.cn":
+    if (ROOT / "CNAME").read_text().strip() != "zoet.sssnto.cn":
         errors.append("CNAME changed")
     sitemap = ET.parse(ROOT / "sitemap.xml")
     if len(list(sitemap.getroot())) != 4:

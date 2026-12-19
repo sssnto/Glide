@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GlideCore
+@testable import ZoetCore
 
 @Test func catalogSortingUsesServerFieldsAndPersistsDirection() throws {
     let order = CatalogOrder(sort: .rating, descending: true)

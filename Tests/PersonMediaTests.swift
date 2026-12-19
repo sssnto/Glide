@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GlideCore
+@testable import ZoetCore
 
 @Test func personnelDecodeKeepsIdentityAndImageWithoutRequiringThem() throws {
     let data = Data(#"[{"Name":"同名","Type":"Actor","Role":"主角","Id":"a","PrimaryImageTag":"photo"},{"Name":"同名","Type":"Director","Id":"b"},{"Name":"旧记录","Type":"Writer"}]"#.utf8)

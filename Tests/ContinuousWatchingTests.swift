@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GlideCore
+@testable import ZoetCore
 
 private func episode(_ id: String, source: UUID, season: Int, number: Int, resume: Double = 0, watched: Bool = false) -> Video {
     Video(id: source.uuidString + ":" + id, title: id, subtitle: "", sourceID: source, remoteID: id, duration: 1000, resume: resume,

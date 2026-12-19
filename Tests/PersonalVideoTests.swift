@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GlideCore
+@testable import ZoetCore
 
 @Test func scopedSearchRetainsDirectoryAndPagination() {
     for offset in [0, 200, 400] {

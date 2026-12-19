@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GlideCore
+@testable import ZoetCore
 
 @Test func hdrCopyPreferenceRequiresTransportOnlyReasons() {
     let url = URL(string: "https://fixture.invalid/master.m3u8?VideoCodec=h264,hevc&AudioCodec=aac&SubtitleMethod=Drop&SubtitleStreamIndex=-1&TranscodeReasons=ContainerNotSupported,AudioCodecNotSupported&PlaySessionId=session")!
@@ -82,7 +82,7 @@ import Testing
     let exported = try #require(JSONSerialization.jsonObject(with: Data(diagnostic.export.utf8)) as? [String: Any])
     #expect(exported["originalTransportAttempts"] as? Int == 1)
     #expect(exported["originalTransportOutcome"] as? String == "returned_to_direct")
-    #expect(diagnostic.originalTransportFailure == [PlaybackFailure(domain: "GlideTransportError", code: 2)])
+    #expect(diagnostic.originalTransportFailure == [PlaybackFailure(domain: "ZoetTransportError", code: 2)])
 }
 
 @Test func originalTransportTrialReturnsToDirectOnceAndRequiresANewSessionToRetry() {
@@ -252,7 +252,7 @@ private func expectStallDecision(_ tracker: inout PlaybackStallTracker, at date:
 }
 
 @Test func learnedConversionRouteIsScopedAndExpires() throws {
-    let suite = "GlidePlaybackRouteTests." + UUID().uuidString
+    let suite = "ZoetPlaybackRouteTests." + UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     let memory = PlaybackRouteMemory(defaults: defaults)

@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GlideCore
+@testable import ZoetCore
 
 @Test func rejectsCredentialsAndUnsupportedSchemes() throws {
     for value in ["smb://nas/share", "ftp://nas", "https://user:password@nas/", "https://nas/?api_key=secret", "nas:8096", ""] {

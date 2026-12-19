@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GlideCore
+@testable import ZoetCore
 
 private func unified(_ id: String, binding: String = "server-a", title: String = "测试电影", type: String = "Movie", providers: [String: String] = [:], offline: Bool = false) -> UnifiedRecord {
     UnifiedRecord(id: id, binding: binding, sourceName: binding, video: Video(id: id, title: title, subtitle: "", mediaType: type), providers: providers, offline: offline)

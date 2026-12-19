@@ -1,5 +1,5 @@
 import XCTest
-@testable import GlideCore
+@testable import ZoetCore
 
 final class PlaybackEngineModelsTests: XCTestCase {
     func testCompatibilityPreferenceNeverEscapesTheLocalFileBoundary() {

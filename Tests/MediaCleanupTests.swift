@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GlideCore
+@testable import ZoetCore
 
 struct MediaCleanupTests {
     private let backup = CleanupItem(id: "backup", kind: .rotation, title: "A", fileCount: 2, bytes: 2048, version: "1", createdAt: nil)

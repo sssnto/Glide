@@ -1,14 +1,14 @@
-# Glide · 私人媒体，自在观看
+# Zoet 逐影 · 私人媒体，自在观看
 
-Glide 是 iPhone 与 iPad 上的 SwiftUI 私人媒体播放器，连接本地视频、Jellyfin、Emby、SMB 和 WebDAV，提供系统与兼容播放、统一搜索、离线行程、精彩片段和方向整理。
+Zoet 是 iPhone 与 iPad 上的 SwiftUI 私人媒体播放器，连接本地视频、Jellyfin、Emby、SMB 和 WebDAV，提供系统与兼容播放、统一搜索、离线行程、精彩片段和方向整理。
 
-**Glide 3.0.0（构建 23）** 支持双视角同步播放、拖动预览和家庭视频整层播放，重新设计了 iPhone 和 iPad 的片库和播放器。[查看 3.0 更新说明](Docs/Publishing/3.0.0/zh-Hans/release-notes.txt) · [GitHub 发布页](https://github.com/sssnto/Glide/releases/tag/3.0.0) · [App Store](https://apps.apple.com/app/id6814679647)
+**Zoet 3.0.0（构建 23）** 支持双视角同步播放、拖动预览和家庭视频整层播放，重新设计了 iPhone 和 iPad 的片库和播放器。[查看 3.0 更新说明](Docs/Publishing/3.0.0/zh-Hans/release-notes.txt) · [GitHub 发布页](https://github.com/sssnto/Zoet/releases/tag/3.0.0) · [App Store](https://apps.apple.com/app/id6814679647)
 
 拖动进度条或在未放大的画面上横滑，松手后跳到目标位置，保留原来的倍速和暂停状态。预览图取决于视频来源和解码能力。[查看预览图设置](Docs/Testing/Glide-3.0.0-Beta17/README.md)
 
 配合 [Glide Video Toolkit 1.5.3](https://github.com/sssnto/GlideToolkit/releases/tag/v1.5.3)，Jellyfin 可以在后台清理文件，更新旋转后的目录封面并修复历史封面。遇到 `invalid_container · root.tail` 时，请升级插件并重启 Jellyfin，再[重试未完成项](Docs/Testing/Glide-3.0.0-Beta19/README.md)。**重要视频请先备份。** 插件在旋转成功并通过校验后会自动删除本次原片副本。
 
-在线播放 Jellyfin 视频时，Glide 可以边接收边解析 PGS 图形字幕，提前显示已确定起止时间的字幕。字幕菜单会显示等待服务器的时间、下载进度或已接收的数据量。
+在线播放 Jellyfin 视频时，Zoet 可以边接收边解析 PGS 图形字幕，提前显示已确定起止时间的字幕。字幕菜单会显示等待服务器的时间、下载进度或已接收的数据量。
 
 家庭视频按目录结构自动展示，点「播放全部」即可连续观看本层和子目录中的视频。
 
@@ -16,7 +16,7 @@ Glide 是 iPhone 与 iPad 上的 SwiftUI 私人媒体播放器，连接本地视
 
 [3.0.0 Beta 14 历史目录封面修正](Docs/Testing/Glide-3.0.0-Beta14/README.md) · [3.0.0 Beta 13 后台清理与旋转副本](Docs/Testing/Glide-3.0.0-Beta13/README.md) · [3.0.0 Beta 12 PGS 分块加载与换轨](Docs/Testing/Glide-3.0.0-Beta12/README.md) · [3.0.0 Beta 11 Jellyfin 字幕选择与切换](Docs/Testing/Glide-3.0.0-Beta11/README.md) · [3.0.0 Beta 10 Jellyfin 字幕超时修复](Docs/Testing/Glide-3.0.0-Beta10/README.md) · [3.0.0 Beta 9 家庭视频目录和整层播放](Docs/Testing/Glide-3.0.0-Beta9/README.md) · [3.0.0 Beta 8 双视角同步播放](Docs/Testing/Glide-3.0.0-Beta8/README.md) · [3.0.0 Beta 7 取址超时与恢复](Docs/Testing/Glide-3.0.0-Beta7/README.md) · [3.0.0 Beta 6 Jellyfin 起播与画质切换](Docs/Testing/Glide-3.0.0-Beta6/README.md) · [3.0.0 Beta 5 首帧与进度回归](Docs/Testing/Glide-3.0.0-Beta5/README.md) · [3.0.0 Beta 4 自适应布局与界面回归](Docs/Testing/Glide-3.0.0-Beta4/README.md) · [3.0.0 Beta 3 连接恢复与内存压力测试](Docs/Testing/Glide-3.0.0-Beta3/README.md) · [3.0.0 Beta 2 观看、片库和媒体整理实测](Docs/Testing/Glide-3.0.0-Beta2/README.md) · [3.0.0 Beta 1 播放器与队列实测](Docs/Testing/Glide-3.0.0-Beta1/README.md) · [2.0.4 观看、目录和任务实测](Docs/Testing/Glide-2.0.4-Watch/README.md) · [2.0.3 重构与封面回归验证](Docs/Testing/Glide-2.0.3-Refactor/README.md) · [iPhone 首次连接](Docs/Testing/Glide-2.0.3-Refactor/phone_final.jpg) · [iPad 布局](Docs/Testing/Glide-2.0.3-Refactor/pad_final.jpg)
 
-[官网](https://glide.sssnto.cn/) · [支持](https://glide.sssnto.cn/support.html) · [隐私政策](https://glide.sssnto.cn/privacy.html) · [App Store](https://apps.apple.com/app/id6814679647)
+[官网](https://zoet.sssnto.cn/) · [支持](https://zoet.sssnto.cn/support.html) · [隐私政策](https://zoet.sssnto.cn/privacy.html) · [App Store](https://apps.apple.com/app/id6814679647)
 
 ## 家庭视频目录
 
@@ -32,11 +32,11 @@ Jellyfin 优先读取当前媒体版本的 Trickplay 缩略图。没有缩略图
 
 ## 旋转后的文件夹预览
 
-在 Glide 浏览 Jellyfin 家庭视频目录时，即使原有封面标签没有变化，Glide 也会批量检查当前可见目录的旋转记录。有可用记录时优先显示已保存方向的画面。下拉刷新可立即重新检查。已锁定的目录、手选的媒体库主图以及电影、剧集媒体库保留原来的显示方式。
+在 Zoet 浏览 Jellyfin 家庭视频目录时，即使原有封面标签没有变化，Zoet 也会批量检查当前可见目录的旋转记录。有可用记录时优先显示已保存方向的画面。下拉刷新可立即重新检查。已锁定的目录、手选的媒体库主图以及电影、剧集媒体库保留原来的显示方式。
 
 - 配合插件 **1.5.0 及以上版本**，服务器启动时会检查历史旋转记录，旋转和还原成功后同步更新普通目录与上层目录。管理员可在插件设置中查看进度或手动修复。默认跳过锁定目录、媒体旁的图片和无法确认来源的内部海报。
-- 在插件 **1.4.1** 上，Glide 从当前账号的历史记录中查找已完成的主版本。优先取本层最近保存的视频，其次查找子目录。还原后的版本和已经清理原片副本的记录也有效。这个版本只提供预览。
-- 兼容 **1.4.0** 等支持批量旋转的旧插件。Glide 会在目录最近的最多 20 个视频中查找已保存方向的主版本。旧接口无法判断图片文件的来源，升级插件可使用完整历史查询。
+- 在插件 **1.4.1** 上，Zoet 从当前账号的历史记录中查找已完成的主版本。优先取本层最近保存的视频，其次查找子目录。还原后的版本和已经清理原片副本的记录也有效。这个版本只提供预览。
+- 兼容 **1.4.0** 等支持批量旋转的旧插件。Zoet 会在目录最近的最多 20 个视频中查找已保存方向的主版本。旧接口无法判断图片文件的来源，升级插件可使用完整历史查询。
 - 查不到符合条件的视频或读取预览失败时，保留原封面。没有任何旋转记录的文件无法仅靠图片比例判断朝向。
 
 ## 清理隐藏视频
@@ -44,8 +44,8 @@ Jellyfin 优先读取当前媒体版本的 Trickplay 缩略图。没有缩略图
 进入 **任务 → 空间清理**，选定来源，按视频勾选或分组全选，核对文件数量和预计大小后再确认永久删除。设置的「下载与存储」、文件整理和旋转任务也有入口。清理与离线下载、海报缓存相互独立。
 
 - Jellyfin 12.2 的后台清理需要 Glide 视频工具 1.4.0 或更高版本。升级插件并重启 Jellyfin。旧插件提供的清单仅供查看。
-- 仅管理员可清理允许目录内所有用户的已完成任务。一次可提交最多 10,000 项。服务器确认接收后可以退出 Glide，重新进入同一来源的「空间清理」查看进度和结果。停止后续清理时，已经开始删除的这组文件会先处理完。已删除内容无法还原。
-- 新版 Glide 提交的单个和批量旋转会在服务器完成替换并校验后，自动删除该次旋转的原片副本。当前视频保留。历史备份、旧客户端提交的任务和还原操作不会触发自动清理。失败或结果不确定时保留副本供核对。
+- 仅管理员可清理允许目录内所有用户的已完成任务。一次可提交最多 10,000 项。服务器确认接收后可以退出 Zoet，重新进入同一来源的「空间清理」查看进度和结果。停止后续清理时，已经开始删除的这组文件会先处理完。已删除内容无法还原。
+- 新版 Zoet 提交的单个和批量旋转会在服务器完成替换并校验后，自动删除该次旋转的原片副本。当前视频保留。历史备份、旧客户端提交的任务和还原操作不会触发自动清理。失败或结果不确定时保留副本供核对。
 - 删除视频仍先移入回收目录。确认永久清理时，会一并清理当时移入回收目录的字幕。
 - WebDAV 只查找当前设备为此来源记录并已确认的旋转备份。旧版记录可能需要临时下载备份校验。未知文件、未确认任务和无法验证的备份会保留。
 - 不会自动清空任何目录。实际释放容量取决于 NAS 快照、文件系统和服务器回收策略。建议先播放检查当前视频，再清理旧备份。
@@ -89,8 +89,8 @@ Jellyfin 优先读取当前媒体版本的 Trickplay 缩略图。没有缩略图
 ## 开发与验证
 
 - iOS 17 或更高版本；本轮使用 Xcode 27.1，iPhone 17／iOS 26.3.1 模拟器验收。
-- 首次运行 `python3 Scripts/prepare_compatibility_sdk.py` 准备固定 MobileVLCKit SDK，然后打开现有 `Glide.xcodeproj`，选择 `Glide` scheme。无需 `pod install`；真机运行时选择自己的开发团队。独立验证可用 `GlideCompatibilityQA` scheme。
-- 准备脚本保留并校验 MobileVLCKit 的 dSYM UUID、规范公开头文件引用；生成的 SDK、构建缓存、签名和归档不上传到仓库。分发时可运行 `python3 Scripts/release_preflight.py --archive "/绝对路径/Glide.xcarchive"` 检查实际归档。
+- 首次运行 `python3 Scripts/prepare_compatibility_sdk.py` 准备固定 MobileVLCKit SDK，然后打开现有 `Zoet.xcodeproj`，选择 `Zoet` scheme。无需 `pod install`；真机运行时选择自己的开发团队。独立验证可用 `ZoetCompatibilityQA` scheme。
+- 准备脚本保留并校验 MobileVLCKit 的 dSYM UUID、规范公开头文件引用；生成的 SDK、构建缓存、签名和归档不上传到仓库。分发时可运行 `python3 Scripts/release_preflight.py --archive "/绝对路径/Zoet.xcarchive"` 检查实际归档。
 - `swift test -j 1` 运行核心规则回归；`python3 Scripts/release_preflight.py` 执行静态发布预检。
 - 当前工作区的测试范围见[重构验收](Docs/Design/Workspace-Refresh/README.md)。2.0 的早期验证留在原目录，实体设备、真实来源、升级和分发归档仍需单独验收。
 
@@ -98,7 +98,7 @@ Jellyfin 优先读取当前媒体版本的 Trickplay 缩略图。没有缩略图
 
 ## 网站与发布
 
-`Website/` 是可审阅的官网源文件。实际 GitHub Pages 部署使用既有仓库 `sssnto/glide-privacy` 的 `main` 根目录及域名 `glide.sssnto.cn`。
+`Website/` 是可审阅的官网源文件。实际 GitHub Pages 部署使用既有仓库 `sssnto/zoet-privacy` 的 `main` 根目录及域名 `zoet.sssnto.cn`。
 
 - `python3 Scripts/check_website.py`：文档语义、本地资源、锚点与域名检查。
 - `python3 Scripts/sync_website.py --checkout <Pages检出目录>`：同步经过检查的网站，不自动提交或推送。
@@ -106,7 +106,7 @@ Jellyfin 优先读取当前媒体版本的 Trickplay 缩略图。没有缩略图
 
 官网的“即将发布”与“商店已发布”分开标示，应用实际上架后再更新公开版本状态。发布字段、审核路径与更新公告见 [2.0 发布材料](Docs/Publishing/2.0.0/README.md)。
 
-Glide 不提供影视片源或在线字幕搜索。请仅连接并处理有权访问的内容。
+Zoet 不提供影视片源或在线字幕搜索。请仅连接并处理有权访问的内容。
 
 ## 独立 Jellyfin 插件
 

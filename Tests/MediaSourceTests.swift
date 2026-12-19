@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import GlideCore
+@testable import ZoetCore
 
 @Test func localIdentitySurvivesSourceRelocationAndRetainsNamespaces() throws {
     let id = UUID(), root = URL(fileURLWithPath: "/old/Documents"), moved = URL(fileURLWithPath: "/new/Documents")
@@ -62,7 +62,7 @@ import Testing
 }
 
 @Test func migrationPreservesOldRecordsAndRejectsCorruptLegacyJSON() throws {
-    let suite = "glide-migration-" + UUID().uuidString
+    let suite = "zoet-migration-" + UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     let server = MediaServer(name: "Old", kind: .webDAV, address: URL(string: "https://example.test")!, username: "tester")
