@@ -1,5 +1,37 @@
 import Foundation
+import LocalAuthentication
 import Observation
+
+@MainActor @Observable
+final class PrivacyLockStore {
+    static let shared = PrivacyLockStore()
+    private(set) var isUnlocked = false
+    private(set) var authError: String?
+
+    func unlock() async -> Bool {
+        authError = nil
+        let context = LAContext()
+        var error: NSError?
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
+            authError = error?.localizedDescription ?? "此设备未启用面容 ID、触控 ID 或设备密码。"
+            return false
+        }
+        do {
+            let success = try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "解锁私密媒体来源与观看记录")
+            isUnlocked = success
+            if !success { authError = "未能验证身份。" }
+            return success
+        } catch {
+            authError = error.localizedDescription
+            return false
+        }
+    }
+
+    func lock() {
+        isUnlocked = false
+        authError = nil
+    }
+}
 
 @MainActor @Observable
 final class LibraryStore {
@@ -49,10 +81,51 @@ final class LibraryStore {
     private(set) var scannedVideoCount = 0
     private(set) var scanStopped = false
     private(set) var directoryScanDate: Date?
-    private(set) var watchPlaces = WatchPlaces() {
+    private var storedWatchPlaces = WatchPlaces() {
         didSet {
-            guard watchPlaces != oldValue, let data = try? JSONEncoder().encode(watchPlaces) else { return }
+            guard storedWatchPlaces != oldValue, let data = try? JSONEncoder().encode(storedWatchPlaces) else { return }
             UserDefaults.standard.set(data, forKey: "watch.recent.v1")
+        }
+    }
+    var watchPlaces: WatchPlaces {
+        guard !PrivacyLockStore.shared.isUnlocked, hasPrivacyLockedSources else { return storedWatchPlaces }
+        var visible = WatchPlaces()
+        for item in storedWatchPlaces.entries.reversed() {
+            if !isSourceHidden(item.sourceID), let server = servers.first(where: { $0.id == item.sourceID }) {
+                visible.visit(item, on: server)
+            }
+        }
+        return visible
+    }
+    var hasPrivacyLockedSources: Bool { servers.contains { $0.isPrivacyLocked == true } }
+    var visibleServers: [MediaServer] {
+        PrivacyLockStore.shared.isUnlocked ? servers : servers.filter { $0.isPrivacyLocked != true }
+    }
+    func isSourceHidden(_ sourceID: UUID?) -> Bool {
+        guard !PrivacyLockStore.shared.isUnlocked, let sourceID else { return false }
+        return servers.first(where: { $0.id == sourceID })?.isPrivacyLocked == true
+    }
+    func setFileLibraryStyle(_ style: FileLibraryStyle, for serverID: UUID) {
+        guard let index = servers.firstIndex(where: { $0.id == serverID }), servers[index].kind.isFileSource else { return }
+        guard servers[index].effectiveFileStyle != style else { return }
+        servers[index].fileLibraryStyle = style
+        persist()
+    }
+    func setPrivacyLocked(_ locked: Bool, for serverID: UUID) {
+        guard let index = servers.firstIndex(where: { $0.id == serverID }) else { return }
+        servers[index].isPrivacyLocked = locked ? true : nil
+        persist()
+        if locked && !PrivacyLockStore.shared.isUnlocked {
+            enforcePrivacyLock()
+        }
+    }
+    func enforcePrivacyLock() {
+        guard let current = selectedServer, current.isPrivacyLocked == true, !PrivacyLockStore.shared.isUnlocked else { return }
+        if let fallback = visibleServers.first {
+            beginBrowsing(fallback.id)
+            Task { await loadIfNeeded() }
+        } else {
+            showDemo()
         }
     }
     @ObservationIgnored private let directoryCache: DirectoryListingCache
@@ -76,6 +149,9 @@ final class LibraryStore {
     var positions: [String: Double] = [:]
     var progressSnapshots: [String: ProgressSnapshot] = [:]
     var personalVideos: [String: PersonalVideo] = [:]
+    @ObservationIgnored var syncDeletedServers: [UUID: TimeInterval] = [:]
+    @ObservationIgnored var syncRemovedFavorites: [String: TimeInterval] = [:]
+    @ObservationIgnored var lastLocalMutationAt: TimeInterval = 0
     var contentRevision: UUID { loadID }
     private(set) var artworkRevision=UUID()
     func refreshArtworkAfterFileChange() { artworkRevision=UUID();WebDAVArtwork.clearMisses() }
@@ -175,12 +251,23 @@ final class LibraryStore {
            let places = try? JSONDecoder().decode(WatchPlaces.self, from: data) {
             for item in places.entries.reversed() {
                 if let server = servers.first(where: { $0.id == item.sourceID }) {
-                    watchPlaces.visit(item, on: server)
+                    storedWatchPlaces.visit(item, on: server)
                 }
             }
         }
+        if let data = UserDefaults.standard.data(forKey: "sync.deletedServers.v1"),
+           let decoded = try? JSONDecoder().decode([UUID: TimeInterval].self, from: data) {
+            syncDeletedServers = decoded
+        }
+        if let data = UserDefaults.standard.data(forKey: "sync.removedFavorites.v1"),
+           let decoded = try? JSONDecoder().decode([String: TimeInterval].self, from: data) {
+            syncRemovedFavorites = decoded
+        }
+        lastLocalMutationAt = UserDefaults.standard.double(forKey: "sync.lastLocalMutationAt.v1")
         selectedID = UserDefaults.standard.string(forKey: "selectedServer").flatMap(UUID.init(uuidString:))
-        if !servers.contains(where: { $0.id == selectedID }) { selectedID = nil }
+        if !servers.contains(where: { $0.id == selectedID }) || isSourceHidden(selectedID) {
+            selectedID = visibleServers.first?.id
+        }
         if selectedID == nil { showDemo() }
         else { restoreLocation(); restoreBrowseOptions() }
     }
@@ -209,6 +296,10 @@ final class LibraryStore {
             changes = PlaybackChanges(base: base)
             checkpointSequence += 1
             if storageWriteFailed { storageMessage = nil; storageWriteFailed = false }
+            if !CloudSyncService.shared.isApplyingRemote {
+                markLocalMutation()
+                CloudSyncService.shared.schedulePush(library: self)
+            }
             return true
         } catch {
             storageWriteFailed = true
@@ -216,12 +307,14 @@ final class LibraryStore {
             return false
         }
     }
-    func add(name: String, kind: SourceKind, address: String, username: String, password: String, smb: SMBOptions? = nil, verifiedSMB: SMBVerification? = nil, remembersPlayback: Bool = false) async throws {
+    func add(name: String, kind: SourceKind, address: String, username: String, password: String, smb: SMBOptions? = nil, verifiedSMB: SMBVerification? = nil, remembersPlayback: Bool = false, fileLibraryStyle: FileLibraryStyle? = nil, isPrivacyLocked: Bool? = nil) async throws {
         guard kind.requiresCredentials else { throw MediaError.message("请通过文件或目录入口添加本地来源。") }
         let url = try kind == .smb ? SMBLocation.parse(address: address) : ServerURL.parse(address)
         var server = MediaServer(name: name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? (url.host ?? kind.title) : name, kind: kind, address: url, username: username)
         server.smb = kind == .smb ? (smb ?? SMBOptions()) : nil
         server.remembersPlayback = kind.isFileSource ? remembersPlayback : nil
+        server.fileLibraryStyle = kind.isFileSource ? fileLibraryStyle : nil
+        server.isPrivacyLocked = isPrivacyLocked == true ? true : nil
         var smbEntries: [DAVEntry]?
         if kind.isCatalogSource {
             let (token, userID) = try await MediaClient.shared.signIn(server: server, password: password)
@@ -242,7 +335,11 @@ final class LibraryStore {
         servers.append(server)
         guard persist() else { servers.removeAll { $0.id == server.id }; Credentials.delete(server.id); throw MediaError.message(storageMessage ?? "无法保存来源。") }
         if let smbEntries { SMBSourceProvider.seed(server: server, entries: smbEntries) }
-        await select(server.id)
+        if server.isPrivacyLocked == true && !PrivacyLockStore.shared.isUnlocked {
+            enforcePrivacyLock()
+        } else {
+            await select(server.id)
+        }
     }
     func mountLocalDirectory(_ url: URL, replacing original: MediaServer? = nil) async throws {
         var server = try LocalMediaStore.mount(url)
@@ -257,7 +354,11 @@ final class LibraryStore {
         if let index = servers.firstIndex(where: { $0.id == server.id }) { servers[index] = server }
         else { servers.append(server) }
         guard persist() else { servers = oldServers; throw MediaError.message(storageMessage ?? "无法保存目录授权。") }
-        await select(server.id)
+        if server.isPrivacyLocked == true && !PrivacyLockStore.shared.isUnlocked {
+            enforcePrivacyLock()
+        } else {
+            await select(server.id)
+        }
     }
     func importLocalVideos(_ urls: [URL]) async throws -> Int {
         guard !urls.isEmpty else { return 0 }
@@ -320,7 +421,7 @@ final class LibraryStore {
         episodeCatalog = episodeCatalog.filter { !$0.key.hasPrefix(server.id.uuidString + ":") }
         Task { await MediaCache.shared.clear(server: server); await ArtworkCache.shared.clear() }
         bookmarks.removeAll { $0.sourceID == server.id }
-        watchPlaces.removeSource(server.id)
+        storedWatchPlaces.removeSource(server.id)
         directoryPreferences = directoryPreferences.filter { !$0.key.hasPrefix(server.id.uuidString + ":") }
         folderSortPreferences = folderSortPreferences.filter { !$0.key.hasPrefix(server.id.uuidString + ":") }
         Credentials.delete(server.id)
@@ -341,6 +442,10 @@ final class LibraryStore {
         UserDefaults.standard.set(Array(favorites), forKey: "favorites")
         UserDefaults.standard.set(positions, forKey: "positions")
         _ = prunePersonalVideos()
+        if server.kind != .local {
+            syncDeletedServers[server.id] = Date().timeIntervalSince1970
+            persistSyncTombstones()
+        }
         servers.removeAll { $0.id == server.id }; persist()
         if selectedID == server.id { showDemo() }
     }
@@ -351,7 +456,7 @@ final class LibraryStore {
     }
     /// Commit the destination synchronously. Its view owns the cancellable load.
     func beginBrowsing(_ id: UUID) {
-        guard selectedID != id, servers.contains(where: { $0.id == id }) else { return }
+        guard selectedID != id, !isSourceHidden(id), servers.contains(where: { $0.id == id }) else { return }
         SMBSourceProvider.cancelBrowsing()
         retainContents()
         selectedID = id; path = []; jellyPath = []; clearContents()
@@ -463,7 +568,7 @@ final class LibraryStore {
                 }
                 let provider = try SourceProviders.directories(for: server.kind)
                 let root = directory ?? path.last ?? server.address
-                let entries = try await provider.entries(server: server, directory: directory ?? path.last).filter { DirectoryScope.contains(root:root,child:$0.url) }
+                let entries = SidecarArtworkMatcher.attachArtwork(to: try await provider.entries(server: server, directory: directory ?? path.last).filter { DirectoryScope.contains(root:root,child:$0.url) })
                 guard generation == loadID else { return }
                 directories = entries.filter(\.isDirectory)
                 var listings=[CachedDirectoryListing(directory:root,entries:entries,date:Date())]
@@ -471,7 +576,7 @@ final class LibraryStore {
                 let descendants = try await ScopedQueueCollector.webDAV(root: root, recursive: options.includesDescendants, orderByPath: false, fetch: { url in
                     guard generation == self.loadID else { throw CancellationError() }
                     if url == root { return entries }
-                    let child=try await provider.entries(server: server, directory: url).filter { DirectoryScope.contains(root:url,child:$0.url) }
+                    let child = SidecarArtworkMatcher.attachArtwork(to: try await provider.entries(server: server, directory: url).filter { DirectoryScope.contains(root:url,child:$0.url) })
                     listings.append(CachedDirectoryListing(directory:url,entries:child,date:Date()))
                     return child
                 }, progress: { count in
@@ -745,14 +850,15 @@ final class LibraryStore {
         }
         let item = DirectoryBookmark(sourceID: server.id, name: currentDirectoryName, jellyPath: jellyPath,
                                      davPath: local == nil ? path : [], accountID: server.userID, localPath: local)
-        if watchPlaces.entries.first != item { watchPlaces.visit(item, on: server) }
+        if storedWatchPlaces.entries.first != item { storedWatchPlaces.visit(item, on: server) }
     }
 
-    func forgetVisit(_ id: String) { watchPlaces.forget(id) }
+    func forgetVisit(_ id: String) { storedWatchPlaces.forget(id) }
 
     // Set the destination in one step. The browser owns loading and cancellation.
     func beginVisit(_ item: DirectoryBookmark) -> Bool {
-        guard let server = servers.first(where: { $0.id == item.sourceID }),
+        guard !isSourceHidden(item.sourceID),
+              let server = servers.first(where: { $0.id == item.sourceID }),
               WatchPlaces.accepts(item, server: server) else { return false }
         if server.kind == .local, let relative = item.localPath,
            (try? LocalMediaIdentity.fileURL(root: server.address, relativePath: relative)) == nil { return false }
@@ -794,6 +900,9 @@ final class LibraryStore {
         bookmark.options ?? directoryPreferences[bookmark.id] ?? BrowseOptions()
     }
     func openBookmark(_ bookmark: DirectoryBookmark) async -> Bool {
+        guard !isSourceHidden(bookmark.sourceID) else {
+            error = "此固定目录属于私密锁定来源，请先在媒体来源中解锁。"; return false
+        }
         guard let server = servers.first(where: { $0.id == bookmark.sourceID }) else {
             error = "此固定目录的媒体来源已移除。"; return false
         }
@@ -813,7 +922,14 @@ final class LibraryStore {
         persist()
     }
     func toggleFavorite(_ video: Video) {
-        if favorites.contains(video.id) { favorites.remove(video.id) } else { favorites.insert(video.id) }
+        if favorites.contains(video.id) {
+            favorites.remove(video.id)
+            syncRemovedFavorites[video.id] = Date().timeIntervalSince1970
+        } else {
+            favorites.insert(video.id)
+            syncRemovedFavorites.removeValue(forKey: video.id)
+        }
+        persistSyncTombstones()
         personalVideos[video.id] = personalVideos[video.id]?.updatingMetadata(video) ?? PersonalVideo(video: video)
         persistPersonalVideos()
     }
@@ -827,6 +943,10 @@ final class LibraryStore {
         personalVideos[video.id] = saved
         let removed: Set<String> = wasInHistory ? [] : prunePersonalVideos()
         checkpointProgress(video.id, removing: removed)
+        if !CloudSyncService.shared.isApplyingRemote {
+            markLocalMutation()
+            CloudSyncService.shared.schedulePush(library: self)
+        }
     }
     func resumePosition(_ video: Video) -> Double { positions[video.id] ?? video.resume }
     func rememberEpisodes(_ videos: [Video]) {
@@ -894,6 +1014,7 @@ final class LibraryStore {
     }
     private func isAvailable(_ video: Video) -> Bool {
         if let id = video.streamLinkID { return StreamLinkStore.shared.links.contains { $0.id == id && $0.video.id == video.id } }
+        if isSourceHidden(video.sourceID) { return false }
         return video.sourceID == nil || servers.contains { $0.id == video.sourceID }
     }
     func removeStreamLinkRecords(_ videoID: String) {
@@ -998,9 +1119,11 @@ extension LibraryStore {
         checkpointProgress(video.id)
     }
 
-    func reconnect(_ original: MediaServer, name: String, address: String, password: String, remembersPlayback: Bool? = nil) async throws {
+    func reconnect(_ original: MediaServer, name: String, address: String, password: String, remembersPlayback: Bool? = nil, fileLibraryStyle: FileLibraryStyle? = nil, isPrivacyLocked: Bool? = nil) async throws {
         var candidate = original
         if original.kind.isFileSource, let remembersPlayback { candidate.remembersPlayback = remembersPlayback }
+        if original.kind.isFileSource, let fileLibraryStyle { candidate.fileLibraryStyle = fileLibraryStyle }
+        if let isPrivacyLocked { candidate.isPrivacyLocked = isPrivacyLocked ? true : nil }
         candidate.name = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? original.name : name
         candidate.address = try original.kind == .smb ? SMBLocation.parse(address: address) : ServerURL.parse(address)
         let secret: String
@@ -1029,11 +1152,358 @@ extension LibraryStore {
             throw MediaError.message(storageMessage ?? "来源未能保存。")
         }
         if original.remembersPlayback == true, candidate.kind.isFileSource, candidate.remembersPlayback != true {
-            watchPlaces.removeSource(candidate.id)
+            storedWatchPlaces.removeSource(candidate.id)
         }
         snapshots = snapshots.filter { !$0.key.hasPrefix(original.id.uuidString + ":") }
         browserPositions = browserPositions.filter { !$0.key.hasPrefix(original.id.uuidString + ":") }
         await MediaCache.shared.clear(server: original); await ArtworkCache.shared.clear()
-        if selectedID == original.id { await reload() }
+        if candidate.isPrivacyLocked == true && !PrivacyLockStore.shared.isUnlocked {
+            enforcePrivacyLock()
+        } else if selectedID == original.id {
+            await reload()
+        }
+    }
+
+    func markLocalMutation(at timestamp: TimeInterval = Date().timeIntervalSince1970) {
+        lastLocalMutationAt = max(lastLocalMutationAt, timestamp)
+        UserDefaults.standard.set(lastLocalMutationAt, forKey: "sync.lastLocalMutationAt.v1")
+    }
+
+    func persistSyncTombstones() {
+        if let data = try? JSONEncoder().encode(syncDeletedServers) {
+            UserDefaults.standard.set(data, forKey: "sync.deletedServers.v1")
+        }
+        if let data = try? JSONEncoder().encode(syncRemovedFavorites) {
+            UserDefaults.standard.set(data, forKey: "sync.removedFavorites.v1")
+        }
+    }
+
+    func applySyncedEnvelope(_ merged: CloudSyncEnvelope) {
+        let localServers = servers.filter { $0.kind == .local }
+        let localIDs = Set(localServers.map(\.id))
+        let nextServers = localServers + merged.remoteServers.filter { $0.kind != .local }
+        if servers != nextServers {
+            servers = nextServers
+        }
+        syncDeletedServers = merged.deletedServerIDs
+        syncRemovedFavorites = merged.removedFavorites
+        persistSyncTombstones()
+
+        let localOnlyFavorites = favorites.filter { id in localIDs.contains { id.hasPrefix($0.uuidString) } }
+        favorites = merged.favorites.union(localOnlyFavorites)
+
+        for (id, pos) in merged.positions {
+            let remoteDate = merged.positionTimestamps[id].map { Date(timeIntervalSince1970: $0) }
+            let existingSnapshot = progressSnapshots[id]
+            let shouldAdopt: Bool
+            if let remoteDate, let existingDate = existingSnapshot?.updatedAt {
+                shouldAdopt = remoteDate >= existingDate
+            } else if positions[id] == nil {
+                shouldAdopt = true
+            } else {
+                shouldAdopt = pos > (positions[id] ?? 0)
+            }
+            if shouldAdopt {
+                positions[id] = pos
+                progressSnapshots[id] = ProgressSnapshot(
+                    position: pos,
+                    updatedAt: remoteDate ?? existingSnapshot?.updatedAt ?? Date(),
+                    pending: existingSnapshot?.pending ?? false
+                )
+            }
+        }
+
+        let localBookmarks = bookmarks.filter { $0.localPath != nil || localIDs.contains($0.sourceID) }
+        var seenBookmarkIDs = Set(localBookmarks.map(\.id))
+        let remoteBookmarks = merged.bookmarks.filter { seenBookmarkIDs.insert($0.id).inserted }
+        bookmarks = localBookmarks + remoteBookmarks
+
+        if merged.updatedAt > lastLocalMutationAt {
+            lastLocalMutationAt = merged.updatedAt
+            UserDefaults.standard.set(lastLocalMutationAt, forKey: "sync.lastLocalMutationAt.v1")
+        }
+
+        if let selectedID, !servers.contains(where: { $0.id == selectedID }) {
+            if let fallback = visibleServers.first {
+                beginBrowsing(fallback.id)
+                Task { await loadIfNeeded() }
+            } else {
+                showDemo()
+            }
+        }
+        persist()
+    }
+}
+
+// MARK: - iCloud KVS Cross-Device Sync & Encrypted Backup Service
+
+@MainActor @Observable
+final class CloudSyncService {
+    static let shared = CloudSyncService()
+
+    private(set) var lastSyncedAt: Date?
+    private(set) var syncStatus: String = "尚未同步"
+    private(set) var isSyncing = false
+    @ObservationIgnored private(set) var isApplyingRemote = false
+    @ObservationIgnored private var observer: NSObjectProtocol?
+    @ObservationIgnored private var pushTask: Task<Void, Never>?
+    @ObservationIgnored private weak var observedLibrary: LibraryStore?
+    @ObservationIgnored private let isDisabledForAutomatedTest: Bool
+
+    var isEnabled: Bool {
+        get {
+            guard !isDisabledForAutomatedTest else { return false }
+            if UserDefaults.standard.object(forKey: "icloudSyncEnabled") == nil { return true }
+            return UserDefaults.standard.bool(forKey: "icloudSyncEnabled")
+        }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "icloudSyncEnabled")
+            if newValue, let library = observedLibrary {
+                Task { await syncNow(library: library) }
+            }
+        }
+    }
+
+    init() {
+        #if DEBUG
+        isDisabledForAutomatedTest = ProcessInfo.processInfo.arguments.contains(where: { $0.hasPrefix("--glide-") })
+        #else
+        isDisabledForAutomatedTest = false
+        #endif
+        let savedTime = UserDefaults.standard.double(forKey: "sync.lastSyncedAt.v1")
+        if savedTime > 0 {
+            lastSyncedAt = Date(timeIntervalSince1970: savedTime)
+            syncStatus = "已同步"
+        }
+    }
+
+    func startObserving(library: LibraryStore) {
+        observedLibrary = library
+        guard !isDisabledForAutomatedTest else { return }
+        if observer == nil {
+            observer = NotificationCenter.default.addObserver(
+                forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
+                object: NSUbiquitousKeyValueStore.default,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self, let library = self.observedLibrary, self.isEnabled else { return }
+                    await self.syncNow(library: library)
+                }
+            }
+        }
+        guard isEnabled else { return }
+        Task { await syncNow(library: library) }
+    }
+
+    func schedulePush(library: LibraryStore) {
+        observedLibrary = library
+        guard isEnabled, !isApplyingRemote else { return }
+        pushTask?.cancel()
+        pushTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled, let self, self.isEnabled else { return }
+            await self.syncNow(library: library)
+        }
+    }
+
+    func syncNow(library: LibraryStore) async {
+        observedLibrary = library
+        guard isEnabled, !isSyncing else { return }
+        isSyncing = true
+        defer { isSyncing = false }
+
+        let kvs = NSUbiquitousKeyValueStore.default
+        kvs.synchronize()
+
+        var remoteShards: [CloudSyncEnvelope.Shard: Data] = [:]
+        for shard in CloudSyncEnvelope.Shard.allCases {
+            if let data = kvs.data(forKey: shard.rawValue) {
+                remoteShards[shard] = data
+            }
+        }
+        let remote = CloudSyncEnvelope.decodeShards(remoteShards)
+        let local = buildLocalEnvelope(library: library)
+        let merged = CloudSyncEnvelope.merge(local: local, remote: remote)
+
+        if !merged.isEmpty {
+            applyMergedEnvelope(merged, into: library)
+            do {
+                let encoded = try merged.encodedShards()
+                for (shard, data) in encoded {
+                    kvs.set(data, forKey: shard.rawValue)
+                }
+                kvs.synchronize()
+                let now = Date()
+                lastSyncedAt = now
+                UserDefaults.standard.set(now.timeIntervalSince1970, forKey: "sync.lastSyncedAt.v1")
+                syncStatus = "已同步"
+            } catch {
+                syncStatus = "同步未完成：" + error.localizedDescription
+            }
+        } else {
+            let now = Date()
+            lastSyncedAt = now
+            UserDefaults.standard.set(now.timeIntervalSince1970, forKey: "sync.lastSyncedAt.v1")
+            syncStatus = "已同步（暂无云端记录）"
+        }
+    }
+
+    func buildLocalEnvelope(library: LibraryStore) -> CloudSyncEnvelope {
+        let localIDs = Set(library.servers.filter { $0.kind == .local }.map(\.id))
+        let remoteServers = library.servers.filter { $0.kind != .local }.map { server -> MediaServer in
+            var copy = server
+            copy.localBookmark = nil
+            return copy
+        }
+        let syncedFavorites = library.favorites.filter { id in
+            !localIDs.contains { id.hasPrefix($0.uuidString) }
+        }
+        var syncedPositions: [String: Double] = [:]
+        var syncedTimestamps: [String: TimeInterval] = [:]
+        for (id, pos) in library.positions where pos.isFinite && pos >= 0 {
+            if localIDs.contains(where: { id.hasPrefix($0.uuidString) }) { continue }
+            syncedPositions[id] = pos
+            if let ts = library.progressSnapshots[id]?.updatedAt.timeIntervalSince1970 {
+                syncedTimestamps[id] = ts
+            }
+        }
+
+        let publicLinks: [SyncedStreamLink] = StreamLinkStore.shared.links.compactMap { record in
+            guard let payload = try? StreamLinkStore.shared.payload(record.id), payload.headers.isEmpty else { return nil }
+            return SyncedStreamLink(id: record.id, name: record.name, url: payload.url, createdAt: record.createdAt)
+        }
+
+        let envelope = CloudSyncEnvelope(
+            remoteServers: remoteServers,
+            deletedServerIDs: library.syncDeletedServers,
+            favorites: syncedFavorites,
+            removedFavorites: library.syncRemovedFavorites,
+            positions: syncedPositions,
+            positionTimestamps: syncedTimestamps,
+            bookmarks: library.bookmarks.filter { $0.localPath == nil && !localIDs.contains($0.sourceID) },
+            channels: DiscoveryStore.shared.channels,
+            timeScopes: DiscoveryStore.shared.timeScopes,
+            moments: MomentStore.shared.moments,
+            clips: ClipStore.shared.snapshot,
+            streamLinks: publicLinks,
+            updatedAt: library.lastLocalMutationAt
+        )
+        return envelope.sanitized()
+    }
+
+    private func applyMergedEnvelope(_ merged: CloudSyncEnvelope, into library: LibraryStore) {
+        isApplyingRemote = true
+        defer { isApplyingRemote = false }
+
+        library.applySyncedEnvelope(merged)
+
+        // Merge DiscoveryStore channels & timeScopes.
+        for channel in merged.channels {
+            try? DiscoveryStore.shared.save(channel)
+        }
+        if !merged.timeScopes.isEmpty {
+            try? DiscoveryStore.shared.setTimeScopes(merged.timeScopes)
+        }
+
+        // Merge MomentStore.
+        let existingMomentIDs = Set(MomentStore.shared.moments.map(\.id))
+        for moment in merged.moments where !existingMomentIDs.contains(moment.id) {
+            try? MomentStore.shared.save(moment)
+        }
+
+        // Merge ClipStore.
+        if !merged.clips.clips.isEmpty || !merged.clips.collections.isEmpty {
+            try? ClipStore.shared.change { snapshot in
+                let existingClipIDs = Set(snapshot.clips.map(\.id))
+                for clip in merged.clips.clips where !existingClipIDs.contains(clip.id) {
+                    if snapshot.clips.count < 1000 {
+                        snapshot.clips.append(clip)
+                    }
+                }
+                let validClipIDs = Set(snapshot.clips.map(\.id))
+                for collection in merged.clips.collections {
+                    if let idx = snapshot.collections.firstIndex(where: { $0.id == collection.id }) {
+                        var seen = Set(snapshot.collections[idx].clipIDs)
+                        for cid in collection.clipIDs where validClipIDs.contains(cid) && seen.insert(cid).inserted && snapshot.collections[idx].clipIDs.count < 100 {
+                            snapshot.collections[idx].clipIDs.append(cid)
+                        }
+                    } else if snapshot.collections.count < 100 {
+                        var copy = collection
+                        copy.clipIDs = Array(copy.clipIDs.filter { validClipIDs.contains($0) }.prefix(100))
+                        snapshot.collections.append(copy)
+                    }
+                }
+            }
+        }
+
+        // Merge public StreamLinks.
+        let existingLinkURLs = Set(StreamLinkStore.shared.links.compactMap { record in
+            (try? StreamLinkStore.shared.payload(record.id))?.url.absoluteString.lowercased()
+        })
+        for link in merged.streamLinks where !existingLinkURLs.contains(link.url.absoluteString.lowercased()) {
+            if let payload = try? StreamLinkPayload.parse(link.url.absoluteString) {
+                _ = try? StreamLinkStore.shared.save(name: link.name, payload: payload)
+            }
+        }
+    }
+
+    func exportBackup(library: LibraryStore, password: String, includeCredentials: Bool) throws -> Data {
+        var envelope = buildLocalEnvelope(library: library)
+        envelope.updatedAt = max(envelope.updatedAt, Date().timeIntervalSince1970)
+
+        var credentials: [String: String]? = nil
+        if includeCredentials {
+            var map: [String: String] = [:]
+            for server in envelope.remoteServers {
+                if let secret = Credentials.read(server.id), !secret.isEmpty {
+                    map[server.id.uuidString] = secret
+                }
+            }
+            for link in StreamLinkStore.shared.links {
+                if let secret = Credentials.read(link.id), !secret.isEmpty {
+                    map[link.id.uuidString] = secret
+                }
+            }
+            for keyID in [PlaybackPreferences.tmdbKeyCredentialID, PlaybackPreferences.assrtTokenCredentialID] {
+                if let secret = Credentials.read(keyID), !secret.isEmpty {
+                    map[keyID.uuidString] = secret
+                }
+            }
+            if !map.isEmpty { credentials = map }
+        }
+
+        let payload = ZoetBackupArchive.Payload(
+            createdAt: Date(),
+            appVersion: PlaybackPreferences.appVersion,
+            syncEnvelope: envelope,
+            credentials: credentials
+        )
+        return try ZoetBackupArchive.encrypt(payload, password: password)
+    }
+
+    func importBackup(_ data: Data, into library: LibraryStore, password: String) async throws -> String {
+        let payload = try ZoetBackupArchive.decrypt(data, password: password)
+
+        if let creds = payload.credentials {
+            for (key, secret) in creds {
+                if let uuid = UUID(uuidString: key), !secret.isEmpty {
+                    try? Credentials.save(secret, for: uuid)
+                }
+            }
+        }
+
+        let local = buildLocalEnvelope(library: library)
+        let merged = CloudSyncEnvelope.merge(local: local, remote: payload.syncEnvelope)
+        applyMergedEnvelope(merged, into: library)
+
+        if isEnabled {
+            schedulePush(library: library)
+        }
+
+        let serverCount = payload.syncEnvelope.remoteServers.count
+        let channelCount = payload.syncEnvelope.channels.count
+        let progressCount = payload.syncEnvelope.positions.count
+        return "已恢复 \(serverCount) 个媒体来源、\(channelCount) 个频道与 \(progressCount) 条观看记录"
     }
 }

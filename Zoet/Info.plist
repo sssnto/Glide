@@ -18,15 +18,43 @@
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
 	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>com.songpeng.zoet</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>zoet</string>
+				<string>glide</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_smb._tcp</string>
+		<string>_webdav._tcp</string>
+		<string>_webdavs._tcp</string>
+		<string>_http._tcp</string>
+		<string>_https._tcp</string>
+	</array>
+	<key>NSFaceIDUsageDescription</key>
+	<string>使用面容 ID 解锁你在 Zoet 中设为私密锁定的媒体来源与观看记录。</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Zoet 需要访问局域网中的 NAS 和 Jellyfin，以浏览和播放你的视频。</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Zoet 需要访问你的相册视频，以便无需复制即可直接流式播放、倍速缩放与收藏精彩片段。</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import VideoToolbox
 
 /// Do not forward passwords/tokens to a different host or downgrade HTTPS on redirects.
@@ -67,6 +68,7 @@ private final class PGSTransfer: OriginRedirectDelegate, URLSessionDataDelegate,
 
 final class MediaClient: Sendable {
     static let shared = MediaClient()
+    static let tmdbKeychainID = UUID(uuidString: "00000000-0000-0000-0000-00000000746D")!
 #if DEBUG
     @MainActor static var qaNegotiationReport: [String: Any] = [:]
     @MainActor static var qaSignInReport: [String: Any] = [:]
@@ -354,7 +356,7 @@ final class MediaClient: Sendable {
         let auth = basic(server: server, password: password)
         let body = Data("<?xml version=\"1.0\"?><d:propfind xmlns:d=\"DAV:\"><d:prop><d:displayname/><d:resourcetype/><d:creationdate/><d:getlastmodified/><d:getcontentlength/></d:prop></d:propfind>".utf8)
         let data = try await request(url, method: "PROPFIND", headers: ["Authorization": auth, "Depth": "1", "Content-Type": "application/xml; charset=utf-8"], body: body)
-        return try DAVParser(base: url).parse(data)
+        return SidecarArtworkMatcher.attachArtwork(to: try DAVParser(base: url).parse(data))
     }
     func basic(server: MediaServer, password: String? = nil) -> String {
         "Basic " + Data("\(server.username):\(password ?? Credentials.read(server.id) ?? "")".utf8).base64EncodedString()
@@ -376,6 +378,7 @@ final class MediaClient: Sendable {
     }
     func playback(video: Video, server: MediaServer?, quality: PlaybackQuality = .automatic, tracks: TrackSelection = TrackSelection(), directOnly: Bool = false,
                   negotiation: PlaybackNegotiation? = nil) async throws -> PlaybackResource {
+        if video.url?.scheme == "zoet-photo" { return try await PhotosMediaService.playback(video) }
         if video.streamLinkID != nil { return try await StreamLinkStore.playback(video) }
         guard let server else {
             guard let url = video.url else { throw MediaError.message("找不到播放地址。") }
@@ -385,6 +388,12 @@ final class MediaClient: Sendable {
         if server.kind == .smb { return try await SMBSourceProvider.playback(video: video, server: server) }
         if server.kind == .webDAV {
             guard let url = video.url, WebDAVPlaybackPolicy.accepts(file: url, root: server.address) else { throw MediaError.message("文件地址不在当前 WebDAV 目录内。") }
+            if DirectoryScope.isSTRM(url) {
+                let data = try await request(url, headers: ["Authorization": basic(server: server)], playbackLookup: true)
+                guard !data.isEmpty, data.count <= 65_536 else { throw MediaError.message("STRM 文件为空或超过 64 KB。") }
+                let payload = try StreamLinkPayload.strm(data)
+                return PlaybackResource(url: payload.url, headers: payload.headers, delivery: .direct, sourcePath: url.absoluteString)
+            }
             return PlaybackResource(url: url, headers: ["Authorization": basic(server: server)], webDAV: true)
         }
         guard let token = Credentials.read(server.id), let item = video.remoteID, let user = server.userID else { throw MediaError.message("登录已失效，请重新添加服务器。") }
@@ -729,5 +738,231 @@ extension MediaClient {
         guard let user = server.userID, let id = video.remoteID, let token = Credentials.read(server.id) else { throw MediaError.message("请重新登录此来源。") }
         _ = try await request(ServerURL.endpoint(server.address, "Users/\(user)/PlayedItems/\(id)"), method: watched ? "POST" : "DELETE", headers: ["Authorization": authorization(token, server: server)])
         await MediaCache.shared.clear(server: server, preservingRotationCovers: true)
+    }
+}
+
+@MainActor
+@Observable
+final class FilePosterMetadataStore {
+    static let shared = FilePosterMetadataStore()
+
+    struct CachedWorkMetadata: Codable, Equatable, Sendable, Identifiable {
+        var title: String
+        var overview: String?
+        var year: Int?
+        var rating: Double?
+        var posterURL: URL?
+        var genres: [String]
+        var tmdbID: Int?
+        var id: String { tmdbID.map(String.init) ?? (title + (year.map { ":\($0)" } ?? "")) }
+    }
+
+    private(set) var entries: [String: CachedWorkMetadata] = [:]
+    @ObservationIgnored private var inFlight: Set<String> = []
+    @ObservationIgnored private var attempted: Set<String> = []
+    @ObservationIgnored private let tmdbSession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 15
+        config.timeoutIntervalForResource = 30
+        return URLSession(configuration: config)
+    }()
+
+    private var fileURL: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("FileMetadataCache/posters-v1.json")
+    }
+
+    init() {
+        if let data = try? Data(contentsOf: fileURL),
+           let decoded = try? JSONDecoder().decode([String: CachedWorkMetadata].self, from: data) {
+            entries = decoded
+        }
+    }
+
+    var hasTMDBKey: Bool {
+        !(Credentials.read(MediaClient.tmdbKeychainID)?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+    }
+
+    func metadata(for workID: String) -> CachedWorkMetadata? {
+        entries[workID]
+    }
+
+    func save(_ metadata: CachedWorkMetadata, for workID: String) {
+        entries[workID] = metadata
+        attempted.insert(workID)
+        persist()
+    }
+
+    func clear(workID: String) {
+        entries.removeValue(forKey: workID)
+        attempted.remove(workID)
+        persist()
+    }
+
+    func loadIfNeeded(work: FileCinemaWork, server: MediaServer?, forceTMDB: Bool = false) async {
+        if !forceTMDB {
+            if entries[work.id] != nil { return }
+            if attempted.contains(work.id) || inFlight.contains(work.id) { return }
+        }
+        guard inFlight.insert(work.id).inserted else { return }
+        defer {
+            inFlight.remove(work.id)
+            attempted.insert(work.id)
+        }
+
+        // 1. Offline NFO lookup (local or WebDAV) before any optional TMDB query.
+        var nfoMeta: CachedWorkMetadata?
+        if let nfo = await readNFO(for: work.artworkVideo, server: server) {
+            nfoMeta = CachedWorkMetadata(
+                title: nfo.title ?? work.title,
+                overview: nfo.plot,
+                year: nfo.year ?? work.year,
+                rating: nfo.rating,
+                posterURL: nfo.posterURL,
+                genres: nfo.genres,
+                tmdbID: nfo.tmdbID.flatMap(Int.init)
+            )
+            if let nfoMeta {
+                entries[work.id] = nfoMeta
+                persist()
+            }
+        }
+
+        // 2. Optional user-configured TMDB enrichment when key is saved in Keychain.
+        let needsEnrichment = nfoMeta == nil || nfoMeta?.posterURL == nil || (nfoMeta?.overview?.isEmpty ?? true)
+        guard (forceTMDB || needsEnrichment), hasTMDBKey else { return }
+        if let matches = try? await searchTMDB(query: nfoMeta?.title ?? work.title, kind: work.kind, year: nfoMeta?.year ?? work.year),
+           let best = matches.first {
+            let merged = CachedWorkMetadata(
+                title: nfoMeta?.title ?? best.title,
+                overview: (nfoMeta?.overview?.isEmpty == false ? nfoMeta?.overview : best.overview),
+                year: nfoMeta?.year ?? best.year ?? work.year,
+                rating: nfoMeta?.rating ?? best.rating,
+                posterURL: nfoMeta?.posterURL ?? best.posterURL,
+                genres: (nfoMeta?.genres.isEmpty == false ? (nfoMeta?.genres ?? []) : best.genres),
+                tmdbID: nfoMeta?.tmdbID ?? best.tmdbID
+            )
+            entries[work.id] = merged
+            persist()
+        }
+    }
+
+    func searchTMDB(query: String, kind: FileCinemaWork.Kind, year: Int? = nil) async throws -> [CachedWorkMetadata] {
+        guard let rawKey = Credentials.read(MediaClient.tmdbKeychainID)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !rawKey.isEmpty else {
+            throw MediaError.message("尚未配置 TMDB API Key，请前往「设置」中填入后再尝试匹配。")
+        }
+        let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedQuery.isEmpty else { return [] }
+
+        let endpoint = kind == .series ? "https://api.themoviedb.org/3/search/tv" : "https://api.themoviedb.org/3/search/movie"
+        guard var components = URLComponents(string: endpoint) else { throw MediaError.message("TMDB 查询地址无效。") }
+        var items = [
+            URLQueryItem(name: "query", value: trimmedQuery),
+            URLQueryItem(name: "language", value: "zh-CN"),
+            URLQueryItem(name: "include_adult", value: "false")
+        ]
+        if let year {
+            items.append(URLQueryItem(name: kind == .series ? "first_air_date_year" : "year", value: String(year)))
+        }
+        let isBearer = rawKey.hasPrefix("eyJ")
+        if !isBearer {
+            items.append(URLQueryItem(name: "api_key", value: rawKey))
+        }
+        components.queryItems = items
+        guard let url = components.url else { throw MediaError.message("无法构建 TMDB 查询请求。") }
+
+        var req = URLRequest(url: url)
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        if isBearer {
+            req.setValue("Bearer \(rawKey)", forHTTPHeaderField: "Authorization")
+        }
+
+        let (data, response) = try await tmdbSession.data(for: req)
+        guard let http = response as? HTTPURLResponse else { throw MediaError.message("TMDB 未返回有效响应。") }
+        guard (200..<300).contains(http.statusCode) else {
+            if http.statusCode == 401 { throw MediaError.message("TMDB API Key 无效或已过期，请在设置中重新检查。") }
+            throw MediaError.message("TMDB 查询失败（HTTP \(http.statusCode)）。")
+        }
+
+        struct TMDBResponse: Decodable {
+            struct Item: Decodable {
+                var id: Int
+                var title: String?
+                var name: String?
+                var overview: String?
+                var release_date: String?
+                var first_air_date: String?
+                var vote_average: Double?
+                var poster_path: String?
+            }
+            var results: [Item]
+        }
+
+        let decoded = try JSONDecoder().decode(TMDBResponse.self, from: data)
+        return decoded.results.prefix(10).compactMap { item in
+            let title = (item.title ?? item.name)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !title.isEmpty else { return nil }
+            let dateString = item.release_date ?? item.first_air_date
+            let parsedYear = dateString.flatMap { Int($0.prefix(4)) }
+            let rating = item.vote_average.flatMap { $0 > 0 ? $0 : nil }
+            let posterURL = item.poster_path.flatMap { path -> URL? in
+                guard path.hasPrefix("/") else { return nil }
+                return URL(string: "https://image.tmdb.org/t/p/w500" + path)
+            }
+            let overview = item.overview?.trimmingCharacters(in: .whitespacesAndNewlines)
+            return CachedWorkMetadata(
+                title: title,
+                overview: overview?.isEmpty == true ? nil : overview,
+                year: parsedYear,
+                rating: rating,
+                posterURL: posterURL,
+                genres: [],
+                tmdbID: item.id
+            )
+        }
+    }
+
+    private func readNFO(for video: Video, server: MediaServer?) async -> NFOMetadata? {
+        guard let server else { return nil }
+        if server.kind == .local {
+            guard let (fileURL, access) = try? LocalMediaStore.fileURL(for: video, server: server) else { return nil }
+            defer { withExtendedLifetime(access) {} }
+            let dir = fileURL.deletingLastPathComponent()
+            let stem = fileURL.deletingPathExtension().lastPathComponent
+            let candidates = [stem + ".nfo", "movie.nfo", "tvshow.nfo"]
+            for name in candidates {
+                let candidate = dir.appendingPathComponent(name)
+                guard DirectoryScope.contains(root: access.root, child: candidate),
+                      FileManager.default.isReadableFile(atPath: candidate.path),
+                      let size = try? candidate.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+                      size > 0, size <= 512_000,
+                      let data = try? Data(contentsOf: candidate),
+                      let parsed = NFOMetadata.parse(data) else { continue }
+                return parsed
+            }
+            return nil
+        }
+        if server.kind == .webDAV, let url = video.url {
+            let nfoURL = url.deletingPathExtension().appendingPathExtension("nfo")
+            guard WebDAVPlaybackPolicy.accepts(file: nfoURL, root: server.address),
+                  let data = try? await MediaClient.shared.request(nfoURL, headers: ["Authorization": MediaClient.shared.basic(server: server)], timeout: 6) else {
+                return nil
+            }
+            return NFOMetadata.parse(data)
+        }
+        return nil
+    }
+
+    private func persist() {
+        let target = fileURL
+        let snapshot = entries
+        Task.detached(priority: .utility) {
+            let manager = FileManager.default
+            try? manager.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if let data = try? JSONEncoder().encode(snapshot) {
+                try? data.write(to: target, options: .atomic)
+            }
+        }
     }
 }

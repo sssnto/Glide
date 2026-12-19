@@ -1,6 +1,91 @@
 import Foundation
 import Observation
 
+@MainActor @Observable final class DismissedTasksStore {
+    static let shared = DismissedTasksStore()
+    private(set) var ledger = DismissedTaskLedger()
+    @ObservationIgnored private let memoryOnly: Bool
+
+    init() {
+        let args = ProcessInfo.processInfo.arguments
+        memoryOnly = args.contains("--glide-jellyfin-fixture")
+            || args.contains("--glide-ui-audit")
+            || args.contains("--glide-v2-preview")
+        guard !memoryOnly else { return }
+        if let saved = try? store.load()?.value {
+            ledger = saved
+        }
+    }
+
+    private var store: RecoverableStore<DismissedTaskLedger> {
+        let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return RecoverableStore(file: root.appendingPathComponent("WorkspaceTasks/dismissed-v1.json"))
+    }
+
+    private func scope(_ server: MediaServer) -> String { MediaCache.scope(server) }
+
+    func isDismissed(rotation batch: RotationBatch, server: MediaServer) -> Bool {
+        ledger.isDismissed(rotation: batch, scope: scope(server))
+    }
+
+    func isDismissed(fileBatch batch: FileActionBatch, server: MediaServer) -> Bool {
+        ledger.isDismissed(fileBatch: batch, scope: scope(server))
+    }
+
+    func isDismissedDownloadLog(_ entry: OfflineDownload) -> Bool {
+        ledger.isDismissedDownloadLog(id: entry.id, state: entry.state)
+    }
+
+    func dismiss(rotation batch: RotationBatch, server: MediaServer) {
+        var next = ledger
+        next.dismiss(rotation: batch, scope: scope(server))
+        commit(next)
+    }
+
+    func dismiss(fileBatch batch: FileActionBatch, server: MediaServer) {
+        var next = ledger
+        next.dismiss(fileBatch: batch, scope: scope(server))
+        commit(next)
+    }
+
+    func dismissCompletedDownloadLog(_ entry: OfflineDownload) {
+        var next = ledger
+        next.dismissCompletedDownloadLog(id: entry.id, state: entry.state)
+        commit(next)
+    }
+
+    func restoreDownloadLog(id: String) {
+        var next = ledger
+        next.restoreDownloadLog(id: id)
+        commit(next)
+    }
+
+    func dismissBatch(
+        rotations: [(MediaServer, RotationBatch)],
+        fileBatches: [(MediaServer, FileActionBatch)],
+        completedDownloads: [OfflineDownload]
+    ) {
+        var next = ledger
+        for (server, batch) in rotations {
+            next.dismiss(rotation: batch, scope: scope(server))
+        }
+        for (server, batch) in fileBatches {
+            next.dismiss(fileBatch: batch, scope: scope(server))
+        }
+        for entry in completedDownloads {
+            next.dismissCompletedDownloadLog(id: entry.id, state: entry.state)
+        }
+        commit(next)
+    }
+
+    private func commit(_ next: DismissedTaskLedger) {
+        guard next != ledger else { return }
+        ledger = next
+        guard !memoryOnly else { return }
+        try? store.save(next)
+    }
+}
+
 @MainActor @Observable final class RotationItemRecord {
     var value: RotationItemState?
 }
@@ -159,10 +244,33 @@ import Observation
         if queueScope != owner { queueScope = owner; batches = []; available = false; error = nil }
         do {
             try await capability(server)
-            let result: [RotationBatch] = try await JellyfinRotationClient.request(server: server, path: "Batches")
+            let fetched: [RotationBatch] = try await JellyfinRotationClient.request(server: server, path: "Batches")
+            let result = fetched.filter { !DismissedTasksStore.shared.isDismissed(rotation: $0, server: server) }
             guard queueScope == owner else { return }
             if batches != result { batches = result }; available = true; error = nil
         } catch { if queueScope == owner { available = false; self.error = error.localizedDescription } }
+    }
+
+    func dismissBatch(_ server: MediaServer, batch: RotationBatch) {
+        guard !batch.active else { return }
+        DismissedTasksStore.shared.dismiss(rotation: batch, server: server)
+        removeFromMemory(server: server, batchIDs: [batch.batchId])
+    }
+
+    func removeFromMemory(server: MediaServer, batchIDs: Set<UUID>) {
+        guard !batchIDs.isEmpty, queueScope == scope(server) else { return }
+        batches.removeAll { batchIDs.contains($0.batchId) }
+    }
+
+    func dismissFinishedBatches(_ server: MediaServer) {
+        let clearable = batches.filter { !$0.active }
+        guard !clearable.isEmpty else { return }
+        DismissedTasksStore.shared.dismissBatch(
+            rotations: clearable.map { (server, $0) },
+            fileBatches: [],
+            completedDownloads: []
+        )
+        removeFromMemory(server: server, batchIDs: Set(clearable.map(\.batchId)))
     }
     @discardableResult func refreshItems(_ server: MediaServer, ids: [String]) async -> Bool {
         guard server.kind == .jellyfin, !ids.isEmpty else { return false }

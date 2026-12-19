@@ -66,6 +66,8 @@ struct RotationQueueView: View {
     var server: MediaServer
     @Environment(\.scenePhase) private var phase
     @State private var error: String?
+    @State private var confirmClearHistory = false
+    private var clearableBatches: [RotationBatch] { library.rotationQueue.batches.filter { !$0.active } }
     var body: some View {
         List {
             Section {
@@ -81,11 +83,46 @@ struct RotationQueueView: View {
                 ContentUnavailableView("暂无旋转任务", systemImage: "rectangle.stack", description: Text("在视频列表的更多菜单中选择“批量旋转”。"))
             }
             ForEach(library.rotationQueue.batches) { batch in
+                let needsAttention = batch.needsVerification > 0 || batch.failed > 0 || batch.state == "paused"
+                let dismissLabel = needsAttention ? "已处理 · 移除" : "删除记录"
                 NavigationLink { RotationBatchDetail(library: library, server: server, initial: batch) } label: {
                     RotationBatchSummary(batch: batch)
-                }.accessibilityIdentifier("rotation.batch." + batch.batchId.uuidString)
+                }
+                .accessibilityIdentifier("rotation.batch." + batch.batchId.uuidString)
+                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                    if !batch.active {
+                        Button(dismissLabel, role: .destructive) {
+                            dismissBatch(batch)
+                        }
+                    }
+                }
+                .contextMenu {
+                    if !batch.active {
+                        Button(dismissLabel, systemImage: needsAttention ? "checkmark.circle" : "trash", role: .destructive) {
+                            dismissBatch(batch)
+                        }
+                    }
+                }
             }
         }.navigationTitle("旋转任务").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if !clearableBatches.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("清理历史") { confirmClearHistory = true }
+                            .accessibilityIdentifier("rotation.queue.clear")
+                    }
+                }
+            }
+            .alert("清理全部 \(clearableBatches.count) 条已结束的旋转记录？", isPresented: $confirmClearHistory) {
+                Button("取消", role: .cancel) {}
+                Button("清理历史记录", role: .destructive) {
+                    let ids = Set(clearableBatches.map(\.batchId))
+                    library.rotationQueue.dismissFinishedBatches(server)
+                    WorkspaceTaskMonitor.shared.feed.removeInMemory(serverID: server.id, rotationBatchIDs: ids)
+                }
+            } message: {
+                Text("进行中的旋转任务会保留。此操作仅清理任务记录，不会影响服务器上的原视频。")
+            }
             .refreshable { await refresh() }
             .task(id: phase) {
                 guard phase == .active else { return }
@@ -94,6 +131,10 @@ struct RotationQueueView: View {
                     do { try await Task.sleep(for: .seconds(library.rotationQueue.batches.contains(where: \.active) ? 3 : 15)) } catch { return }
                 } while !Task.isCancelled
             }
+    }
+    private func dismissBatch(_ batch: RotationBatch) {
+        library.rotationQueue.dismissBatch(server, batch: batch)
+        WorkspaceTaskMonitor.shared.feed.removeInMemory(serverID: server.id, rotationBatchIDs: [batch.batchId])
     }
     private func refresh() async {
         do { try await library.rotationQueue.reconcilePending(server); error = nil }
@@ -152,6 +193,8 @@ struct RotationBatchDetail: View {
     var library: LibraryStore
     var server: MediaServer
     var initial: RotationBatch
+    var onDismissed: (() -> Void)? = nil
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @State private var batch: RotationBatch?
     @State private var error: String?
@@ -171,6 +214,19 @@ struct RotationBatchDetail: View {
                 if current.needsVerification > 0 {
                     Text("有文件的保存结果尚需核对。队列已暂停，请先在服务器核对原文件与备份；不要重复旋转这些视频。")
                         .font(.footnote).foregroundStyle(ZoetTheme.warning)
+                }
+                if !current.active {
+                    Button(
+                        current.needsVerification > 0 || current.failed > 0 ? "已手动处理 · 移除此任务记录" : "移除此任务记录",
+                        systemImage: "trash",
+                        role: .destructive
+                    ) {
+                        library.rotationQueue.dismissBatch(server, batch: current)
+                        WorkspaceTaskMonitor.shared.feed.removeInMemory(serverID: server.id, rotationBatchIDs: [current.batchId])
+                        onDismissed?()
+                        dismiss()
+                    }
+                    .accessibilityIdentifier("rotation.batch.dismiss")
                 }
                 if let error { Text(error).foregroundStyle(ZoetTheme.warning).font(.footnote) }
             }.disabled(changing)
@@ -340,7 +396,7 @@ struct RotationInlineControls: ViewModifier {
             }
             .sheet(item:$receipt) { value in
                 NavigationStack {
-                    RotationBatchDetail(library:library,server:value.server,initial:value.batch)
+                    RotationBatchDetail(library:library,server:value.server,initial:value.batch,onDismissed:{ receipt=nil })
                         .toolbar { ToolbarItem(placement:.confirmationAction) { Button("完成") { receipt=nil } } }
                 }
             }

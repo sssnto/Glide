@@ -156,7 +156,8 @@ import UIKit
         DownloadStore.shared.localURL(videoID: target.video.id) ?? (target.video.url?.isFileURL == true ? target.video.url : nil)
     }
     private func eligible(_ target: Target) -> Bool {
-        target.video.offlineOnly != true && target.server?.kind != .smb &&
+        target.video.url?.scheme != "zoet-photo" &&
+            target.video.offlineOnly != true && target.server?.kind != .smb &&
             !ProcessInfo.processInfo.isLowPowerModeEnabled &&
             !PlaybackRouteMemory().prefersVideoConversion(for: target.video.id) &&
             (networkPermits(target) || localURL(target) != nil || target.server?.kind == .local)

@@ -1,5 +1,6 @@
 import SwiftUI
 import AVFoundation
+import MediaPlayer
 
 @MainActor final class VideoInteractionState {
     let videoLayer = AVPlayerLayer()
@@ -31,6 +32,11 @@ struct VideoSurface: UIViewRepresentable {
     var evidenceContext = ""
     var quarterTurn = VideoQuarterTurn.original
     var swipePreview: ((Int) -> String?)? = nil
+    var cinemaGestures = false
+    var canHoldSpeed = true
+    var onHoldSpeed: ((Bool) -> Void)? = nil
+    var onDoubleTapInteraction: (() -> Void)? = nil
+    var aspectOverride: VideoAspectOverride = .fit
     func makeUIView(context: Context) -> GestureVideoView { let view = GestureVideoView(); updateUIView(view, context: context); return view }
     func updateUIView(_ view: GestureVideoView, context: Context) {
         if let interactionState { view.useInteraction(interactionState) }
@@ -46,14 +52,20 @@ struct VideoSurface: UIViewRepresentable {
         }
         view.accessibilityLabel = "视频画面，" + title + (frameReady ? "，已显示画面" : "，正在准备画面")
         view.swipePreview = swipePreview
+        view.cinemaGestures = cinemaGestures
+        view.canHoldSpeed = canHoldSpeed
+        view.onHoldSpeed = onHoldSpeed
+        view.onDoubleTapInteraction = onDoubleTapInteraction
         view.onSwipe = onSwipe; view.onToggle = onToggle; view.onSeek = onSeek
         view.onScrub = onScrub; view.onHUD = onHUD
         view.locked = locked; view.evidenceContext = evidenceContext; view.updateAccessibleActions()
         view.setQuarterTurn(quarterTurn)
         if view.interaction.identity != identity { view.interaction.identity = identity; view.resetZoom() }
         view.identity = identity
-        view.videoLayer.videoGravity = filled ? .resizeAspectFill : .resizeAspect
-        view.filled = view.videoLayer.player != nil && filled; view.subtitleSourceSize = subtitleSourceSize
+        let effectiveAspect: VideoAspectOverride = (aspectOverride == .fit && filled) ? .fill : aspectOverride
+        view.setAspectOverride(effectiveAspect)
+        view.videoLayer.videoGravity = effectiveAspect == .fit ? .resizeAspect : .resizeAspectFill
+        view.filled = view.videoLayer.player != nil && (effectiveAspect != .fit); view.subtitleSourceSize = subtitleSourceSize
         for (canvas, session) in [(view.assCanvas, subtitleSession), (view.secondaryASSCanvas, secondarySubtitleSession)] {
             canvas.videoMatrix = subtitleVideoMatrix; canvas.clock = subtitleClock; canvas.sourceSize = subtitleSourceSize; canvas.delay = session?.delay ?? 0
             canvas.onStatus = { [weak session] warning in session?.message = warning }
@@ -68,6 +80,12 @@ final class GestureVideoView: UIView, UIGestureRecognizerDelegate {
     let assCanvas = ASSCanvasView()
     let secondaryASSCanvas = ASSCanvasView()
     var filled = false
+    private(set) var aspectOverride: VideoAspectOverride = .fit
+    func setAspectOverride(_ value: VideoAspectOverride) {
+        guard aspectOverride != value else { return }
+        aspectOverride = value
+        setNeedsLayout()
+    }
     private(set) var quarterTurn = VideoQuarterTurn.original
     func setQuarterTurn(_ turn: VideoQuarterTurn) {
         guard quarterTurn != turn else { return }
@@ -75,14 +93,24 @@ final class GestureVideoView: UIView, UIGestureRecognizerDelegate {
     }
     var subtitleSourceSize = CGSize(width: 1920, height: 1080)
     private var customView: UIView?
-    var identity = "" { didSet { if identity != oldValue { cancelSwipe() } } }
-    var locked = false { didSet { if locked { cancelSwipe() } } }
+    var identity = "" { didSet { if identity != oldValue { cancelSwipe(); endHoldSpeedIfNeeded() } } }
+    var locked = false { didSet { if locked { cancelSwipe(); endHoldSpeedIfNeeded() } } }
+    var cinemaGestures = false { didSet { if cinemaGestures != oldValue { cancelSwipe(); updateAccessibilityHint() } } }
+    var canHoldSpeed = true
     var swipePreview: ((Int) -> String?)?
     var onSwipe: ((Int) -> Void)?
     var onToggle: (() -> Void)?
     var onSeek: ((Double) -> Void)?
     var onScrub: ((CanvasScrubEvent) -> Void)?
+    var onHoldSpeed: ((Bool) -> Void)?
+    var onDoubleTapInteraction: (() -> Void)?
     private var isScrubbing = false
+    private var holdSpeedActive = false
+    private var levelGesture: VerticalLevelGesture?
+    private var panStartLocation = CGPoint.zero
+    private var volumeView: MPVolumeView?
+    private var simulatedVolume: Double = 0.5
+    private var simulatedBrightness: Double = 0.5
     var onHUD: ((String) -> Void)?
     var interaction = VideoInteractionState()
     var evidenceContext = "" { didSet { updateAccessibilityValue() } }
@@ -107,6 +135,9 @@ final class GestureVideoView: UIView, UIGestureRecognizerDelegate {
             canvas.videoRect = { [weak self] in self?.subtitleRect ?? .zero }
             canvas.onRender = { [weak self] in self?.updateAccessibilityValue() }
         }
+        let doubleTap = UITapGestureRecognizer(target: self, action: #selector(doubleTapped(_:)))
+        doubleTap.numberOfTapsRequired = 2
+        doubleTap.numberOfTouchesRequired = 1
         let twoTap = UITapGestureRecognizer(target: self, action: #selector(twoTapped)); twoTap.numberOfTouchesRequired = 2
         let pan = UIPanGestureRecognizer(target: self, action: #selector(panned(_:))); pan.maximumNumberOfTouches = 1
         let longPress = UILongPressGestureRecognizer(target: self, action: #selector(longPressed(_:)))
@@ -114,11 +145,11 @@ final class GestureVideoView: UIView, UIGestureRecognizerDelegate {
         longPress.allowableMovement = 16
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched(_:)))
         let twoPan = UIPanGestureRecognizer(target: self, action: #selector(twoPanned(_:))); twoPan.minimumNumberOfTouches = 2; twoPan.maximumNumberOfTouches = 2
-        for gesture in [twoTap, pan, longPress, pinch, twoPan] { gesture.delegate = self; addGestureRecognizer(gesture) }
+        for gesture in [doubleTap, twoTap, pan, longPress, pinch, twoPan] { gesture.delegate = self; addGestureRecognizer(gesture) }
         isAccessibilityElement = true
         accessibilityLabel = "视频画面"
         accessibilityIdentifier = "player.canvas"
-        accessibilityHint = "轻点显示播放控制，上下滑动切换视频，左右滑动预览进度，松手跳转，长按左侧快退、右侧快进。"
+        updateAccessibilityHint()
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     func useInteraction(_ state: VideoInteractionState) {
@@ -138,7 +169,7 @@ final class GestureVideoView: UIView, UIGestureRecognizerDelegate {
                 for gesture in gestureRecognizers ?? [] where gesture.state == .began || gesture.state == .changed {
                     gesture.isEnabled = false; gesture.isEnabled = true
                 }
-                cancelSwipe(); panningZoomedContent = false; originOffset = offset; originZoom = zoom; twoPanLastTranslation = .zero
+                cancelSwipe(); endHoldSpeedIfNeeded(); panningZoomedContent = false; originOffset = offset; originZoom = zoom; twoPanLastTranslation = .zero
             }
             viewportSize = bounds.size
         }
@@ -171,6 +202,7 @@ final class GestureVideoView: UIView, UIGestureRecognizerDelegate {
         setNeedsLayout()
     }
     private var subtitleRect: CGRect {
+        if let target = aspectOverride.targetFrame(in: contentView.bounds.size) { return target }
         if customView == nil, !videoLayer.videoRect.isEmpty { return videoLayer.videoRect }
         let size = subtitleSourceSize
         guard size.width > 0, size.height > 0 else { return .zero }
@@ -185,24 +217,40 @@ final class GestureVideoView: UIView, UIGestureRecognizerDelegate {
         let size=quarterTurn.swapsAxes ? CGSize(width:bounds.height,height:bounds.width) : bounds.size
         let rect = CGRect(origin: .zero, size: size)
         let center = CGPoint(x: bounds.midX, y: bounds.midY)
+        let targetFrame = aspectOverride.targetFrame(in: size)
+        let videoBounds = CGRect(origin: .zero, size: targetFrame?.size ?? size)
+        let videoCenter = CGPoint(x: targetFrame?.midX ?? rect.midX, y: targetFrame?.midY ?? rect.midY)
+        let canvasCenter = CGPoint(x: rect.midX, y: rect.midY)
         CATransaction.begin(); CATransaction.setDisableActions(true)
         if contentView.bounds != rect { contentView.bounds = rect }
         if contentView.center != center { contentView.center = center }
-        if videoLayer.bounds != rect { videoLayer.bounds = rect }
-        let videoCenter = CGPoint(x: rect.midX, y: rect.midY)
+        videoLayer.masksToBounds = targetFrame != nil
+        if videoLayer.bounds != videoBounds { videoLayer.bounds = videoBounds }
         if videoLayer.position != videoCenter { videoLayer.position = videoCenter }
-        for view in [customView, assCanvas, secondaryASSCanvas].compactMap({ $0 }) {
+        if let customView {
             // UIView geometry setters also resize VLCKit's autoresizing drawable.
-            if view.bounds != rect { view.bounds = rect }
-            if view.center != videoCenter { view.center = videoCenter }
+            customView.clipsToBounds = targetFrame != nil
+            if customView.bounds != videoBounds { customView.bounds = videoBounds }
+            if customView.center != videoCenter { customView.center = videoCenter }
+        }
+        for canvas in [assCanvas, secondaryASSCanvas] {
+            if canvas.bounds != rect { canvas.bounds = rect }
+            if canvas.center != canvasCenter { canvas.center = canvasCenter }
         }
         CATransaction.commit()
     }
+    private func updateAccessibilityHint() {
+        if zoom > 1.001 {
+            accessibilityHint = "拖动画面查看放大区域，双指捏合恢复原大小。"
+        } else if cinemaGestures {
+            accessibilityHint = "轻点显示播放控制，双击左右快退快进、中间播放暂停，上下拖动左半屏调亮度、右半屏调音量，左右滑动预览进度，长按临时 2 倍速。"
+        } else {
+            accessibilityHint = "轻点显示播放控制，上下滑动切换视频，左右滑动预览进度，松手跳转，双击播放或暂停，长按临时 2 倍速。"
+        }
+    }
     private func applyTransform() {
         updateAccessibilityValue()
-        accessibilityHint = zoom > 1.001
-            ? "拖动画面查看放大区域，双指捏合恢复原大小。"
-            : "轻点显示播放控制，上下滑动切换视频，左右滑动预览进度，松手跳转，长按左侧快退、右侧快进。"
+        updateAccessibilityHint()
         let xLimit = bounds.width * (zoom - 1) / 2
         let yLimit = bounds.height * (zoom - 1) / 2
         offset.x = max(-xLimit, min(xLimit, offset.x)); offset.y = max(-yLimit, min(yLimit, offset.y))
@@ -236,6 +284,25 @@ final class GestureVideoView: UIView, UIGestureRecognizerDelegate {
         let rendered = assCanvas.presentedLayerCount + secondaryASSCanvas.presentedLayerCount
         let value = String(format: "缩放 %.1f 倍", zoom) + "，方向 \(quarterTurn.degrees)°" + (rendered > 0 ? "，ASS已渲染 \(rendered) 层" : "") + evidenceContext
         if super.accessibilityValue != value { super.accessibilityValue = value }
+    }
+    @objc private func doubleTapped(_ gesture: UITapGestureRecognizer) {
+        guard !locked, zoom <= 1 else { return }
+        onDoubleTapInteraction?()
+        if cinemaGestures {
+            let interval = PlaybackPreferences.seekInterval
+            switch DoubleTapZone.classify(x: Double(gesture.location(in: self).x), width: Double(bounds.width)) {
+            case .backward:
+                onSeek?(-interval)
+                onHUD?("快退 \(Int(interval)) 秒")
+            case .forward:
+                onSeek?(interval)
+                onHUD?("快进 \(Int(interval)) 秒")
+            case .toggle:
+                onToggle?()
+            }
+        } else {
+            onToggle?()
+        }
     }
     @objc private func twoTapped() { if !locked { onToggle?() } }
     func setZoomScale(_ value: CGFloat) {
@@ -288,11 +355,28 @@ final class GestureVideoView: UIView, UIGestureRecognizerDelegate {
         applyTransform()
     }
     @objc private func longPressed(_ gesture: UILongPressGestureRecognizer) {
-        guard !locked, zoom <= 1, gesture.state == .began else { return }
-        let interval = PlaybackPreferences.seekInterval
-        let seconds = gesture.location(in: self).x < bounds.midX ? -interval : interval
-        onSeek?(seconds)
-        onHUD?(seconds > 0 ? "快进 \(Int(interval)) 秒" : "快退 \(Int(interval)) 秒")
+        switch gesture.state {
+        case .began:
+            guard !locked, zoom <= 1 else { return }
+            if canHoldSpeed, let onHoldSpeed {
+                holdSpeedActive = true
+                onHoldSpeed(true)
+            } else {
+                let interval = PlaybackPreferences.seekInterval
+                let seconds = gesture.location(in: self).x < bounds.midX ? -interval : interval
+                onSeek?(seconds)
+                onHUD?(seconds > 0 ? "快进 \(Int(interval)) 秒" : "快退 \(Int(interval)) 秒")
+            }
+        case .ended, .cancelled, .failed:
+            endHoldSpeedIfNeeded()
+        default:
+            break
+        }
+    }
+    private func endHoldSpeedIfNeeded() {
+        guard holdSpeedActive else { return }
+        holdSpeedActive = false
+        onHoldSpeed?(false)
     }
     @objc private func panned(_ gesture: UIPanGestureRecognizer) {
         guard !locked, gesture.state != .cancelled, gesture.state != .failed else {
@@ -304,6 +388,7 @@ final class GestureVideoView: UIView, UIGestureRecognizerDelegate {
         if gesture.state == .began {
             cancelSwipe()
             panningZoomedContent = zoom > 1
+            panStartLocation = gesture.location(in: self)
             if !panningZoomedContent { swipe = PlaybackSwipe(itemID: identity) }
             if panningZoomedContent { originOffset = offset }
         }
@@ -319,6 +404,46 @@ final class GestureVideoView: UIView, UIGestureRecognizerDelegate {
         }
         guard zoom <= 1 else { cancelSwipe(); return }
         let ended = gesture.state == .ended
+        if cinemaGestures {
+            if let levelGesture {
+                if !ended {
+                    let newLevel = levelGesture.updatedLevel(translationY: Double(translation.y), height: Double(bounds.height))
+                    applyLevel(levelGesture.target, value: newLevel)
+                } else {
+                    cancelSwipe()
+                }
+                return
+            }
+            if !isScrubbing {
+                let dx = abs(Double(translation.x)), dy = abs(Double(translation.y))
+                if max(dx, dy) >= 14, dy > dx * 1.3 {
+                    let target = VerticalLevelGesture.target(x: Double(panStartLocation.x), width: Double(bounds.width))
+                    let origin = target == .brightness ? currentScreenBrightness() : currentOutputVolume()
+                    let gestureState = VerticalLevelGesture(target: target, origin: origin)
+                    levelGesture = gestureState
+                    swipe = nil
+                    if !ended {
+                        let newLevel = gestureState.updatedLevel(translationY: Double(translation.y), height: Double(bounds.height))
+                        applyLevel(target, value: newLevel)
+                    } else {
+                        cancelSwipe()
+                    }
+                    return
+                }
+            }
+            let action = swipe?.update(x: Double(translation.x), y: Double(translation.y),
+                                       velocityY: 0, currentID: identity)
+            if case .scrub(let x) = action, bounds.width > 0 {
+                swipeIndicator?.isHidden = true
+                let fraction = x / Double(bounds.width)
+                isScrubbing = !ended
+                onScrub?(ended ? .ended(fraction) : .changed(fraction))
+                if ended { swipe = nil }
+            } else if ended {
+                cancelSwipe()
+            }
+            return
+        }
         let action = swipe?.update(x: translation.x, y: translation.y,
                                    velocityY: ended ? gesture.velocity(in: self).y : 0, currentID: identity)
         if case .scrub(let x) = action, bounds.width > 0 {
@@ -336,12 +461,74 @@ final class GestureVideoView: UIView, UIGestureRecognizerDelegate {
             swipeIndicator?.isHidden = true
         }
     }
+    private func systemVolumeSlider() -> UISlider? {
+        if volumeView == nil {
+            let view = MPVolumeView(frame: CGRect(x: -1000, y: -1000, width: 1, height: 1))
+            view.alpha = 0.01
+            view.isUserInteractionEnabled = false
+            view.isAccessibilityElement = false
+            addSubview(view)
+            volumeView = view
+        }
+        return volumeView?.subviews.compactMap { $0 as? UISlider }.first
+    }
+    private func currentScreenBrightness() -> Double {
+        if let screen = window?.windowScene?.screen, screen.brightness.isFinite {
+            simulatedBrightness = Double(screen.brightness)
+            return simulatedBrightness
+        }
+        return simulatedBrightness
+    }
+    private func applyScreenBrightness(_ level: Double) {
+        let clamped = min(1, max(0, level))
+        simulatedBrightness = clamped
+        window?.windowScene?.screen.brightness = CGFloat(clamped)
+    }
+    private func currentOutputVolume() -> Double {
+        if let slider = systemVolumeSlider() {
+            let hardware = Double(AVAudioSession.sharedInstance().outputVolume)
+            if hardware.isFinite, hardware >= 0 {
+                simulatedVolume = hardware
+                return hardware
+            }
+            if slider.value.isFinite {
+                simulatedVolume = Double(slider.value)
+                return simulatedVolume
+            }
+        }
+        if let player = videoLayer.player, player.volume.isFinite {
+            simulatedVolume = Double(player.volume)
+        }
+        return simulatedVolume
+    }
+    private func applyOutputVolume(_ level: Double) {
+        let clamped = min(1, max(0, level))
+        simulatedVolume = clamped
+        if let slider = systemVolumeSlider() {
+            slider.setValue(Float(clamped), animated: false)
+            slider.sendActions(for: .valueChanged)
+        } else {
+            videoLayer.player?.volume = Float(clamped)
+        }
+    }
+    private func applyLevel(_ target: VerticalLevelGesture.Target, value: Double) {
+        let clamped = min(1, max(0, value))
+        switch target {
+        case .brightness:
+            applyScreenBrightness(clamped)
+            onHUD?("亮度 \(Int((clamped * 100).rounded()))%")
+        case .volume:
+            applyOutputVolume(clamped)
+            onHUD?("音量 \(Int((clamped * 100).rounded()))%")
+        }
+    }
     private func cancelSwipe() {
         if isScrubbing {
             isScrubbing = false
             onScrub?(.cancelled)
         }
         swipe = nil
+        levelGesture = nil
         swipeIndicator?.isHidden = true
     }
     private func previewSwipe(step: Int, title: String) {

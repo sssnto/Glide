@@ -144,3 +144,69 @@ extension JellyfinRotationCapability {
         return parts[0] > 1 || (parts[0] == 1 && parts[1] >= 1)
     }
 }
+
+struct DismissedTaskLedger: Codable, Equatable, Sendable {
+    static let maxEntries = 5_000
+    var rotations: [String: String] = [:]
+    var fileActions: [String: String] = [:]
+    var downloadLogs: Set<String> = []
+
+    static func key(scope: String, batchId: UUID) -> String {
+        "\(scope):\(batchId.uuidString.lowercased())"
+    }
+
+    static func fileSignature(_ batch: FileActionBatch) -> String {
+        "\(batch.completed):\(batch.failed):\(batch.remaining):\(batch.cancelled):\(batch.needsVerification):\(batch.refreshPending ? 1 : 0):\(batch.state)"
+    }
+
+    func isDismissed(rotation batch: RotationBatch, scope: String) -> Bool {
+        guard !batch.active else { return false }
+        return rotations[Self.key(scope: scope, batchId: batch.batchId)] == batch.countsKey
+    }
+
+    func isDismissed(fileBatch batch: FileActionBatch, scope: String) -> Bool {
+        guard !batch.active else { return false }
+        return fileActions[Self.key(scope: scope, batchId: batch.batchId)] == Self.fileSignature(batch)
+    }
+
+    func isDismissedDownloadLog(id: String, state: String) -> Bool {
+        state == "已完成" && downloadLogs.contains(id)
+    }
+
+    mutating func dismiss(rotation batch: RotationBatch, scope: String) {
+        guard !batch.active else { return }
+        rotations[Self.key(scope: scope, batchId: batch.batchId)] = batch.countsKey
+        trimIfNeeded()
+    }
+
+    mutating func dismiss(fileBatch batch: FileActionBatch, scope: String) {
+        guard !batch.active else { return }
+        fileActions[Self.key(scope: scope, batchId: batch.batchId)] = Self.fileSignature(batch)
+        trimIfNeeded()
+    }
+
+    mutating func dismissCompletedDownloadLog(id: String, state: String) {
+        guard state == "已完成" else { return }
+        downloadLogs.insert(id)
+        trimIfNeeded()
+    }
+
+    mutating func restoreDownloadLog(id: String) {
+        downloadLogs.remove(id)
+    }
+
+    private mutating func trimIfNeeded() {
+        if rotations.count > Self.maxEntries {
+            let overflow = rotations.count - Self.maxEntries
+            for key in rotations.keys.sorted().prefix(overflow) { rotations.removeValue(forKey: key) }
+        }
+        if fileActions.count > Self.maxEntries {
+            let overflow = fileActions.count - Self.maxEntries
+            for key in fileActions.keys.sorted().prefix(overflow) { fileActions.removeValue(forKey: key) }
+        }
+        if downloadLogs.count > Self.maxEntries {
+            let overflow = downloadLogs.count - Self.maxEntries
+            for id in downloadLogs.sorted().prefix(overflow) { downloadLogs.remove(id) }
+        }
+    }
+}

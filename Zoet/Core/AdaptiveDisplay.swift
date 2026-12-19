@@ -3,12 +3,28 @@ import CoreGraphics
 
 enum AppSection: String, CaseIterable, Codable, Identifiable, Sendable {
     case home, library, personal, tasks, downloads, sources, settings
-    static let primary:[AppSection] = [.home,.library,.personal,.tasks]
-    var primaryDestination:AppSection {
+    static let primary: [AppSection] = [.home, .library, .personal, .tasks]
+    var primaryDestination: AppSection {
         switch self {
-        case .downloads:return .tasks
-        case .sources,.settings:return .library
-        default:return self
+        case .downloads: return .tasks
+        case .sources, .settings: return .library
+        default: return self
+        }
+    }
+    var title: String {
+        switch primaryDestination {
+        case .home: return "在看"
+        case .library: return "片库"
+        case .personal: return "珍藏"
+        default: return "随身"
+        }
+    }
+    var symbol: String {
+        switch primaryDestination {
+        case .home: return "play.rectangle.fill"
+        case .library: return "square.stack.fill"
+        case .personal: return "sparkles.rectangle.stack.fill"
+        default: return "arrow.down.circle.fill"
         }
     }
     var id: String { rawValue }

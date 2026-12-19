@@ -34,6 +34,8 @@ struct MediaCleanupView: View {
             } else {
                 ContentUnavailableView("未连接媒体来源", systemImage: "externaldrive.badge.questionmark",
                     description: Text("请先在设置的「媒体来源」中添加 Jellyfin 或 WebDAV。"))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(ZoetTheme.background)
             }
         }
         .navigationTitle("空间清理").navigationBarTitleDisplayMode(.inline)
@@ -155,6 +157,8 @@ struct MediaCleanupView: View {
                 .padding(.horizontal, 20).padding(.vertical, 10).background(.regularMaterial)
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(ZoetTheme.background)
     }
 
     private func section(_ items: [CleanupItem], kind: CleanupKind) -> some View {
@@ -250,16 +254,21 @@ struct CleanupShortcut: View {
     let library: LibraryStore
     var body: some View {
         NavigationLink { MediaCleanupView(library: library) } label: {
-            HStack(spacing: 14) {
-                Image(systemName: "externaldrive.badge.checkmark").font(.title2).foregroundStyle(.mint)
-                    .frame(width: 46, height: 46).background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("空间清理").font(.headline)
-                    Text(library.cleanup.progress ?? library.cleanup.result ?? "管理服务器上的旋转备份和回收视频").font(.subheadline).foregroundStyle(.white.opacity(0.8))
+            HStack(spacing: 12) {
+                ZoetSettingsIcon("externaldrive.badge.checkmark", tint: ZoetTheme.accent)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("空间清理")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.primary)
+                    Text(library.cleanup.progress ?? library.cleanup.result ?? "管理服务器上的旋转备份和回收视频")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
                 }
-            }.padding(.vertical, 8).foregroundStyle(.white)
+            }
+            .padding(.vertical, 3)
         }
         .accessibilityIdentifier("workspace.cleanup")
-        .listRowBackground(cleanupGradient)
+        .listRowBackground(ZoetTheme.panel)
     }
 }

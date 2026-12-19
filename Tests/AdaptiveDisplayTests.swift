@@ -104,4 +104,19 @@ struct AdaptiveDisplayTests {
         #expect(Set(AppSection.primary).count == 4)
     }
 
+    @Test func primaryTabsExposeUpdatedTitlesAndSymbols() {
+        #expect(AppSection.primary == [.home, .library, .personal, .tasks])
+        #expect(AppSection.primary.map(\.title) == ["在看", "片库", "珍藏", "随身"])
+        #expect(AppSection.primary.map(\.symbol) == [
+            "play.rectangle.fill",
+            "square.stack.fill",
+            "sparkles.rectangle.stack.fill",
+            "arrow.down.circle.fill"
+        ])
+        #expect(AppSection.downloads.primaryDestination == .tasks)
+        #expect(AppSection.downloads.title == "随身")
+        #expect(AppSection.sources.title == "片库")
+        #expect(AppSection.settings.title == "片库")
+    }
+
 }

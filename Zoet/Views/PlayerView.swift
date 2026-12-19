@@ -41,6 +41,36 @@ struct PlayerView: View {
     }
     private var isEpisode: Bool { current.mediaType == "Episode" }
     @AppStorage("playbackMode") private var preferredMode: PlaybackMode = .sequential
+    @AppStorage("playerGestureMode") private var gestureModeRaw = PlayerGestureMode.automatic.rawValue
+    @AppStorage("subtitleScriptMode") private var subtitleScriptModeRaw = SubtitleScriptMode.original.rawValue
+    private var subtitleScriptMode: SubtitleScriptMode {
+        SubtitleScriptMode(rawValue: subtitleScriptModeRaw) ?? .original
+    }
+    private var usesCinemaGestures: Bool {
+        (PlayerGestureMode(rawValue: gestureModeRaw) ?? .automatic)
+            .usesCinemaGestures(isCinema: isCinema, channelMode: channelMode, isClip: clip != nil)
+    }
+    private var currentServer: MediaServer? {
+        library.servers.first { $0.id == current.sourceID }
+    }
+    private var dualAngleCandidates: [Video] {
+        guard clip == nil else { return [] }
+        let server = currentServer
+        return queue.ordered.filter { candidate in
+            candidate.id != current.id && DualAnglePair([current, candidate], server: server) != nil
+        }
+    }
+    private var currentVideoMomentOffsets: [Double] {
+        let start = playback.timelineStart
+        let length = playback.timelineLength
+        guard length > 0 else { return [] }
+        return momentStore.moments.compactMap { moment in
+            guard moment.video.id == current.id else { return nil }
+            let offset = moment.position - start
+            guard offset.isFinite, offset >= 0, offset <= length else { return nil }
+            return offset
+        }
+    }
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
@@ -64,12 +94,17 @@ struct PlayerView: View {
     @State private var quickMenuHolding = false
     @State private var locked = false
     @State private var filled = false
+    @State private var aspectOverride: VideoAspectOverride = .fit
+    @State private var colorAdjustExpanded = false
     @State private var hud: String?
     @State private var hudTask: Task<Void, Never>?
     @State private var hideTask: Task<Void, Never>?
     @State private var suppressTapUntil = Date.distantPast
+    @State private var speedBoost = TemporarySpeedBoost()
+    @State private var sleepTimer = PlaybackSleepTimer()
+    @State private var sleepTimerTick = Date()
     @State private var settingsOpen = false
-    private enum SettingsAction { case diagnostic, videoInfo, subtitleImport, subtitleControls, navigation, moment, clip, rotation, controlPanel }
+    private enum SettingsAction { case diagnostic, videoInfo, subtitleImport, subtitleControls, onlineSubtitle, transcript, loop, navigation, moment, clip, rotation, dualAnglePicker, controlPanel }
     private struct RotationPlaybackContext {
         let video: Video
         let filename: String?
@@ -110,6 +145,13 @@ struct PlayerView: View {
     @State private var bottomControlsHeight: CGFloat = 0
     @State private var topControlsHeight: CGFloat = 44
     @State private var subtitleControlsOpen = false
+    @State private var onlineSubtitleOpen = false
+    @State private var transcriptOpen = false
+    @State private var loopOpen = false
+    @State private var dualAnglePickerOpen = false
+    @State private var dualAnglePair: DualAnglePair?
+    @State private var pendingDualAnglePair: DualAnglePair?
+    @State private var dualAngleWasPlaying = false
     @State private var subtitlePresentationTask: Task<Void, Never>?
     @State private var subtitleImportLane = SubtitleLane.primary
     @State private var subtitleImportReturnsToControls = false
@@ -230,6 +272,7 @@ struct PlayerView: View {
             zoomProbeTask?.cancel()
 #endif
             scrub.reset()
+            endSpeedBoost(showNotice: false)
             if clip != nil { onClipProgress?(playback.time) }
             playback.pictureInPicture.stop(); playback.close(); hudTask?.cancel(); hideTask?.cancel(); subtitlePresentationTask?.cancel()
             UIApplication.shared.isIdleTimerDisabled = false
@@ -237,6 +280,21 @@ struct PlayerView: View {
         }
         .task(id: expansion.phase) {
             if expansion.phase == .loading { await expandQueue() }
+        }
+        .task(id: sleepTimer.deadline) {
+            guard sleepTimer.deadline != nil else { return }
+            while !Task.isCancelled, sleepTimer.deadline != nil {
+                let now = Date()
+                sleepTimerTick = now
+                if sleepTimer.pollExpired(at: now) {
+                    playback.pause()
+                    controls = true
+                    hideTask?.cancel()
+                    showHUD("睡眠定时已到，已暂停播放")
+                    break
+                }
+                do { try await Task.sleep(for: .seconds(1)) } catch { break }
+            }
         }
         .task(id: plan) {
             switch plan {
@@ -256,7 +314,7 @@ struct PlayerView: View {
                       onCompletion: handleSubtitleImport, onCancellation: finishSubtitleImport)
         .onChange(of: current.id) { _, _ in
             if rotationSave.isServerJob { rotationTask?.cancel();rotationContext=nil }
-            scrub.reset(); subtitlePresentationTask?.cancel()
+            scrub.reset(); endSpeedBoost(showNotice: false); subtitlePresentationTask?.cancel()
             rotationOpen = false; rotationTurn = .original; rotationActiveTarget=nil;rotationSave = PlayerRotationSave()
         }
         .sheet(item: $navigationSelection, onDismiss: finishNavigation) { selection in
@@ -284,6 +342,10 @@ struct PlayerView: View {
             case .videoInfo: videoInfoOpen = true
             case .subtitleImport: beginSubtitleImport()
             case .subtitleControls: subtitleControlsOpen = true
+            case .onlineSubtitle: onlineSubtitleOpen = true
+            case .transcript: transcriptOpen = true
+            case .loop: loopOpen = true
+            case .dualAnglePicker: presentDualAnglePicker()
             case .controlPanel: controlPanelRequested.toggle(); scheduleHide()
             case nil: scheduleHide()
             }
@@ -293,6 +355,45 @@ struct PlayerView: View {
             else { scheduleHide() }
         }) {
             SubtitleControlsView(playback: playback) { lane in pendingSubtitleLane = lane }
+        }
+        .sheet(isPresented: $onlineSubtitleOpen, onDismiss: { scheduleHide() }) {
+            NavigationStack {
+                OnlineSubtitleSearchView(playback: playback, video: current) { filename in
+                    showHUD("已加载字幕 · " + filename)
+                }
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { onlineSubtitleOpen = false } } }
+            }
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+            .preferredColorScheme(.dark)
+        }
+        .sheet(isPresented: $transcriptOpen, onDismiss: { scheduleHide() }) {
+            NavigationStack {
+                SubtitleTranscriptView(playback: playback)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { transcriptOpen = false } } }
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+            .preferredColorScheme(.dark)
+        }
+        .sheet(isPresented: $loopOpen, onDismiss: { scheduleHide() }) {
+            NavigationStack {
+                PlaybackLoopView(playback: playback)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { loopOpen = false } } }
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+            .preferredColorScheme(.dark)
+        }
+        .sheet(isPresented: $dualAnglePickerOpen, onDismiss: finishDualAnglePicker) {
+            dualAnglePickerSheet
+        }
+        .fullScreenCover(item: $dualAnglePair, onDismiss: {
+            dualAngleWasPlaying = false
+            controls = true
+            scheduleHide()
+        }) { pair in
+            DualAnglePlayer(pair: pair)
         }
         .sheet(isPresented: $queueOpen, onDismiss: { scheduleHideAfterInteraction() }) {
             PlayerQueueSheet(queue: queue, library: library, expansion: expansion, allowsShuffle: canShuffle,
@@ -321,12 +422,17 @@ struct PlayerView: View {
 
     var body: some View {
         playerWithSheets
-        .onChange(of: settingsOpen) { _, open in if open { controls = true; hideTask?.cancel() } else { scheduleHide() } }
+        .onChange(of: settingsOpen) { _, open in
+            if open {
+                controls = true; hideTask?.cancel()
+                playback.refreshAudioRoute()
+            } else { scheduleHide() }
+        }
         .onChange(of: episodesOpen) { _, open in if open { hideTask?.cancel() } else { scheduleHide() } }
         .onChange(of: scenePhase) { _, phase in handleScenePhase(phase) }
         .onChange(of: playback.generation) { _, _ in scrub.reset() }
-        .onChange(of: locked) { _, locked in if locked { scrub.reset() } }
-        .onChange(of: playback.error) { _, error in if error != nil { scrub.reset() } }
+        .onChange(of: locked) { _, locked in if locked { scrub.reset(); endSpeedBoost(showNotice: false) } }
+        .onChange(of: playback.error) { _, error in if error != nil { scrub.reset(); endSpeedBoost(showNotice: false) } }
         .onChange(of: playback.isPlaying) { _, playing in if playing { scheduleHide() } else if !playback.loading { controls = true } }
         .sheet(item: $clipDraft, onDismiss: {
             if clipWasPlaying { playback.play() }; clipWasPlaying = false; scheduleHide()
@@ -334,8 +440,22 @@ struct PlayerView: View {
         .alert("无法收藏片段", isPresented: Binding(get: { clipError != nil }, set: { if !$0 { clipError = nil } })) {
             Button("好") { clipError = nil }
         } message: { Text(clipError ?? "") }
+        .onChange(of: subtitleScriptModeRaw) { _, raw in
+            let mode = SubtitleScriptMode(rawValue: raw) ?? .original
+            playback.subtitles.applyScriptMode(mode)
+            playback.secondarySubtitles.applyScriptMode(mode)
+        }
         .onChange(of: clip == nil ? 0 : Int(playback.time / 2)) { _, _ in if clip != nil { onClipProgress?(playback.time) } }
-        .onChange(of: playback.clipCompletedCount) { _, _ in if clip != nil { onClipCompleted?() } }
+        .onChange(of: playback.clipCompletedCount) { _, _ in
+            guard clip != nil else { return }
+            if sleepTimer.consumeEndOfItem() {
+                controls = true
+                hideTask?.cancel()
+                showHUD("已按睡眠定时在播完本片后暂停")
+                return
+            }
+            onClipCompleted?()
+        }
         .onChange(of: playback.completedCount) { _, _ in
             guard scenePhase == .active, playback.lastCompletedID == current.id, !playback.isPlaybackRequested else { return }
             advance(1, automatic: true)
@@ -399,9 +519,11 @@ struct PlayerView: View {
                         suppressTapUntil = Date().addingTimeInterval(0.5)
                         playback.seek(playback.time + $0); scheduleHideAfterInteraction()
                     },
-                    onScrub: scrubCanvas, onHUD: showHUD, subtitleSession: subtitles, secondarySubtitleSession: playback.secondarySubtitles,
+                    onScrub: scrubCanvas, onHUD: { showHUD($0) }, subtitleSession: subtitles, secondarySubtitleSession: playback.secondarySubtitles,
                     subtitleClock: { playback.subtitleRenderTime }, subtitleVideoMatrix: playback.subtitleVideoMatrix, subtitleSourceSize: playback.subtitleVideoSize, interactionState: interaction, evidenceContext: duoAccessibilityContext, quarterTurn: rotationTurn,
-                    swipePreview: swipePreview)
+                    swipePreview: swipePreview, cinemaGestures: usesCinemaGestures, canHoldSpeed: playback.frameReady && playback.isPlaying,
+                    onHoldSpeed: handleHoldSpeed, onDoubleTapInteraction: { suppressTapUntil = Date().addingTimeInterval(0.35) },
+                    aspectOverride: aspectOverride)
                     .ignoresSafeArea(.container, edges: expandedPlayer ? [] : .all)
                 if !playback.frameReady && playback.error == nil {
                     if current.offlineOnly != true, let server = library.servers.first(where: { $0.id == current.sourceID }), server.kind.isCatalogSource, let id = current.remoteID {
@@ -437,7 +559,22 @@ struct PlayerView: View {
                     }.id(current.id)
                 }
                 if let hud, scrub.owner == nil {
-                    Text(hud).font(.system(size: 15, weight: .semibold, design: .rounded)).padding(.horizontal, 22).padding(.vertical, 15).background(.ultraThinMaterial, in: Capsule()).allowsHitTesting(false)
+                    let symbol = hudSymbol(for: hud)
+                    let accent: Color = (hud.contains("时刻") || hud.contains("亮度") || hud.contains("HDR")) ? ZoetTheme.champagne : ZoetTheme.mint
+                    HStack(spacing: 10) {
+                        Image(systemName: symbol)
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(accent)
+                        Text(hud)
+                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white)
+                            .lineLimit(2)
+                    }
+                    .padding(.horizontal, 20).padding(.vertical, 13)
+                    .zoetCinemaGlassPill(prominent: true)
+                    .shadow(color: .black.opacity(0.45), radius: 18, y: 8)
+                    .transition(.scale(scale: 0.92).combined(with: .opacity))
+                    .allowsHitTesting(false)
                 }
                 if let error = playback.error {
                     VStack(spacing: 18) {
@@ -465,6 +602,7 @@ struct PlayerView: View {
                     }.padding(26).frame(maxWidth: 370).background(ZoetTheme.panel, in: RoundedRectangle(cornerRadius: 24)).padding(24)
                 }
             }
+            .animation(.spring(response: 0.25, dampingFraction: 0.82), value: hud)
             .overlayPreferenceValue(TimelineAnchor.self) { anchor in
                 TimelinePreview(scrub: scrub, anchor: anchor, turn: rotationTurn,
                                 sourceSize: playback.subtitleVideoSize, provider: playback.previewFrame)
@@ -476,7 +614,7 @@ struct PlayerView: View {
             .simultaneousGesture(SpatialTapGesture().onEnded { touch in
                 // Keep the tap above the video renderer, including after the
                 // controls fade away. Buttons retain their own touch targets.
-                guard scrub.owner == nil, !expandedPlayer, !settingsOpen, !rotationOpen, !subtitleControlsOpen, !diagnosticOpen, !videoInfoOpen,
+                guard scrub.owner == nil, !expandedPlayer, !settingsOpen, !rotationOpen, !subtitleControlsOpen, !onlineSubtitleOpen, !transcriptOpen, !loopOpen, !dualAnglePickerOpen, dualAnglePair == nil, !diagnosticOpen, !videoInfoOpen,
                       !episodesOpen, !queueOpen, navigationSelection == nil, clipDraft == nil, Date() >= suppressTapUntil else { return }
                 if !locked, playback.activeSkip != nil {
                     let inset = PlayerSkipControls.bottomInset(controls: controls, landscape: landscape)
@@ -522,7 +660,7 @@ struct PlayerView: View {
             }.padding(16)
         }.background(ZoetTheme.panel).environment(\.colorScheme, .dark).disabled(rotationSave.busy).accessibilityIdentifier("player.controlPanel")
     }
-    private var canSwipe: Bool { clip != nil || channelMode || !isCinema || isEpisode }
+    private var canSwipe: Bool { clip != nil || channelMode || !isCinema || isEpisode || !usesCinemaGestures }
     private func swipePreview(_ delta: Int) -> String? {
         guard canSwipe else { return nil }
         if clip != nil {
@@ -567,7 +705,10 @@ struct PlayerView: View {
     }
 
     private func queueButton(compact: Bool) -> some View {
-        Button(action: openQueue) {
+        Button {
+            ZoetHaptics.tap()
+            openQueue()
+        } label: {
             HStack(spacing: 7) {
                 Image(systemName: "list.bullet").font(.body.weight(.semibold)).foregroundStyle(ZoetTheme.mint)
                 if !compact && !dynamicTypeSize.isAccessibilitySize {
@@ -576,9 +717,9 @@ struct PlayerView: View {
                 }
             }
             .padding(.horizontal, 12).frame(minWidth: 44, minHeight: 44)
-            .background(.black.opacity(0.4), in: Capsule())
+            .zoetCinemaGlassPill()
         }
-        .foregroundStyle(.white).buttonStyle(.plain)
+        .foregroundStyle(.white).zoetPressable(scale: 0.95)
         .accessibilityIdentifier("player.queue").accessibilityLabel("播放队列").accessibilityValue(playerIdentityDetail)
     }
 
@@ -586,11 +727,32 @@ struct PlayerView: View {
         HStack(spacing: 10) {
             RoundControl(symbol: "chevron.down", label: returnLabel) { exitPlayer() }
             VStack(alignment: .leading, spacing: 3) {
-                Text(RecommendationMediaIdentity(current).title).font(ZoetTheme.Typography.itemTitle).lineLimit(1).foregroundStyle(.white)
-                    .accessibilityIdentifier("player.identity.title")
-                Text(playerIdentityDetail)
-                    .font(.caption2).monospacedDigit().foregroundStyle(.white.opacity(0.78)).lineLimit(1).truncationMode(.tail)
-                    .accessibilityIdentifier("player.queuePosition")
+                HStack(spacing: 6) {
+                    Text(RecommendationMediaIdentity(current).title)
+                        .font(ZoetTheme.Typography.itemTitle)
+                        .lineLimit(1)
+                        .foregroundStyle(.white)
+                        .layoutPriority(1)
+                        .accessibilityIdentifier("player.identity.title")
+                    if !playerIdentityDetail.isEmpty {
+                        Text(playerIdentityDetail)
+                            .font(.caption2).monospacedDigit()
+                            .foregroundStyle(.white.opacity(0.78))
+                            .lineLimit(1).truncationMode(.tail)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .layoutPriority(1)
+                            .accessibilityIdentifier("player.queuePosition")
+                    }
+                }
+                if clip == nil && !playback.mediaSpecBadges.isEmpty && !dynamicTypeSize.isAccessibilitySize {
+                    PlayerSpecBadgesRow(badges: playback.mediaSpecBadges, compact: true)
+                } else if playerIdentityDetail.isEmpty {
+                    Text(playerIdentityDetail)
+                        .font(.caption2).monospacedDigit()
+                        .foregroundStyle(.white.opacity(0.78))
+                        .lineLimit(1)
+                        .accessibilityIdentifier("player.queuePosition")
+                }
             }
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         }
@@ -609,13 +771,32 @@ struct PlayerView: View {
             RoundControl(symbol: "rectangle.split.3x3", label: "画面与时刻", bare: true) { presentNavigation() }
                 .disabled(playback.navigationPosition == nil)
                 .accessibilityIdentifier("player.navigation")
+            Menu { sleepTimerMenuItems } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: sleepTimer.isActive ? "moon.zzz.fill" : "moon.zzz")
+                        .font(.body.weight(.semibold))
+                    if let badge = sleepTimer.badgeTitle(at: sleepTimerTick) {
+                        Text(badge).font(.caption2.weight(.semibold)).monospacedDigit().lineLimit(1)
+                    }
+                }
+                .foregroundStyle(sleepTimer.isActive ? ZoetTheme.mint : .white)
+                .padding(.horizontal, sleepTimer.isActive ? 8 : 0)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("睡眠定时")
+            .accessibilityValue(sleepTimer.badgeTitle(at: sleepTimerTick) ?? "关闭")
+            .accessibilityIdentifier("player.quick.sleepTimer")
+            .simultaneousGesture(TapGesture().onEnded { holdControlsForQuickMenu() })
             RoundControl(symbol: "lock.open", label: "锁定触控", bare: true) { locked = true; showHUD("已锁定触控"); scheduleHideAfterInteraction() }
             RoundControl(symbol: "ellipsis", label: "播放设置", bare: true) {
                 quickMenuHolding = false; hideTask?.cancel(); settingsOpen = true
             }
         }
-        .padding(.horizontal, 3)
-        .background(.black.opacity(0.4), in: Capsule())
+        .padding(.horizontal, 4)
+        .zoetCinemaGlassPill()
+        .shadow(color: .black.opacity(0.32), radius: 12, y: 4)
     }
     private func exitPlayer() {
         guard !rotationSave.busy || rotationSave.isServerJob else { return }
@@ -649,11 +830,135 @@ struct PlayerView: View {
         }
     }
     private func handleScenePhase(_ phase: ScenePhase) {
-        if phase != .active { scrub.reset() }
+        if phase != .active { scrub.reset(); endSpeedBoost(showNotice: false) }
         if phase == .background, playback.pauseForBackgroundIfNeeded() { controls = true }
 #if DEBUG
         DuoPlaybackEvidence.event("scene=\(phase);time=\(playback.time);pip=\(playback.pictureInPicture.active);starting=\(playback.pictureInPicture.starting);requested=\(playback.isPlaybackRequested)", session: duoSession)
 #endif
+    }
+    private func handleHoldSpeed(_ active: Bool) {
+        if active {
+            guard playback.frameReady, playback.isPlaying else { return }
+            if let boosted = speedBoost.begin(currentRate: playback.rate) {
+                suppressTapUntil = Date().addingTimeInterval(0.4)
+                playback.setRate(boosted)
+                showHUD(String(format: "%.1f× 倍速快进中", boosted), persistent: true)
+            }
+        } else {
+            suppressTapUntil = Date().addingTimeInterval(0.35)
+            endSpeedBoost(showNotice: true)
+        }
+    }
+    private func endSpeedBoost(showNotice: Bool) {
+        guard let restored = speedBoost.end() else { return }
+        playback.setRate(restored)
+        if showNotice {
+            showHUD("恢复 \(restored.formatted())×")
+        } else {
+            hudTask?.cancel()
+            hud = nil
+        }
+        scheduleHideAfterInteraction()
+    }
+    private func quickBookmarkMoment() {
+        let capturedTime = playback.navigationPosition ?? playback.time
+        guard let resource = playback.resource, capturedTime.isFinite,
+              playback.duration.isFinite, playback.duration > 0 else { return }
+        let duration = playback.duration
+        let clampedPosition = min(max(0, capturedTime), max(0, duration - 0.1))
+        let videoSnapshot = current
+        let activeCue = SubtitleCue.visible(subtitles.cues, time: capturedTime, delay: subtitles.delay)?
+            .replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let name = activeCue.isEmpty ? "时刻 " + clampedPosition.mediaTime : String(activeCue.prefix(32))
+        quickMenuHolding = false
+        scheduleHideAfterInteraction()
+        Task { @MainActor in
+            do {
+                let reference = try await MomentResolver.reference(video: videoSnapshot, library: library, resource: resource)
+                let storedVideo = try MomentResolver.storedVideo(videoSnapshot, library: library)
+                let moment = MediaMoment(video: storedVideo, reference: reference, position: clampedPosition, duration: duration, name: name)
+                try momentStore.save(moment)
+                showHUD("已标记时刻 · " + clampedPosition.mediaTime)
+            } catch {
+                showHUD("标记时刻失败：" + error.localizedDescription)
+            }
+        }
+    }
+    private func presentNavigationFromMenu() {
+        quickMenuHolding = false; hideTask?.cancel(); subtitlePresentationTask?.cancel()
+        let videoID = current.id
+        subtitlePresentationTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled, current.id == videoID else { return }
+            presentNavigation()
+        }
+    }
+    private func presentDualAnglePicker() {
+        guard !dualAngleCandidates.isEmpty else { scheduleHide(); return }
+        quickMenuHolding = false; hideTask?.cancel(); playback.cancelWarmup()
+        dualAngleWasPlaying = playback.isPlaybackRequested
+        playback.pause()
+        dualAnglePickerOpen = true
+    }
+    private func finishDualAnglePicker() {
+        if let pair = pendingDualAnglePair {
+            pendingDualAnglePair = nil
+            dualAnglePair = pair
+            return
+        }
+        if dualAngleWasPlaying { playback.play() }
+        dualAngleWasPlaying = false
+        scheduleHide()
+    }
+    private var dualAnglePickerSheet: some View {
+        NavigationStack {
+            List {
+                Section {
+                    HStack(spacing: 12) {
+                        Image(systemName: "video.fill").foregroundStyle(ZoetTheme.mint)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("当前主视角").font(.caption).foregroundStyle(.secondary)
+                            Text(current.title).font(.subheadline.weight(.medium)).lineLimit(2)
+                        }
+                    }
+                }
+                Section("选择第二机位") {
+                    ForEach(dualAngleCandidates) { candidate in
+                        Button {
+                            if let pair = DualAnglePair([current, candidate], server: currentServer) {
+                                pendingDualAnglePair = pair
+                                dualAnglePickerOpen = false
+                            }
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "rectangle.split.2x1").foregroundStyle(ZoetTheme.accent)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(candidate.title).font(.subheadline.weight(.medium)).foregroundStyle(.primary).lineLimit(2)
+                                    if candidate.duration > 0 {
+                                        Text(candidate.duration.mediaTime).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                                    }
+                                }
+                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                            }.frame(minHeight: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("player.dualAngle.pick." + candidate.id)
+                    }
+                }
+            }
+            .navigationTitle("双视角同屏")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dualAnglePickerOpen = false }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .preferredColorScheme(.dark)
     }
     private func presentClip() {
         guard let position = playback.navigationPosition, let resource = playback.resource else { return }
@@ -753,16 +1058,25 @@ struct PlayerView: View {
     private var settingsPanel: some View {
         NavigationStack {
             Form {
-                Section {
-                    if supportsControlPanel {
-                        Button(controlPanelRequested ? "全屏观看" : "打开控制面板", systemImage: controlPanelRequested ? "arrow.up.left.and.arrow.down.right" : "rectangle.trailinghalf.inset.filled") {
-                            pendingSettingsAction = .controlPanel; settingsOpen = false
-                        }.accessibilityIdentifier("player.layout.toggle")
+                if supportsControlPanel || rotationTarget != nil || !dualAngleCandidates.isEmpty {
+                    Section("画面与机位") {
+                        if supportsControlPanel {
+                            Button(controlPanelRequested ? "全屏观看" : "打开控制面板", systemImage: controlPanelRequested ? "arrow.up.left.and.arrow.down.right" : "rectangle.trailinghalf.inset.filled") {
+                                pendingSettingsAction = .controlPanel; settingsOpen = false
+                            }.accessibilityIdentifier("player.layout.toggle")
+                        }
+                        if rotationTarget != nil {
+                            Button("视频方向与保存", systemImage: "rotate.right") { presentRotation(); settingsOpen = false }
+                                .accessibilityIdentifier("player.rotation")
+                        }
+                        if !dualAngleCandidates.isEmpty {
+                            Button("双视角同屏（选第二机位）…", systemImage: "rectangle.split.2x1") {
+                                pendingSettingsAction = .dualAnglePicker; settingsOpen = false
+                            }.accessibilityIdentifier("player.dualAngle.open")
+                        }
                     }
-                    if rotationTarget != nil {
-                        Button("视频方向与保存", systemImage: "rotate.right") { presentRotation();settingsOpen = false }
-                            .accessibilityIdentifier("player.rotation")
-                    }
+                }
+                Section("高光与导航") {
                     Button("内容地图与章节", systemImage: "rectangle.split.3x3") { pendingSettingsAction = .navigation; settingsOpen = false }
                         .disabled(playback.navigationPosition == nil).accessibilityIdentifier("player.map.open")
                     Button("收藏精彩片段", systemImage: "scissors") { pendingSettingsAction = .clip; settingsOpen = false }
@@ -816,8 +1130,14 @@ struct PlayerView: View {
                     Menu { subtitleMenuItems } label: {
                         PlayerSettingsLabel(title: "字幕", symbol: "captions.bubble", value: subtitleMenuValue)
                     }.accessibilityIdentifier("player.subtitle.menu")
+                    Menu { sleepTimerMenuItems } label: {
+                        PlayerSettingsLabel(title: "睡眠定时", symbol: "moon.zzz", value: sleepTimer.badgeTitle(at: sleepTimerTick) ?? "关闭")
+                    }.accessibilityIdentifier("player.sleepTimer")
                     if playback.engineDescriptor.capabilities.contains(.aspectFill) {
-                        Button { filled.toggle() } label: {
+                        Button {
+                            filled.toggle()
+                            aspectOverride = filled ? .fill : .fit
+                        } label: {
                             PlayerSettingsLabel(title: filled ? "完整显示画面" : "填满屏幕", symbol: "arrow.up.left.and.arrow.down.right", value: filled ? "已填满" : "适应")
                         }
                     }
@@ -833,6 +1153,116 @@ struct PlayerView: View {
                         }
                     }
                 }
+                Section {
+                    Menu {
+                        ForEach(AudioEnhancementMode.allCases) { mode in
+                            Button {
+                                playback.setAudioEnhancement(mode)
+                                showHUD(mode == .standard ? "已恢复标准原声" : "已开启" + mode.title)
+                            } label: {
+                                Text(mode.title + (playback.audioEnhancement == mode ? " ✓" : ""))
+                            }
+                        }
+                    } label: {
+                        PlayerSettingsLabel(title: "声音增强", symbol: "ear.and.waveform", value: playback.audioEnhancement.title)
+                    }.accessibilityIdentifier("player.audioEnhancement")
+                    if playback.audioEnhancement != .standard {
+                        Text(playback.audioEnhancement.subtitle).font(.caption).foregroundStyle(.secondary)
+                    }
+                    if playback.engineDescriptor.id == .avPlayer {
+                        Toggle("空间音频（AirPods 环绕）", isOn: Binding(
+                            get: { playback.spatialAudioEnabled },
+                            set: { playback.setSpatialAudio($0) }
+                        ))
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        LabeledContent("音频输出") {
+                            Text("\(playback.currentAudioRouteName) · \(playback.currentAudioLatencyMs) ms")
+                                .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                        }
+                        if playback.engineDescriptor.id == .vlc {
+                            HStack(spacing: 8) {
+                                Stepper(
+                                    String(format: "音频延迟：%+.2f 秒", playback.audioDelaySeconds),
+                                    value: Binding(
+                                        get: { playback.audioDelaySeconds },
+                                        set: { playback.setAudioDelay($0) }
+                                    ),
+                                    in: -2.0...2.0,
+                                    step: 0.05
+                                ).monospacedDigit()
+                                if abs(playback.audioDelaySeconds) >= 0.01 {
+                                    Button("归零") { playback.setAudioDelay(0) }
+                                        .font(.caption.weight(.semibold))
+                                        .buttonStyle(.bordered)
+                                }
+                            }
+                            Text("延迟微调会按当前输出设备名称自动记忆。").font(.caption).foregroundStyle(.secondary)
+                        } else if playback.canSwitchEngine {
+                            Text("系统播放会自动补偿蓝牙延迟；如需手动偏移音轨，可切换至兼容播放。").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Menu {
+                        ForEach(VideoAspectOverride.allCases) { mode in
+                            Button {
+                                aspectOverride = mode
+                                filled = (mode == .fill)
+                                showHUD("画面比例：" + mode.title)
+                            } label: {
+                                Text(mode.title + (aspectOverride == mode ? " ✓" : ""))
+                            }
+                        }
+                    } label: {
+                        PlayerSettingsLabel(title: "画面比例", symbol: "aspectratio", value: aspectOverride.title)
+                    }.accessibilityIdentifier("player.aspectRatio")
+                    DisclosureGroup("画面色彩微调", isExpanded: $colorAdjustExpanded) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack {
+                                    Text("亮度").font(.caption)
+                                    Spacer()
+                                    Text(String(format: "%+.0f%%", playback.pictureAdjustment.brightness * 100))
+                                        .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                                }
+                                Slider(value: Binding(
+                                    get: { playback.pictureAdjustment.brightness },
+                                    set: { var adj = playback.pictureAdjustment; adj.brightness = $0; playback.setPictureAdjustment(adj) }
+                                ), in: -0.30...0.30, step: 0.02)
+                            }
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack {
+                                    Text("对比度").font(.caption)
+                                    Spacer()
+                                    Text(String(format: "%.0f%%", playback.pictureAdjustment.contrast * 100))
+                                        .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                                }
+                                Slider(value: Binding(
+                                    get: { playback.pictureAdjustment.contrast },
+                                    set: { var adj = playback.pictureAdjustment; adj.contrast = $0; playback.setPictureAdjustment(adj) }
+                                ), in: 0.70...1.30, step: 0.02)
+                            }
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack {
+                                    Text("饱和度").font(.caption)
+                                    Spacer()
+                                    Text(String(format: "%.0f%%", playback.pictureAdjustment.saturation * 100))
+                                        .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                                }
+                                Slider(value: Binding(
+                                    get: { playback.pictureAdjustment.saturation },
+                                    set: { var adj = playback.pictureAdjustment; adj.saturation = $0; playback.setPictureAdjustment(adj) }
+                                ), in: 0.50...1.50, step: 0.05)
+                            }
+                            Button("恢复默认色彩") {
+                                playback.setPictureAdjustment(.identity)
+                                showHUD("已恢复默认色彩（HDR 直通）")
+                            }
+                            .disabled(playback.pictureAdjustment.isIdentity)
+                            .font(.subheadline)
+                            Text("默认直通以保留原生 HDR / 杜比视界显示；调节色彩时将按需启用滤镜。").font(.caption).foregroundStyle(.secondary)
+                        }.padding(.vertical, 4)
+                    }
+                } header: { Text("音画增强") }
                 if playback.canSwitchEngine {
                     Section {
                         Button("系统播放" + (playback.engineDescriptor.id == .avPlayer ? " ✓" : "")) { playback.switchEngine(to: .avPlayer) }
@@ -879,7 +1309,7 @@ struct PlayerView: View {
                     if subtitles.hasMemory { Button("清除此视频的字幕记忆") { subtitles.forget() }.accessibilityIdentifier("player.subtitle.forget") }
                     if let message = subtitles.message { Text(message).font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("player.subtitle.message") }
                 }
-                Section {
+                Section("收藏与同步") {
                     Button(library.favorites.contains(current.id) ? "取消收藏" : "收藏视频", systemImage: library.favorites.contains(current.id) ? "heart.fill" : "heart") { library.toggleFavorite(current); settingsOpen = false }
                     if playback.syncError != nil { Button("重试同步进度") { playback.save(); playback.report("Progress") } }
                 }
@@ -918,6 +1348,24 @@ struct PlayerView: View {
         ForEach([0.5, 0.75, 1.0, 1.25, 1.5, 2.0], id: \.self) { rate in
             Button("\(rate.formatted())×" + (playback.rate == Float(rate) ? " ✓" : "")) { playback.setRate(Float(rate)); scheduleHideAfterInteraction() }
         }
+    }
+    @ViewBuilder private var sleepTimerMenuItems: some View {
+        ForEach(SleepTimerOption.presets) { option in
+            Button(option.title + (sleepTimer.option == option ? " ✓" : "")) {
+                setSleepTimer(option)
+            }
+        }
+    }
+    private func setSleepTimer(_ option: SleepTimerOption) {
+        let now = Date()
+        sleepTimer.configure(option, now: now)
+        sleepTimerTick = now
+        switch option {
+        case .off: showHUD("已关闭睡眠定时")
+        case .endOfCurrent: showHUD("将在播完当前视频后暂停")
+        case .minutes(let minutes): showHUD("睡眠定时：\(minutes) 分钟后暂停")
+        }
+        scheduleHideAfterInteraction()
     }
     @ViewBuilder private var audioMenuItems: some View {
         if !playback.serverAudioOptions.isEmpty {
@@ -986,12 +1434,66 @@ struct PlayerView: View {
         if subtitles.discovering { Text("正在匹配同目录字幕…") }
         if subtitles.hasMemory || playback.secondarySubtitles.hasMemory { Button("清除此视频的字幕记忆") { playback.forgetSubtitles(); scheduleHideAfterInteraction() }.accessibilityIdentifier("player.subtitle.forget") }
         Divider()
+        Menu("简繁转换 · \(subtitleScriptMode.shortTitle)") {
+            ForEach(SubtitleScriptMode.allCases) { mode in
+                Button(mode.title + (subtitleScriptMode == mode ? " ✓" : "")) {
+                    changeSubtitleScriptMode(mode)
+                }
+            }
+        }.accessibilityIdentifier("player.subtitle.scriptMode")
+        Button("在线搜索字幕…") { presentOnlineSubtitleSearch() }
+            .accessibilityIdentifier("player.subtitle.onlineSearch")
+        Button("字幕全文与单句重播…") { presentTranscript() }
+            .accessibilityIdentifier("player.subtitle.transcript")
+        if clip == nil {
+            Button("单句重播与 A–B 循环…") { presentLoop() }
+                .accessibilityIdentifier("player.subtitle.loop")
+        }
         Button("字幕控制与双字幕…") { presentSubtitleControls() }
             .accessibilityIdentifier("player.subtitle.controls")
         Button("导入 SRT／VTT／ASS／SSA 字幕") {
             quickMenuHolding = false; hideTask?.cancel()
             if settingsOpen { pendingSettingsAction = .subtitleImport; settingsOpen = false }
             else { beginSubtitleImport() }
+        }
+    }
+    private func changeSubtitleScriptMode(_ mode: SubtitleScriptMode) {
+        subtitleScriptModeRaw = mode.rawValue
+        PlaybackPreferences.subtitleScriptMode = mode
+        playback.subtitles.applyScriptMode(mode)
+        playback.secondarySubtitles.applyScriptMode(mode)
+        showHUD("字幕简繁：" + mode.title)
+        scheduleHideAfterInteraction()
+    }
+    private func presentOnlineSubtitleSearch() {
+        quickMenuHolding = false; hideTask?.cancel(); subtitlePresentationTask?.cancel()
+        if settingsOpen { pendingSettingsAction = .onlineSubtitle; settingsOpen = false; return }
+        let videoID = current.id
+        subtitlePresentationTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled, current.id == videoID else { return }
+            onlineSubtitleOpen = true
+        }
+    }
+    private func presentTranscript() {
+        quickMenuHolding = false; hideTask?.cancel(); subtitlePresentationTask?.cancel()
+        if settingsOpen { pendingSettingsAction = .transcript; settingsOpen = false; return }
+        let videoID = current.id
+        subtitlePresentationTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled, current.id == videoID else { return }
+            transcriptOpen = true
+        }
+    }
+    private func presentLoop() {
+        guard clip == nil else { return }
+        quickMenuHolding = false; hideTask?.cancel(); subtitlePresentationTask?.cancel()
+        if settingsOpen { pendingSettingsAction = .loop; settingsOpen = false; return }
+        let videoID = current.id
+        subtitlePresentationTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled, current.id == videoID else { return }
+            loopOpen = true
         }
     }
     private func presentSubtitleControls() {
@@ -1120,7 +1622,8 @@ struct PlayerView: View {
                 if !compact && clip == nil {
                     PlayerNowPlaying(video: current, episodeDetail: isEpisode ? playerIdentityDetail : nil,
                                      next: queue.canGoForward ? queue.ordered[queue.index + 1] : nil,
-                                     openQueue: openQueue)
+                                     openQueue: openQueue,
+                                     badges: playback.mediaSpecBadges)
                 }
                 if queueLoadError {
                     Button(action: requestExpansion) {
@@ -1139,7 +1642,8 @@ struct PlayerView: View {
             .opacity(scrub.owner == nil ? 1 : 0)
             .allowsHitTesting(scrub.owner == nil)
             PlayerTimeline(playback: playback, scrub: scrub,
-                           onScrubStart: { quickMenuHolding = false; hideTask?.cancel() }, onScrubEnd: scheduleHideAfterInteraction)
+                           onScrubStart: { quickMenuHolding = false; hideTask?.cancel() }, onScrubEnd: scheduleHideAfterInteraction,
+                           moments: currentVideoMomentOffsets)
             if compact && !dynamicTypeSize.isAccessibilitySize {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 16) {
@@ -1154,8 +1658,19 @@ struct PlayerView: View {
             } else {
                 transportControls(compact: compact).frame(maxWidth: .infinity)
                 if dynamicTypeSize.isAccessibilitySize {
-                    ScrollView(.horizontal) { playbackActions(compact: compact).fixedSize(horizontal: true, vertical: false) }
-                } else { playbackActions(compact: false) }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        playbackActions(compact: compact).fixedSize(horizontal: true, vertical: false)
+                    }
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        playbackActions(compact: false)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            playbackActions(compact: false).fixedSize(horizontal: true, vertical: false)
+                        }
+                        .scrollBounceBehavior(.basedOnSize)
+                        .clipShape(Capsule())
+                    }
+                }
             }
             if let notice = playback.playbackNotice { Text(notice).font(.caption2).foregroundStyle(ZoetTheme.accent).lineLimit(2) }
             if let warning = playback.syncError { Text(warning).font(.caption2).foregroundStyle(.orange).lineLimit(2) }
@@ -1212,13 +1727,13 @@ struct PlayerView: View {
         let interval = PlaybackPreferences.seekInterval
         let seconds = [5.0, 10, 15, 30].contains(interval) ? ".\(Int(interval))" : ""
         return HStack(spacing: compact ? 4 : 12) {
-            if showsQueueTransport { RoundControl(symbol: "backward.end.fill", label: clip != nil ? "上一个片段" : !channelMode && isEpisode ? "上一集" : "上一个视频", bare: true) { move(-1) }
+            if showsQueueTransport { RoundControl(symbol: "backward.end.fill", label: clip != nil ? "上一个片段" : !channelMode && isEpisode ? "上一集" : "上一个视频", bare: true) { ZoetHaptics.tap(); move(-1) }
                 .disabled(clip != nil ? !clipCanGoBack : !queue.canGoBack).opacity((clip != nil ? clipCanGoBack : queue.canGoBack) ? 1 : 0.3) }
-            RoundControl(symbol: "gobackward" + seconds, label: "快退 \(Int(PlaybackPreferences.seekInterval)) 秒", bare: true) { playback.seek(playback.time - PlaybackPreferences.seekInterval); scheduleHideAfterInteraction() }
-            RoundControl(symbol: playback.isPlaybackRequested ? "pause.fill" : "play.fill", label: playback.isPlaybackRequested ? "暂停" : "播放", prominent: true, compact: compact) { playback.toggle(); scheduleHideAfterInteraction() }
+            RoundControl(symbol: "gobackward" + seconds, label: "快退 \(Int(PlaybackPreferences.seekInterval)) 秒", bare: true) { ZoetHaptics.tap(); playback.seek(playback.time - PlaybackPreferences.seekInterval); scheduleHideAfterInteraction() }
+            RoundControl(symbol: playback.isPlaybackRequested ? "pause.fill" : "play.fill", label: playback.isPlaybackRequested ? "暂停" : "播放", prominent: true, compact: compact) { ZoetHaptics.tap(); playback.toggle(); scheduleHideAfterInteraction() }
                 .accessibilityIdentifier(clip != nil ? "clip.toggle" : "player.toggle")
-            RoundControl(symbol: "goforward" + seconds, label: "快进 \(Int(PlaybackPreferences.seekInterval)) 秒", bare: true) { playback.seek(playback.time + PlaybackPreferences.seekInterval); scheduleHideAfterInteraction() }
-            if showsQueueTransport { RoundControl(symbol: "forward.end.fill", label: clip != nil ? "下一个片段" : !channelMode && isEpisode ? "下一集" : "下一个视频", bare: true) { move(1) }
+            RoundControl(symbol: "goforward" + seconds, label: "快进 \(Int(PlaybackPreferences.seekInterval)) 秒", bare: true) { ZoetHaptics.tap(); playback.seek(playback.time + PlaybackPreferences.seekInterval); scheduleHideAfterInteraction() }
+            if showsQueueTransport { RoundControl(symbol: "forward.end.fill", label: clip != nil ? "下一个片段" : !channelMode && isEpisode ? "下一集" : "下一个视频", bare: true) { ZoetHaptics.tap(); move(1) }
                 .disabled(clip != nil ? !clipCanGoForward : !queue.canGoForward).opacity((clip != nil ? clipCanGoForward : queue.canGoForward) ? 1 : 0.3) }
         }
     }
@@ -1236,6 +1751,32 @@ struct PlayerView: View {
                 Button { changeMode(queue.mode == .sequential ? .random : .sequential) } label: {
                     PlayerQuickActionLabel(title: queue.mode == .random ? "随机" : "顺序", symbol: queue.mode.symbol)
                 }.accessibilityLabel(queue.mode.title).accessibilityIdentifier("player.mode")
+            }
+            if clip == nil {
+                Menu {
+                    Button("秒记当前时刻（不中断播放）", systemImage: "bolt.fill") {
+                        quickBookmarkMoment()
+                    }
+                    .disabled(playback.navigationPosition == nil)
+                    .accessibilityIdentifier("player.quick.moment")
+                    Button("截取精彩片段…", systemImage: "scissors") {
+                        presentClip()
+                    }
+                    .disabled(playback.navigationPosition == nil || clipPreparing)
+                    .accessibilityIdentifier("player.quick.clip")
+                    Button("画面地图与章节…", systemImage: "rectangle.split.3x3") {
+                        presentNavigationFromMenu()
+                    }
+                    .disabled(playback.navigationPosition == nil)
+                    .accessibilityIdentifier("player.quick.map")
+                } label: {
+                    PlayerQuickActionLabel(title: "高光",
+                                           symbol: currentVideoMomentOffsets.isEmpty ? "bookmark" : "bookmark.fill",
+                                           active: !currentVideoMomentOffsets.isEmpty)
+                }
+                .accessibilityLabel("高光")
+                .accessibilityIdentifier("player.quick.highlight")
+                .simultaneousGesture(TapGesture().onEnded { holdControlsForQuickMenu() })
             }
             Menu { speedMenuItems } label: {
                 PlayerQuickActionLabel(title: "\(playback.rate.formatted())×", symbol: "speedometer")
@@ -1260,17 +1801,32 @@ struct PlayerView: View {
                 .simultaneousGesture(TapGesture().onEnded { holdControlsForQuickMenu() })
             Button {
                 manuallyRotated = true
-                ScreenRotation.toggle(onError: showHUD)
+                ScreenRotation.toggle(onError: { showHUD($0) })
                 scheduleHideAfterInteraction()
             } label: {
                 PlayerQuickActionLabel(title: interfaceOrientation.isLandscape ? "竖屏" : "横屏", symbol: "rotate.right")
             }.accessibilityLabel(interfaceOrientation.isLandscape ? "切换竖屏" : "切换横屏").accessibilityIdentifier("player.rotate")
         }
         .buttonStyle(.plain)
-        .padding(.vertical, compact ? 0 : 5)
-        .padding(.horizontal, compact ? 0 : 6)
-        .background(.black.opacity(compact ? 0.22 : 0.38), in: .capsule)
+        .padding(.vertical, compact ? 1 : 5)
+        .padding(.horizontal, compact ? 4 : 8)
+        .zoetCinemaGlassPill()
+        .shadow(color: .black.opacity(0.32), radius: 12, y: 4)
         .foregroundStyle(.white)
+    }
+    private func hudSymbol(for text: String) -> String {
+        if text.contains("亮度") { return "sun.max.fill" }
+        if text.contains("音量") { return "speaker.wave.2.fill" }
+        if text.contains("倍速") || text.contains("恢复") { return "forward.fill" }
+        if text.contains("快进") { return "goforward" }
+        if text.contains("快退") { return "gobackward" }
+        if text.contains("时刻") { return "bookmark.fill" }
+        if text.contains("睡眠") || text.contains("定时") { return "moon.zzz.fill" }
+        if text.contains("防震耳") || text.contains("人声") || text.contains("原声") { return "waveform" }
+        if text.contains("锁定") { return "lock.fill" }
+        if text.contains("字幕") { return "captions.bubble.fill" }
+        if text.contains("比例") || text.contains("色彩") { return "aspectratio.fill" }
+        return "sparkles"
     }
     private func changeMode(_ mode: PlaybackMode) {
         guard !channelMode else { return }
@@ -1291,6 +1847,12 @@ struct PlayerView: View {
     private func advance(_ delta: Int, automatic: Bool) {
         guard !rotationSave.busy else { return }
         guard automatic || !locked else { return }
+        if automatic, sleepTimer.consumeEndOfItem() {
+            controls = true
+            hideTask?.cancel()
+            showHUD("已按睡眠定时在播完本片后暂停")
+            return
+        }
         if clip != nil { if automatic { onClipCompleted?() } else { onClipMove?(delta) }; return }
         if !automatic { expansion.cancelAdvance() }
         guard queue.move(delta) else {
@@ -1321,8 +1883,9 @@ struct PlayerView: View {
         if !controls { showHUD((isEpisode && !episodePosition.isEmpty ? episodePosition : "\(queue.index + 1) / \(queue.ordered.count)") + " · \(current.title)") }
         scheduleHide()
     }
-    private func showHUD(_ text: String) {
+    private func showHUD(_ text: String, persistent: Bool = false) {
         hudTask?.cancel(); hud = text
+        guard !persistent else { return }
         hudTask = Task { try? await Task.sleep(for: .seconds(1.2)); if !Task.isCancelled { hud = nil } }
     }
     private func toggleControls() {
@@ -1350,10 +1913,10 @@ struct PlayerView: View {
     }
     private func scheduleHide() {
         hideTask?.cancel()
-        guard !expandedPlayer, !voiceOverEnabled, !quickMenuHolding, controls, scrub.owner == nil, !settingsOpen, !rotationOpen, !subtitleControlsOpen, !diagnosticOpen, !episodesOpen, !queueOpen, !videoInfoOpen, navigationSelection == nil, clipDraft == nil, !clipPreparing else { return }
+        guard !expandedPlayer, !voiceOverEnabled, !quickMenuHolding, controls, scrub.owner == nil, !settingsOpen, !rotationOpen, !subtitleControlsOpen, !onlineSubtitleOpen, !transcriptOpen, !loopOpen, !dualAnglePickerOpen, dualAnglePair == nil, !diagnosticOpen, !episodesOpen, !queueOpen, !videoInfoOpen, navigationSelection == nil, clipDraft == nil, !clipPreparing else { return }
         hideTask = Task {
             try? await Task.sleep(for: .seconds(PlaybackPreferences.controlsDelay))
-            guard !Task.isCancelled, !voiceOverEnabled, !quickMenuHolding, scrub.owner == nil, !settingsOpen, !rotationOpen, !subtitleControlsOpen, !diagnosticOpen, !episodesOpen, !queueOpen, !videoInfoOpen, navigationSelection == nil, clipDraft == nil, !clipPreparing, playback.error == nil, playback.isPlaying else { return }
+            guard !Task.isCancelled, !voiceOverEnabled, !quickMenuHolding, scrub.owner == nil, !settingsOpen, !rotationOpen, !subtitleControlsOpen, !onlineSubtitleOpen, !transcriptOpen, !loopOpen, !dualAnglePickerOpen, dualAnglePair == nil, !diagnosticOpen, !episodesOpen, !queueOpen, !videoInfoOpen, navigationSelection == nil, clipDraft == nil, !clipPreparing, playback.error == nil, playback.isPlaying else { return }
             withAnimation { controls = false }
         }
     }
@@ -1403,9 +1966,13 @@ private struct PlayerQuickActionLabel: View {
         VStack(spacing: 3) {
             Image(systemName: symbol).font(.body.weight(.medium))
             if verticalSizeClass != .compact || dynamicTypeSize.isAccessibilitySize {
-                Text(title).font(.caption2.weight(.semibold)).lineLimit(1)
+                Text(title)
+                    .font(.caption2.weight(.semibold))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
             }
         }
+        .padding(.horizontal, 4)
         .accessibilityLabel(title)
         .foregroundStyle(active ? ZoetTheme.mint : .white.opacity(0.92))
         .frame(minWidth: dynamicTypeSize.isAccessibilitySize ? 76 : 44, maxWidth: .infinity, minHeight: 44)

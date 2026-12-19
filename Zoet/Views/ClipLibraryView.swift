@@ -12,6 +12,7 @@ struct ClipPlaybackSelection: Identifiable {
 struct ClipLibraryView: View {
     var library: LibraryStore
     var store = ClipStore.shared
+    var embedded = false
     @State private var query = ""
     @State private var creating = false
     @State private var name = ""
@@ -25,34 +26,136 @@ struct ClipLibraryView: View {
             if let message = store.message { Text(message).font(.footnote).foregroundStyle(.secondary) }
             if store.snapshot.clips.isEmpty {
                 ContentUnavailableView("把喜欢的那一段留下来", systemImage: "scissors", description: Text("播放视频时，在播放设置中选择“收藏精彩片段”。也可以从时刻收藏补充终点。"))
+                    .listRowBackground(Color.clear)
+            } else {
+                Section {
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(spacing: 12) {
+                            ZoetSettingsIcon("sparkles", tint: ZoetTheme.champagne)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("高光放映厅 · 一键随机串播")
+                                    .font(.headline.weight(.bold))
+                                    .foregroundStyle(.primary)
+                                let totalDuration = store.snapshot.clips.reduce(0.0) { $0 + $1.length }
+                                Text("\(store.snapshot.clips.count) 个精彩片段 · 累计 \(totalDuration.mediaTime)")
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        HStack(spacing: 10) {
+                            ForEach([60, 180, 300], id: \.self) { seconds in
+                                Button {
+                                    ZoetHaptics.tap()
+                                    mix = HighlightMixPreview(clips: HighlightMix.make(clips: store.snapshot.clips, maxDuration: Double(seconds)))
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "play.fill").font(.system(size: 10, weight: .bold))
+                                        Text("\(seconds / 60) 分钟")
+                                            .font(.subheadline.weight(.semibold))
+                                            .monospacedDigit()
+                                    }
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .foregroundStyle(seconds == 180 ? ZoetTheme.onAccent : .primary)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(minHeight: 40)
+                                    .background {
+                                        if seconds == 180 {
+                                            Capsule().fill(
+                                                LinearGradient(colors: [ZoetTheme.accent, ZoetTheme.accent.opacity(0.84)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                                            )
+                                        } else {
+                                            Capsule().fill(ZoetTheme.elevated)
+                                        }
+                                    }
+                                    .overlay {
+                                        Capsule().strokeBorder(seconds == 180 ? Color.white.opacity(0.28) : ZoetTheme.outline.opacity(0.55), lineWidth: 0.8)
+                                    }
+                                }
+                                .zoetPressable(scale: 0.95)
+                                .accessibilityIdentifier("clips.mix.\(seconds / 60)m")
+                            }
+                        }
+                    }
+                    .padding(16)
+                    .background {
+                        LinearGradient(
+                            colors: [ZoetTheme.champagne.opacity(0.14), ZoetTheme.accent.opacity(0.08), .clear],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                        .clipShape(.rect(cornerRadius: 20, style: .continuous))
+                    }
+                    .zoetGlassCard(radius: 20)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 6, trailing: 16))
+                    .listRowBackground(Color.clear)
+                }
             }
             Section("我的合集") {
-                Menu("生成回看串播", systemImage: "sparkles") {
+                Menu {
                     ForEach([60, 180, 300], id: \.self) { seconds in
                         Button("最长 \(seconds / 60) 分钟") {
                             mix = HighlightMixPreview(clips: HighlightMix.make(clips: store.snapshot.clips, maxDuration: Double(seconds)))
                         }
                     }
-                }.disabled(store.snapshot.clips.isEmpty)
+                } label: {
+                    HStack(spacing: 12) {
+                        ZoetSettingsIcon("sparkles", tint: ZoetTheme.champagne)
+                        Text("生成回看串播").foregroundStyle(.primary)
+                    }
+                }
+                .disabled(store.snapshot.clips.isEmpty)
+                .listRowBackground(ZoetTheme.panel)
                 ForEach(store.snapshot.collections.filter { query.isEmpty || $0.name.localizedStandardContains(query) }) { collection in
+                    let coverShape = RoundedRectangle(cornerRadius: 11, style: .continuous)
                     NavigationLink { ClipCollectionView(library: library, store: store, collectionID: collection.id) } label: {
                         HStack(spacing: 12) {
                             if let cover = store.snapshot.entries(collection).first(where: { $0.id == collection.coverID }) ?? store.snapshot.entries(collection).first {
-                                ClipArtwork(clip: cover, library: library).frame(width: 88, height: 56).clipShape(.rect(cornerRadius: 8))
-                            } else { Image(systemName: "rectangle.stack").frame(width: 88, height: 56).background(.quaternary, in: .rect(cornerRadius: 8)) }
+                                ClipArtwork(clip: cover, library: library)
+                                    .frame(width: 92, height: 58)
+                                    .clipShape(coverShape)
+                                    .overlay { coverShape.strokeBorder(ZoetTheme.glassBorder, lineWidth: 0.8) }
+                            } else {
+                                Image(systemName: "rectangle.stack")
+                                    .foregroundStyle(ZoetTheme.accent)
+                                    .frame(width: 92, height: 58)
+                                    .background(ZoetTheme.elevated, in: coverShape)
+                                    .overlay { coverShape.strokeBorder(ZoetTheme.outline.opacity(0.5), lineWidth: 0.8) }
+                            }
                             VStack(alignment: .leading, spacing: 5) {
-                                Text(collection.name).font(.headline).lineLimit(2)
-                                Text("\(collection.clipIDs.count) 个片段").font(.caption).foregroundStyle(.secondary)
+                                Text(collection.name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(2)
+                                Text("\(collection.clipIDs.count) 个片段")
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
                             }
                         }.frame(minHeight: 64)
-                    }.accessibilityIdentifier("clips.collection." + collection.id.uuidString)
+                    }
+                    .listRowBackground(ZoetTheme.panel)
+                    .accessibilityIdentifier("clips.collection." + collection.id.uuidString)
                 }
-                Button("新建合集", systemImage: "plus") { name = ""; creating = true }.accessibilityIdentifier("clips.createCollection")
+                Button {
+                    ZoetHaptics.tap()
+                    name = ""
+                    creating = true
+                } label: {
+                    HStack(spacing: 12) {
+                        ZoetSettingsIcon("plus", tint: ZoetTheme.accent)
+                        Text("新建合集").foregroundStyle(.primary)
+                    }
+                }
+                .listRowBackground(ZoetTheme.panel)
+                .accessibilityIdentifier("clips.createCollection")
             }
             Section("全部片段") {
                 ForEach(clips) { clip in
-                    Button { playing = ClipPlaybackSelection(clips: [clip]) } label: { ClipRow(clip: clip, library: library) }
-                        .buttonStyle(.plain).accessibilityIdentifier("clips.item." + clip.id.uuidString)
+                    Button {
+                        ZoetHaptics.tap()
+                        playing = ClipPlaybackSelection(clips: [clip])
+                    } label: { ClipRow(clip: clip, library: library) }
+                        .buttonStyle(.plain)
+                        .listRowBackground(ZoetTheme.panel)
+                        .accessibilityIdentifier("clips.item." + clip.id.uuidString)
                         .contextMenu {
                             Button("编辑／加入合集", systemImage: "pencil") { editing = clip }
                             Button("删除片段", systemImage: "trash", role: .destructive) { perform { try store.change { $0.removeClip(clip.id) } } }
@@ -60,7 +163,12 @@ struct ClipLibraryView: View {
                         .swipeActions { Button("编辑") { editing = clip }.tint(.blue) }
                 }
             }
-        }.navigationTitle("精彩片段集").navigationBarTitleDisplayMode(.inline)
+        }
+        .scrollContentBackground(embedded ? .hidden : .automatic)
+        .background(embedded ? ZoetTheme.background : Color.clear)
+        .listSectionSpacing(12)
+        .contentMargins(.top, embedded ? 8 : 0, for: .scrollContent)
+        .modifier(ClipLibraryTitleModifier(embedded: embedded))
             .searchable(text: $query, prompt: "搜索片段、视频或合集")
             .alert("新建合集", isPresented: $creating) {
                 TextField("合集名称", text: $name)
@@ -84,12 +192,20 @@ struct ClipLibraryView: View {
     private func perform(_ work: () throws -> Void) { do { try work() } catch { self.error = error.localizedDescription } }
 }
 
-private struct HighlightMixPreview: Identifiable {
+private struct ClipLibraryTitleModifier: ViewModifier {
+    let embedded: Bool
+    func body(content: Content) -> some View {
+        if embedded { content }
+        else { content.navigationTitle("精彩片段集").navigationBarTitleDisplayMode(.inline) }
+    }
+}
+
+struct HighlightMixPreview: Identifiable {
     let id = UUID()
     let clips: [MediaClip]
 }
 
-private struct HighlightMixView: View {
+struct HighlightMixView: View {
     var library: LibraryStore
     var store: ClipStore
     var preview: HighlightMixPreview
@@ -225,15 +341,38 @@ struct ClipRow: View {
     var clip: MediaClip
     var library: LibraryStore
     var body: some View {
-        HStack(spacing: 12) {
-            ClipArtwork(clip: clip, library: library).frame(width: 88, height: 56).clipShape(.rect(cornerRadius: 8))
+        let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+        HStack(spacing: 13) {
+            ClipArtwork(clip: clip, library: library)
+                .frame(width: 92, height: 58)
+                .overlay(alignment: .bottomTrailing) {
+                    Text(clip.length.mediaTime)
+                        .font(.system(size: 10, weight: .bold).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(.black.opacity(0.68), in: Capsule())
+                        .padding(4)
+                }
+                .clipShape(shape)
+                .overlay { shape.strokeBorder(ZoetTheme.glassBorder, lineWidth: 0.8) }
             VStack(alignment: .leading, spacing: 4) {
-                Text(clip.moment.name).font(.subheadline.weight(.medium)).foregroundStyle(.primary).lineLimit(2)
+                Text(clip.moment.name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(2)
                 Text(clip.moment.video.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                Text(clip.moment.position.mediaTime + "–" + clip.end.mediaTime + " · " + clip.length.mediaTime).font(.caption2).monospacedDigit().foregroundStyle(.secondary)
+                Text(clip.moment.position.mediaTime + " – " + clip.end.mediaTime)
+                    .font(.caption2.weight(.semibold)).monospacedDigit()
+                    .foregroundStyle(ZoetTheme.champagne)
+                    .padding(.horizontal, 7).padding(.vertical, 2)
+                    .background(ZoetTheme.champagne.opacity(0.13), in: Capsule())
             }
-            Spacer(minLength: 0); Image(systemName: "play.fill").font(.caption).foregroundStyle(.tint)
-        }.frame(maxWidth: .infinity, minHeight: 64, alignment: .leading).contentShape(Rectangle())
+            Spacer(minLength: 0)
+            Image(systemName: "play.fill")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(ZoetTheme.accent)
+                .frame(width: 34, height: 34)
+                .background(ZoetTheme.accent.opacity(0.14), in: Circle())
+                .overlay { Circle().strokeBorder(ZoetTheme.accent.opacity(0.26), lineWidth: 0.7) }
+        }.frame(maxWidth: .infinity, minHeight: 66, alignment: .leading).contentShape(Rectangle())
     }
 }
 

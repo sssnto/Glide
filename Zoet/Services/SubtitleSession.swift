@@ -14,9 +14,57 @@ struct PGSSubtitleFrame {
     init(lane: SubtitleLane = .primary) { self.lane = lane }
     private(set) var cues: [SubtitleCue] = []
     private(set) var ass: ASSSubtitle?
+    @ObservationIgnored private var rawCues: [SubtitleCue] = []
+    @ObservationIgnored private var rawASS: ASSSubtitle?
+    private(set) var scriptMode: SubtitleScriptMode = PlaybackPreferences.subtitleScriptMode
     var hasASS: Bool { ass != nil }
     var overlayCues: [SubtitleCue] { hasASS || bitmapFrame != nil ? [] : cues }
-    func reloadASSFonts() { guard let old = ass else { return }; ass = ASSSubtitle(document: old.document, fonts: old.fonts, fontWarning: old.fontWarning) }
+    func reloadASSFonts() {
+        guard rawASS != nil || ass != nil else { return }
+        if rawASS != nil { renderCurrentScript() }
+        else if let old = ass { ass = ASSSubtitle(document: old.document, fonts: old.fonts, fontWarning: old.fontWarning) }
+    }
+    func applyScriptMode(_ mode: SubtitleScriptMode) {
+        guard scriptMode != mode else { return }
+        scriptMode = mode
+        if !rawCues.isEmpty || rawASS != nil {
+            renderCurrentScript()
+        }
+    }
+    private func setContent(cues newCues: [SubtitleCue], ass newASS: ASSSubtitle?) {
+        rawCues = newCues
+        rawASS = newASS
+        renderCurrentScript()
+    }
+    private func clearContent() {
+        rawCues = []
+        rawASS = nil
+        cues = []
+        ass = nil
+    }
+    private func renderCurrentScript() {
+        let mode = scriptMode
+        if let raw = rawASS {
+            let renderedASS: ASSSubtitle
+            if mode == .original {
+                renderedASS = ASSSubtitle(document: raw.document, fonts: raw.fonts, fontWarning: raw.fontWarning)
+            } else if let text = String(data: raw.document.data, encoding: .utf8) {
+                let convertedText = SubtitleScriptConverter.convertASSDialogue(text, mode: mode)
+                let convertedCues = SubtitleScriptConverter.convertCues(raw.document.cues, mode: mode)
+                let document = ASSDocument(data: Data(convertedText.utf8), cues: convertedCues)
+                renderedASS = ASSSubtitle(document: document, fonts: raw.fonts, fontWarning: raw.fontWarning)
+            } else {
+                let convertedCues = SubtitleScriptConverter.convertCues(raw.document.cues, mode: mode)
+                let document = ASSDocument(data: raw.document.data, cues: convertedCues)
+                renderedASS = ASSSubtitle(document: document, fonts: raw.fonts, fontWarning: raw.fontWarning)
+            }
+            ass = renderedASS
+            cues = SubtitleScriptConverter.convertCues(rawCues.isEmpty ? raw.cues : rawCues, mode: mode)
+        } else {
+            ass = nil
+            cues = SubtitleScriptConverter.convertCues(rawCues, mode: mode)
+        }
+    }
     private(set) var candidates: [SidecarSubtitle] = []
     private(set) var choice: SubtitleChoice?
     private(set) var delay = 0.0
@@ -36,6 +84,7 @@ struct PGSSubtitleFrame {
     private var bitmapGeneration = UUID()
     var hasBitmap: Bool { bitmap != nil }
     private func clearBitmap() {
+        rawASS = nil
         ass = nil
         bitmapGeneration = UUID(); bitmapTask?.cancel(); bitmapTask = nil
         bitmap = nil; previewBitmap = nil; showingPreview = false; bitmapIndex = nil; bitmapFrame = nil
@@ -102,13 +151,15 @@ struct PGSSubtitleFrame {
             let work = Task.detached { try PGSSubtitle.parse(data) }
             let bitmap = try await work.value
             guard !Task.isCancelled, token == generation, video?.id == videoID else { return }
-            clearBitmap(); self.bitmap = bitmap; serverName = asset.name; delay = asset.delay; onSelection?(); return
+            clearBitmap(); clearContent(); self.bitmap = bitmap; serverName = asset.name; delay = asset.delay; onSelection?(); return
         }
         let document = try await SubtitleSource.document(data)
         let fonts = try asset.fonts.map { try OfflineCompanions.read($0, filename: filename, limit: ASSFontStore.maximumBytes) }
         guard !Task.isCancelled, token == generation, video?.id == videoID else { return }
-        clearBitmap(); cues = document.cues
-        if var ass = document.ass { ass.fonts = fonts; self.ass = ass }
+        clearBitmap()
+        var loadedASS = document.ass
+        if loadedASS != nil { loadedASS?.fonts = fonts }
+        setContent(cues: document.cues, ass: loadedASS)
         serverName = asset.name; delay = asset.delay
         // The pack owns this asset. Keep choice in-memory rather than a second mutable copy.
         onSelection?()
@@ -132,9 +183,9 @@ struct PGSSubtitleFrame {
         guard token == intent, !Task.isCancelled else { return false }
         clearBitmap()
         switch content {
-        case .text(let values): cues = values
-        case .ass(let value): ass = value; cues = value.cues; message = value.fontWarning
-        case .bitmap(let value): bitmap = value; cues = []
+        case .text(let values): setContent(cues: values, ass: nil)
+        case .ass(let value): setContent(cues: value.cues, ass: value); message = value.fontWarning
+        case .bitmap(let value): bitmap = value; setContent(cues: [], ass: nil)
         }
         reading = false; serverTrack = track; serverName = track.name
         // Automatically delivered tracks must not create a preference or reset a saved delay.
@@ -155,13 +206,13 @@ struct PGSSubtitleFrame {
         return true
     }
     func selectServer(_ track: SubtitleServerTrack) {
-        clearBitmap(); selectionTask?.cancel(); intent = UUID(); reading = false; cues = []; delay = 0; message = nil
+        clearBitmap(); selectionTask?.cancel(); intent = UUID(); reading = false; clearContent(); delay = 0; message = nil
         choice = .server(track); serverTrack = track; serverName = track.name
         persist(); onSelection?()
     }
     func ignoreServerSelectionForLocalPlayback() {
         guard case .server = choice else { return }
-        choice = nil; serverTrack = nil; clearBitmap(); serverName = nil; cues = []
+        choice = nil; serverTrack = nil; clearBitmap(); serverName = nil; clearContent()
         message = "服务器字幕保留在在线来源中，离线播放可选择文件内的字幕。"
         onSelection?()
     }
@@ -181,7 +232,8 @@ struct PGSSubtitleFrame {
                  openingTracks: TrackSelection? = nil) {
         cancel()
         self.video = video; self.server = server
-        cues = []; candidates = []; choice = nil; importedCopy = nil; clearBitmap(); serverName = nil; serverTrack = nil; delay = 0; hasMemory = false; message = nil; revision = nil; revisionReady = false
+        scriptMode = PlaybackPreferences.subtitleScriptMode
+        clearContent(); candidates = []; choice = nil; importedCopy = nil; clearBitmap(); serverName = nil; serverTrack = nil; delay = 0; hasMemory = false; message = nil; revision = nil; revisionReady = false
         do { key = try lane.memoryKey(SubtitleSource.key(video: video, server: server)) }
         catch { key = nil; message = error.localizedDescription; return }
         let token = generation, initialIntent = intent
@@ -238,7 +290,7 @@ struct PGSSubtitleFrame {
             let document = try await SubtitleSource.document(data)
             guard token == generation, intent == self.intent, !Task.isCancelled else { return }
             guard document.digest == expected else { throw MediaError.message("保存的字幕副本已变化，请重新导入。") }
-            clearBitmap(); serverName = nil; serverTrack = nil; cues = document.cues; ass = document.ass; choice = saved; importedCopy = saved.importedCopy; onSelection?()
+            clearBitmap(); serverName = nil; serverTrack = nil; setContent(cues: document.cues, ass: document.ass); choice = saved; importedCopy = saved.importedCopy; onSelection?()
         case .server(let track):
             guard token == generation, intent == self.intent, !Task.isCancelled else { return }
             choice = saved; serverTrack = track; serverName = track.name; onSelection?()
@@ -253,7 +305,7 @@ struct PGSSubtitleFrame {
         let document = try await SubtitleSource.document(data)
         guard token == generation, intent == self.intent, !Task.isCancelled else { return }
         guard expectedDigest == nil || document.digest == expectedDigest else { throw MediaError.message("记住的字幕内容已变化，请重新选择以使用新版字幕。") }
-        clearBitmap(); serverName = nil; serverTrack = nil; cues = document.cues; ass = document.ass; choice = .sidecar(name: candidate.name, digest: document.digest)
+        clearBitmap(); serverName = nil; serverTrack = nil; setContent(cues: document.cues, ass: document.ass); choice = .sidecar(name: candidate.name, digest: document.digest)
         message = "已使用 \(candidate.name)，将记住本视频的选择。"
         persist(); onSelection?()
     }
@@ -286,15 +338,49 @@ struct PGSSubtitleFrame {
                 choice = .imported(file: name, name: file.lastPathComponent, digest: document.digest)
                 clearBitmap(); serverName = nil; serverTrack = nil
                 importedCopy = choice?.importedCopy
-                cues = document.cues; ass = document.ass; delay = 0
+                setContent(cues: document.cues, ass: document.ass); delay = 0
                 message = "已保存字幕副本，将记住本视频的选择。"
                 persist(); onSelection?()
             } catch { if !Task.isCancelled, token == generation, requested == intent { message = "字幕导入未完成：" + error.localizedDescription } }
             if token == generation, requested == intent { reading = false }
         }
     }
+    func importDownloadedData(_ data: Data, filename: String) async throws {
+        guard video != nil else { throw MediaError.message("当前没有正在播放的视频。") }
+        let ext = (filename as NSString).pathExtension.lowercased()
+        let normalizedExt = ["srt", "vtt", "ass", "ssa"].contains(ext) ? ext : "srt"
+        let normalizedData = Self.normalizeUTF8(data)
+        guard normalizedData.count <= SubtitleDocument.maximumBytes else {
+            throw MediaError.message("字幕文件超过大小限制，请选择更小的 SRT／VTT／ASS／SSA 文件。")
+        }
+        selectionTask?.cancel(); intent = UUID(); reading = true; message = nil
+        let token = generation, requested = intent
+        defer { if token == generation, requested == intent { reading = false } }
+        let document = try await SubtitleSource.document(normalizedData)
+        guard token == generation, requested == intent, !Task.isCancelled else { return }
+        let storedName = try SubtitleSource.store.makeImportedCopy(normalizedData, extension: normalizedExt)
+        pendingImport = SubtitleImportLease(file: try SubtitleSource.store.importedURL(storedName))
+        let trimmedName = filename.trimmingCharacters(in: .whitespacesAndNewlines)
+        let displayName = trimmedName.isEmpty ? "在线字幕.\(normalizedExt)" : trimmedName
+        choice = .imported(file: storedName, name: displayName, digest: document.digest)
+        clearBitmap(); serverName = nil; serverTrack = nil
+        importedCopy = choice?.importedCopy
+        setContent(cues: document.cues, ass: document.ass); delay = 0
+        message = "已下载并加载 \(displayName)，将记住本视频的选择。"
+        persist(); onSelection?()
+    }
+    private static func normalizeUTF8(_ data: Data) -> Data {
+        if String(data: data, encoding: .utf8) != nil { return data }
+        if let text = String(data: data, encoding: .utf16) { return Data(text.utf8) }
+        let gb18030 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
+        if let text = String(data: data, encoding: gb18030) { return Data(text.utf8) }
+        if let text = String(data: data, encoding: .utf16LittleEndian) ?? String(data: data, encoding: .utf16BigEndian) {
+            return Data(text.utf8)
+        }
+        return data
+    }
     func selectEmbedded(_ option: PlaybackTrack?, engine: PlaybackEngineID) {
-        selectionTask?.cancel(); intent = UUID(); reading = false; cues = []; clearBitmap(); serverName = nil; serverTrack = nil; message = nil
+        selectionTask?.cancel(); intent = UUID(); reading = false; clearContent(); clearBitmap(); serverName = nil; serverTrack = nil; message = nil
         if let option { choice = .embedded(SubtitleEmbeddedTrack(engine: engine, id: option.id, name: option.displayName, language: option.language, forced: option.forced)) }
         else { choice = .off }
         persist(); onSelection?()
@@ -322,7 +408,7 @@ struct PGSSubtitleFrame {
         do {
             try SubtitleSource.store.set(nil, for: key)
             selectionTask?.cancel(); intent = UUID(); reading = false
-            cues = []; choice = nil; importedCopy = nil; clearBitmap(); serverName = nil; serverTrack = nil; delay = 0; hasMemory = false; pendingImport = nil
+            clearContent(); choice = nil; importedCopy = nil; clearBitmap(); serverName = nil; serverTrack = nil; delay = 0; hasMemory = false; pendingImport = nil
             message = "已清除此视频的字幕记忆，下次打开重新匹配。"; onSelection?()
         } catch { message = "字幕记忆未能清除：" + error.localizedDescription }
     }

@@ -96,10 +96,65 @@ final class WorkspaceTaskFeed {
             fileResult.append(contentsOf:files.filter { $0.server.id == server.id })
         }
         guard canPublish else { return }
-        rotations = (rotations.filter { $0.server.id != server.id } + result).sorted { $0.batch.updatedAt > $1.batch.updatedAt }
-        files = (files.filter { $0.server.id != server.id } + fileResult).sorted { $0.batch.updatedAt > $1.batch.updatedAt }
+        let visibleRotations = result.filter { !DismissedTasksStore.shared.isDismissed(rotation: $0.batch, server: $0.server) }
+        let visibleFiles = fileResult.filter { !DismissedTasksStore.shared.isDismissed(fileBatch: $0.batch, server: $0.server) }
+        rotations = (rotations.filter { $0.server.id != server.id } + visibleRotations).sorted { $0.batch.updatedAt > $1.batch.updatedAt }
+        files = (files.filter { $0.server.id != server.id } + visibleFiles).sorted { $0.batch.updatedAt > $1.batch.updatedAt }
         let lastSuccess = failures.isEmpty ? Date() : status[server.id]?.lastSuccess
         status[server.id] = Status(lastSuccess: lastSuccess, failures: failures)
+    }
+
+    func dismissRotation(_ task: WorkspaceRotationTask, library: LibraryStore? = nil) {
+        guard !task.batch.active else { return }
+        DismissedTasksStore.shared.dismiss(rotation: task.batch, server: task.server)
+        rotations.removeAll { $0.server.id == task.server.id && $0.batch.batchId == task.batch.batchId }
+        library?.rotationQueue.removeFromMemory(server: task.server, batchIDs: [task.batch.batchId])
+    }
+
+    func dismissFileTask(_ task: WorkspaceFileTask) {
+        guard !task.batch.active else { return }
+        DismissedTasksStore.shared.dismiss(fileBatch: task.batch, server: task.server)
+        files.removeAll { $0.server.id == task.server.id && $0.batch.id == task.batch.id }
+    }
+
+    func dismissBatch(
+        rotations targetRotations: [WorkspaceRotationTask],
+        files targetFiles: [WorkspaceFileTask],
+        completedDownloads: [OfflineDownload] = [],
+        library: LibraryStore? = nil
+    ) {
+        let clearableRotations = targetRotations.filter { !$0.batch.active }
+        let clearableFiles = targetFiles.filter { !$0.batch.active }
+        let clearableDownloads = completedDownloads.filter { $0.state == "已完成" }
+        DismissedTasksStore.shared.dismissBatch(
+            rotations: clearableRotations.map { ($0.server, $0.batch) },
+            fileBatches: clearableFiles.map { ($0.server, $0.batch) },
+            completedDownloads: clearableDownloads
+        )
+        if !clearableRotations.isEmpty {
+            let removed = Set(clearableRotations.map(\.id))
+            rotations.removeAll { removed.contains($0.id) }
+            if let library {
+                let byServer = Dictionary(grouping: clearableRotations, by: \.server.id)
+                for (_, tasks) in byServer {
+                    guard let server = tasks.first?.server else { continue }
+                    library.rotationQueue.removeFromMemory(server: server, batchIDs: Set(tasks.map(\.batch.batchId)))
+                }
+            }
+        }
+        if !clearableFiles.isEmpty {
+            let removed = Set(clearableFiles.map(\.id))
+            files.removeAll { removed.contains($0.id) }
+        }
+    }
+
+    func removeInMemory(serverID: UUID, rotationBatchIDs: Set<UUID> = [], fileBatchIDs: Set<UUID> = []) {
+        if !rotationBatchIDs.isEmpty {
+            rotations.removeAll { $0.server.id == serverID && rotationBatchIDs.contains($0.batch.batchId) }
+        }
+        if !fileBatchIDs.isEmpty {
+            files.removeAll { $0.server.id == serverID && fileBatchIDs.contains($0.batch.id) }
+        }
     }
 }
 

@@ -18,22 +18,32 @@ enum ZoetTheme {
                            blue: CGFloat(hex & 255) / 255, alpha: 1)
         })
     }
-    static let ink = Color(red: 0.022, green: 0.089, blue: 0.113)
-    static let mint = Color(red: 0.43, green: 0.94, blue: 0.78)
+    static let ink = Color(red: 0.03, green: 0.04, blue: 0.07)
+    static let mint = Color(red: 0.37, green: 0.92, blue: 0.83)
     static let text = Color.primary
-    static let background = adaptive(0xF2F6F5, 0x0B1215, contrast: .systemGroupedBackground)
-    static let panel = adaptive(0xFFFFFF, 0x162126, contrast: .secondarySystemGroupedBackground)
+    static let background = adaptive(0xF4F5F8, 0x07090E, contrast: .systemGroupedBackground)
+    static let panel = adaptive(0xFFFFFF, 0x11151E, contrast: .secondarySystemGroupedBackground)
+    static let elevated = adaptive(0xEEF1F6, 0x181E2B, contrast: .tertiarySystemGroupedBackground)
     static let surface = panel
     static let raised = Color(uiColor: .tertiarySystemGroupedBackground)
     static let subtle = Color(uiColor: .tertiaryLabel)
     static let muted = Color.secondary
     static let separator = Color(uiColor: .separator)
     static let outline = Color(uiColor: .separator).opacity(0.45)
-    static let accent = adaptive(0x006D60, 0x69E2C5, contrast: .label)
+    static let accent = adaptive(0x0D7A6D, 0x5EEAD4, contrast: .label)
+    static let champagne = adaptive(0xB7791F, 0xF6C97B, contrast: .label)
     static let warning = adaptive(0x934608, 0xFFBF73, contrast: .label)
     static let onAccent = adaptive(0xFFFFFF, 0x062322, contrast: .systemBackground)
+    static var glassBorder: LinearGradient {
+        LinearGradient(
+            colors: [Color.white.opacity(0.18), Color.white.opacity(0.04)],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
 
     enum Typography {
+        static let heroTitle: Font = .system(size: 30, weight: .heavy, design: .rounded)
         static let pageTitle: Font = .system(.title2, design: .default, weight: .bold)
         static let sectionTitle: Font = .system(.title3, design: .rounded, weight: .bold)
         static let itemTitle: Font = .system(.subheadline, design: .default, weight: .semibold)
@@ -48,9 +58,139 @@ enum ZoetTheme {
         static let pagePadding: CGFloat = 16
         static let sectionSpacing: CGFloat = 24
         static let itemSpacing: CGFloat = 12
-        static let cardRadius: CGFloat = 12
-        static let smallRadius: CGFloat = 8
+        static let cardRadius: CGFloat = 16
+        static let smallRadius: CGFloat = 10
         static let touchTarget: CGFloat = 44
+    }
+}
+
+enum ZoetHaptics {
+    @MainActor static func tap() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.7)
+    }
+    @MainActor static func select() {
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+    @MainActor static func success() {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+}
+
+struct ZoetPressableStyle: ButtonStyle {
+    var scale: CGFloat = 0.97
+    var brighten: Bool = false
+    init(scale: CGFloat = 0.97, brighten: Bool = false) {
+        self.scale = scale
+        self.brighten = brighten
+    }
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? scale : 1.0)
+            .brightness(configuration.isPressed ? (brighten ? 0.04 : -0.02) : 0)
+            .animation(.spring(response: 0.24, dampingFraction: 0.76), value: configuration.isPressed)
+    }
+}
+
+struct ZoetSettingsIcon: View {
+    let symbol: String
+    var tint: Color = ZoetTheme.accent
+    init(_ symbol: String, tint: Color = ZoetTheme.accent) {
+        self.symbol = symbol
+        self.tint = tint
+    }
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(tint)
+            .frame(width: 30, height: 30)
+            .background(
+                LinearGradient(colors: [tint.opacity(0.24), tint.opacity(0.10)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                in: .rect(cornerRadius: 8, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(tint.opacity(0.28), lineWidth: 0.8)
+            }
+    }
+}
+
+private struct ZoetGlassCardModifier: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    let radius: CGFloat
+    let elevated: Bool
+    let shadow: Bool
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        content
+            .background(elevated ? ZoetTheme.elevated : ZoetTheme.panel, in: shape)
+            .overlay {
+                if scheme == .dark {
+                    shape.strokeBorder(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.14), Color.white.opacity(0.03)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 0.9
+                    )
+                } else {
+                    shape.strokeBorder(Color.black.opacity(0.06), lineWidth: 0.8)
+                }
+            }
+            .shadow(
+                color: shadow ? Color.black.opacity(scheme == .dark ? 0.24 : 0.06) : .clear,
+                radius: shadow ? 14 : 0,
+                y: shadow ? 6 : 0
+            )
+    }
+}
+
+private struct ZoetCinemaGlassPillModifier: ViewModifier {
+    let prominent: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                if prominent {
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [ZoetTheme.mint, ZoetTheme.mint.opacity(0.84)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                } else {
+                    Capsule()
+                        .fill(.ultraThinMaterial)
+                        .overlay { Capsule().fill(Color.black.opacity(0.22)) }
+                }
+            }
+            .overlay {
+                Capsule()
+                    .strokeBorder(
+                        prominent ? Color.white.opacity(0.42) : Color.white.opacity(0.16),
+                        lineWidth: 0.9
+                    )
+            }
+            .shadow(
+                color: prominent ? ZoetTheme.mint.opacity(0.26) : Color.black.opacity(0.22),
+                radius: prominent ? 12 : 8,
+                y: prominent ? 5 : 3
+            )
+    }
+}
+
+extension View {
+    func zoetPressable(scale: CGFloat = 0.97, brighten: Bool = false) -> some View {
+        buttonStyle(ZoetPressableStyle(scale: scale, brighten: brighten))
+    }
+    func zoetGlassCard(radius: CGFloat = 18, elevated: Bool = false, shadow: Bool = true) -> some View {
+        modifier(ZoetGlassCardModifier(radius: radius, elevated: elevated, shadow: shadow))
+    }
+    func zoetCinemaGlassPill(prominent: Bool = false) -> some View {
+        modifier(ZoetCinemaGlassPillModifier(prominent: prominent))
     }
 }
 
@@ -73,14 +213,18 @@ struct MediaInfoChip: View {
     }
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
         HStack(spacing: 4) {
             if let symbol { Image(systemName: symbol) }
             Text(title)
         }
-        .font(ZoetTheme.Typography.caption)
+        .font(ZoetTheme.Typography.caption.weight(emphasized ? .semibold : .medium))
         .foregroundStyle(emphasized ? ZoetTheme.accent : ZoetTheme.muted)
-        .padding(.horizontal, 7).padding(.vertical, 4)
-        .background(emphasized ? ZoetTheme.accent.opacity(0.10) : ZoetTheme.raised, in: RoundedRectangle(cornerRadius: 5))
+        .padding(.horizontal, 8).padding(.vertical, 4)
+        .background(emphasized ? ZoetTheme.accent.opacity(0.13) : ZoetTheme.elevated, in: shape)
+        .overlay {
+            shape.strokeBorder(emphasized ? ZoetTheme.accent.opacity(0.28) : ZoetTheme.outline.opacity(0.6), lineWidth: 0.7)
+        }
         .accessibilityElement(children: .combine)
     }
 }
@@ -220,6 +364,12 @@ private struct VideoImageCanvas: View {
     private func load(_ request: ArtworkLoadKey) async {
         guard !Task.isCancelled else { return }
         if loadedIdentity != request.identity { image = nil; loadedIdentity = request.identity }
+        if video.url?.scheme == "zoet-photo" {
+            let loaded = await PhotosMediaService.thumbnail(for: video, pixels: request.pixels)
+            guard !Task.isCancelled, loadedIdentity == request.identity else { return }
+            image = loaded
+            return
+        }
         guard video.demoIndex == nil, let server else { return }
         var loaded: UIImage?
         if server.kind == .local { loaded = await LocalArtwork.image(video: video, server: server) }
@@ -245,14 +395,43 @@ struct RoundControl: View {
     var bare = false
     var action: () -> Void
     var body: some View {
+        let side = prominent && !compact ? 60 : ZoetTheme.Layout.touchTarget
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: prominent && !compact ? 22 : 18, weight: .medium))
-                .frame(width: prominent && !compact ? 60 : ZoetTheme.Layout.touchTarget,
-                       height: prominent && !compact ? 60 : ZoetTheme.Layout.touchTarget)
+            Image(systemName: symbol).font(.system(size: prominent && !compact ? 22 : 18, weight: .semibold))
+                .frame(width: side, height: side)
                 .foregroundStyle(prominent ? ZoetTheme.ink : .white)
-                .background(prominent ? ZoetTheme.mint : (bare ? Color.clear : .black.opacity(0.36)), in: Circle())
+                .background {
+                    if prominent {
+                        Circle()
+                            .fill(
+                                LinearGradient(
+                                    colors: [ZoetTheme.mint, ZoetTheme.mint.opacity(0.84)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                    } else if !bare {
+                        Circle()
+                            .fill(.ultraThinMaterial)
+                            .overlay { Circle().fill(Color.black.opacity(0.26)) }
+                    }
+                }
+                .overlay {
+                    if prominent {
+                        Circle().strokeBorder(Color.white.opacity(0.4), lineWidth: 0.9)
+                    } else if !bare {
+                        Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.9)
+                    }
+                }
+                .shadow(
+                    color: prominent ? ZoetTheme.mint.opacity(0.28) : (bare ? .clear : Color.black.opacity(0.24)),
+                    radius: prominent ? 12 : 8,
+                    y: prominent ? 5 : 3
+                )
                 .contentShape(Circle())
-        }.accessibilityLabel(label).buttonStyle(.plain)
+        }
+        .accessibilityLabel(label)
+        .zoetPressable(scale: 0.92, brighten: true)
     }
 }
 
@@ -278,12 +457,24 @@ struct LibraryFolderTile: View {
                     VStack(alignment: .leading, spacing: 8) { artwork; metadata }
                 }
             }.contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel((isLibrary ? "媒体库，" : "目录，") + title)
+        }.zoetPressable(scale: 0.97).accessibilityLabel((isLibrary ? "媒体库，" : "目录，") + title)
     }
     private var artwork: some View {
-        FolderPreviewArtwork(server: server, folder: folder, directory: directory, revision:artworkRevision,
+        let shape = RoundedRectangle(cornerRadius: ZoetTheme.Layout.cardRadius, style: .continuous)
+        return FolderPreviewArtwork(server: server, folder: folder, directory: directory, revision:artworkRevision,
                              preservesImageAspectRatio: !isLibrary || LibraryExperience(collectionType: folder?.collectionType) == .home)
-            .clipShape(RoundedRectangle(cornerRadius: ZoetTheme.Layout.cardRadius))
+            .clipShape(shape)
+            .overlay {
+                shape.strokeBorder(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.18), Color.white.opacity(0.03)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 0.9
+                )
+            }
+            .shadow(color: .black.opacity(0.22), radius: 10, y: 5)
     }
     private var metadata: some View {
         VStack(alignment: .leading, spacing: 4) {

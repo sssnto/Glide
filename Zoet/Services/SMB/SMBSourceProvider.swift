@@ -100,14 +100,7 @@ final class SMBAccess: @unchecked Sendable {
                     isDirectory: entry.directory, createdAt: entry.created, modifiedAt: entry.modified,
                     fileSize: entry.directory ? nil : Int64(exactly: entry.size))
             }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-            let images = Dictionary(grouping: entries.filter { !$0.isDirectory && ["jpg", "jpeg", "png"].contains($0.url.pathExtension.lowercased()) }, by: { $0.url.deletingPathExtension().lastPathComponent })
-            return entries.map { entry in
-                var value = entry
-                if !entry.isDirectory, DirectoryScope.isVideo(entry.url) {
-                    value.artwork = images[entry.url.deletingPathExtension().lastPathComponent]?.first?.url
-                }
-                return value
-            }
+            return SidecarArtworkMatcher.attachArtwork(to: entries)
         }
     }
     static func playback(video: Video, server: MediaServer) async throws -> PlaybackResource {
@@ -115,6 +108,22 @@ final class SMBAccess: @unchecked Sendable {
         let path = try SMBLocation(server.address).relativePath(url)
         let password = Credentials.read(server.id) ?? ""
         let access = try SMBAccess(server: server, password: password)
+        if DirectoryScope.isSTRM(url) {
+            let data: Data = try await access.perform { session in
+                let size = try session.size(path).uint64Value
+                guard size > 0, size <= 65_536 else { throw MediaError.message("STRM 文件为空或超过 64 KB。") }
+                var result = Data()
+                while result.count < size {
+                    try Task.checkCancellation()
+                    let bytes = try session.read(path, offset: UInt64(result.count), length: UInt(min(32 * 1024, Int(size) - result.count)))
+                    guard !bytes.isEmpty else { throw MediaError.message("STRM 文件读取不完整。") }
+                    result.append(bytes)
+                }
+                return result
+            }
+            let payload = try StreamLinkPayload.strm(data)
+            return PlaybackResource(url: payload.url, headers: payload.headers, delivery: .direct, sourcePath: url.absoluteString)
+        }
         _ = try await access.perform { try $0.size(path).uint64Value }
         let options = server.smb ?? SMBOptions()
         var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)!

@@ -1,4 +1,6 @@
 import AVFoundation
+import CoreImage
+import MediaToolbox
 import UIKit
 
 @MainActor final class NativePlaybackEngine: PlaybackEngine {
@@ -39,6 +41,11 @@ import UIKit
     private var rebufferID: UUID?
     private var lastRebufferSeconds: Double?
     private var rebufferExhausted = false
+    private var audioEnhancement: AudioEnhancementMode = .standard
+    private var spatialAudioEnabled = true
+    private var pictureAdjustment: PictureAdjustment = .identity
+    private var audioConfigTask: Task<Void, Never>?
+    private var videoConfigTask: Task<Void, Never>?
 
     var selectedAudioID: String? { selectedID(in: audioGroup, kind: .audio) }
     var selectedSubtitleID: String? { selectedID(in: subtitleGroup, kind: .subtitle) }
@@ -171,6 +178,7 @@ import UIKit
             colorProbe = probe; item.add(probe)
         }
         if let rule = AVTextStyleRule(textMarkupAttributes: [kCMTextMarkupAttribute_RelativeFontSize as String: configuration.subtitleScale]) { item.textStyleRules = [rule] }
+        item.allowedAudioSpatializationFormats = spatialAudioEnabled ? .monoStereoAndMultichannel : []
         item.preferredForwardBufferDuration = configuration.forwardBuffer
         item.preferredPeakBitRate = configuration.peakBitrate
         itemObservation = item.observe(\.status, options: [.initial, .new]) { [weak self] observed, _ in
@@ -188,6 +196,8 @@ import UIKit
             }
         }
         onEvent?(.installed)
+        applyCurrentAudioSettings()
+        if !pictureAdjustment.isIdentity { applyCurrentPictureAdjustment() }
         if resource.url.isFileURL || resource.webDAV {
             inspectionTask = Task { [weak self] in
                 let report = await LocalMediaInspector.inspect(asset: asset, resource: resource) { [weak self] container in
@@ -235,6 +245,148 @@ import UIKit
         player.currentItem?.forwardPlaybackEndTime = time.map { CMTime(seconds: $0, preferredTimescale: 600) } ?? .invalid
     }
     func setForwardBuffer(_ seconds: Double) { player.currentItem?.preferredForwardBufferDuration = seconds }
+    func applyAudioSettings(enhancement: AudioEnhancementMode, spatialAudio: Bool) {
+        audioEnhancement = enhancement
+        spatialAudioEnabled = spatialAudio
+        applyCurrentAudioSettings()
+    }
+    func applyPictureAdjustment(_ adjustment: PictureAdjustment) {
+        pictureAdjustment = adjustment.clamped
+        applyCurrentPictureAdjustment()
+    }
+    private func applyCurrentAudioSettings() {
+        audioConfigTask?.cancel(); audioConfigTask = nil
+        guard let item = player.currentItem else {
+            if audioEnhancement == .standard { PlaybackAudioSession.setSpokenAudioOptimized(false) }
+            return
+        }
+        item.allowedAudioSpatializationFormats = spatialAudioEnabled ? .monoStereoAndMultichannel : []
+        let mode = audioEnhancement
+        if mode == .standard {
+            item.audioMix = nil
+            PlaybackAudioSession.setSpokenAudioOptimized(false)
+            return
+        }
+        guard let asset else {
+            item.audioMix = nil
+            PlaybackAudioSession.setSpokenAudioOptimized(true)
+            return
+        }
+        let token = lifetime.load
+        audioConfigTask = Task { [weak self] in
+            let audioTracks = (try? await asset.loadTracks(withMediaType: .audio)) ?? []
+            guard !Task.isCancelled, let self, self.lifetime.accepts(token), item === self.player.currentItem, self.audioEnhancement == mode else { return }
+            if let mix = Self.makeAudioMix(for: audioTracks, mode: mode) {
+                item.audioMix = mix
+                PlaybackAudioSession.setSpokenAudioOptimized(false)
+            } else {
+                item.audioMix = nil
+                PlaybackAudioSession.setSpokenAudioOptimized(true)
+            }
+        }
+    }
+    private func applyCurrentPictureAdjustment() {
+        videoConfigTask?.cancel(); videoConfigTask = nil
+        guard let item = player.currentItem else { return }
+        // HDR hardware passthrough redline: identity adjustment MUST leave videoComposition nil.
+        if pictureAdjustment.isIdentity {
+            item.videoComposition = nil
+            return
+        }
+        guard let asset, let resource, !resource.isTranscoding else { return }
+        let adj = pictureAdjustment
+        let token = lifetime.load
+        videoConfigTask = Task { [weak self] in
+            let videoTracks = (try? await asset.loadTracks(withMediaType: .video)) ?? []
+            guard !Task.isCancelled, !videoTracks.isEmpty, let self, self.lifetime.accepts(token), item === self.player.currentItem, !self.pictureAdjustment.isIdentity else { return }
+            guard let composition = try? await AVVideoComposition.videoComposition(with: asset, applyingCIFiltersWithHandler: { request in
+                let source = request.sourceImage.clampedToExtent()
+                if let filter = CIFilter(name: "CIColorControls") {
+                    filter.setValue(source, forKey: kCIInputImageKey)
+                    filter.setValue(adj.brightness, forKey: kCIInputBrightnessKey)
+                    filter.setValue(adj.contrast, forKey: kCIInputContrastKey)
+                    filter.setValue(adj.saturation, forKey: kCIInputSaturationKey)
+                    if let output = filter.outputImage?.cropped(to: request.sourceImage.extent) {
+                        request.finish(with: output, context: nil)
+                        return
+                    }
+                }
+                request.finish(with: request.sourceImage, context: nil)
+            }) else { return }
+            guard !Task.isCancelled, self.lifetime.accepts(token), item === self.player.currentItem, !self.pictureAdjustment.isIdentity else { return }
+            item.videoComposition = composition
+        }
+    }
+    private static func makeAudioMix(for tracks: [AVAssetTrack], mode: AudioEnhancementMode) -> AVAudioMix? {
+        guard mode != .standard, !tracks.isEmpty else { return nil }
+        var paramsList: [AVMutableAudioMixInputParameters] = []
+        for track in tracks {
+            let context = NativeAudioTapContext(mode: mode)
+            let opaque = Unmanaged.passRetained(context).toOpaque()
+            var callbacks = MTAudioProcessingTapCallbacks(
+                version: kMTAudioProcessingTapCallbacksVersion_0,
+                clientInfo: opaque,
+                init: { _, clientInfo, tapStorageOut in
+                    tapStorageOut.pointee = clientInfo
+                },
+                finalize: { tap in
+                    let storage = MTAudioProcessingTapGetStorage(tap)
+                    Unmanaged<NativeAudioTapContext>.fromOpaque(storage).release()
+                },
+                prepare: { tap, _, processingFormat in
+                    let storage = MTAudioProcessingTapGetStorage(tap)
+                    let ctx = Unmanaged<NativeAudioTapContext>.fromOpaque(storage).takeUnretainedValue()
+                    let asbd = processingFormat.pointee
+                    ctx.dsp.reset(sampleRate: Float(asbd.mSampleRate))
+                    let isFloat = (asbd.mFormatFlags & kAudioFormatFlagIsFloat) != 0
+                    ctx.isFloat32 = isFloat && asbd.mBitsPerChannel == 32
+                    ctx.isInterleaved = (asbd.mFormatFlags & kAudioFormatFlagIsNonInterleaved) == 0
+                },
+                unprepare: nil,
+                process: { tap, numberFrames, _, bufferListInOut, numberFramesOut, flagsOut in
+                    let status = MTAudioProcessingTapGetSourceAudio(tap, numberFrames, bufferListInOut, flagsOut, nil, numberFramesOut)
+                    guard status == noErr else { return }
+                    let frames = Int(numberFramesOut.pointee)
+                    guard frames > 0 else { return }
+                    let storage = MTAudioProcessingTapGetStorage(tap)
+                    let ctx = Unmanaged<NativeAudioTapContext>.fromOpaque(storage).takeUnretainedValue()
+                    guard ctx.isFloat32 else { return }
+                    let buffers = UnsafeMutableAudioBufferListPointer(bufferListInOut)
+                    if ctx.isInterleaved {
+                        guard let first = buffers.first, let rawData = first.mData else { return }
+                        let channels = max(1, Int(first.mNumberChannels))
+                        let ptr = rawData.assumingMemoryBound(to: Float.self)
+                        let maxFrames = Int(first.mDataByteSize) / (MemoryLayout<Float>.size * channels)
+                        let safeFrames = min(frames, maxFrames)
+                        for ch in 0..<channels {
+                            ctx.dsp.process(pointer: ptr.advanced(by: ch), count: safeFrames, stride: channels, channelIndex: ch, mode: ctx.mode)
+                        }
+                    } else {
+                        for (ch, buf) in buffers.enumerated() {
+                            guard let rawData = buf.mData else { continue }
+                            let ptr = rawData.assumingMemoryBound(to: Float.self)
+                            let maxFrames = Int(buf.mDataByteSize) / MemoryLayout<Float>.size
+                            let safeFrames = min(frames, maxFrames)
+                            ctx.dsp.process(pointer: ptr, count: safeFrames, stride: 1, channelIndex: ch, mode: ctx.mode)
+                        }
+                    }
+                }
+            )
+            var tap: MTAudioProcessingTap?
+            let status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &tap)
+            guard status == noErr, let createdTap = tap else {
+                Unmanaged<NativeAudioTapContext>.fromOpaque(opaque).release()
+                continue
+            }
+            let inputParams = AVMutableAudioMixInputParameters(track: track)
+            inputParams.audioTapProcessor = createdTap
+            paramsList.append(inputParams)
+        }
+        guard !paramsList.isEmpty else { return nil }
+        let mix = AVMutableAudioMix()
+        mix.inputParameters = paramsList
+        return mix
+    }
     func cancelPendingSeeks() { cancelRebuffer(); isSeeking = false; lifetime.cancelSeek(); player.currentItem?.cancelPendingSeeks() }
     func seek(to time: Double, tolerance: Double, completion: @escaping (Bool, Double) -> Void) {
         guard player.currentItem != nil else { return }
@@ -396,6 +548,8 @@ import UIKit
         rebufferCount = 0; lastResumeBufferedAhead = nil; lastRebufferSeconds = nil; rebufferCooldownUntil = 0; rebufferExhausted = false
         _ = lifetime.begin()
         inspectionTask?.cancel(); inspectionTask = nil; outputTask?.cancel(); outputTask = nil
+        audioConfigTask?.cancel(); audioConfigTask = nil; videoConfigTask?.cancel(); videoConfigTask = nil
+        PlaybackAudioSession.setSpokenAudioOptimized(false)
         if let colorProbe { player.currentItem?.remove(colorProbe) }; colorProbe = nil
         itemObservation = nil; rangesObservation = nil
         player.currentItem?.cancelPendingSeeks(); player.pause(); player.replaceCurrentItem(with: nil)
@@ -404,10 +558,19 @@ import UIKit
     }
     deinit {
         inspectionTask?.cancel(); outputTask?.cancel(); rebufferTask?.cancel()
+        audioConfigTask?.cancel(); videoConfigTask?.cancel()
         if let observer { player.removeTimeObserver(observer) }
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         if let stallObserver { NotificationCenter.default.removeObserver(stallObserver) }
     }
+}
+
+private final class NativeAudioTapContext: @unchecked Sendable {
+    let mode: AudioEnhancementMode
+    var dsp = AudioEnhancementDSP()
+    var isInterleaved = false
+    var isFloat32 = true
+    init(mode: AudioEnhancementMode) { self.mode = mode }
 }
 
 @MainActor enum LocalMediaInspector {

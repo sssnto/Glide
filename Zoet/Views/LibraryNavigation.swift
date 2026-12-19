@@ -66,14 +66,16 @@ struct LibraryFilters: View {
                     let selected = filter == selection
                     Button { selection = filter } label: {
                         Group {
-                        if compact { Text(filter.title) }
-                        else { Label(filter.title, systemImage: filter.symbol) }
-                    }
+                            if compact { Text(filter.title) }
+                            else { Label(filter.title, systemImage: filter.symbol) }
+                        }
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                         .font(.subheadline.weight(.medium))
-                            .foregroundStyle(selected ? ZoetTheme.onAccent : ZoetTheme.text)
-                            .padding(.horizontal, compact ? 10 : 15).padding(.vertical, 8).frame(minWidth: 44)
-                            .background(selected ? ZoetTheme.accent : ZoetTheme.panel, in: Capsule())
-                            .frame(minHeight: 44).contentShape(.rect)
+                        .foregroundStyle(selected ? ZoetTheme.onAccent : ZoetTheme.text)
+                        .padding(.horizontal, compact ? 10 : 15).padding(.vertical, 8).frame(minWidth: 44)
+                        .background(selected ? ZoetTheme.accent : ZoetTheme.panel, in: Capsule())
+                        .frame(minHeight: 44).contentShape(.rect)
                     }
                     .buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
                     .accessibilityIdentifier("library.filter." + filter.rawValue)

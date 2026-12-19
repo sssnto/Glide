@@ -87,11 +87,57 @@ private struct QueueSearch: ViewModifier {
     }
 }
 
+struct PlayerSpecBadgesRow: View {
+    let badges: [MediaSpecBadge]
+    var compact = false
+
+    var body: some View {
+        if !badges.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: compact ? 5 : 6) {
+                    ForEach(badges) { badge in
+                        Text(badge.title)
+                            .font(.system(size: compact ? 9.5 : 10.5, weight: .bold, design: .rounded))
+                            .foregroundStyle(badge.highlighted ? ZoetTheme.champagne : .white.opacity(0.90))
+                            .padding(.horizontal, compact ? 6 : 7.5)
+                            .padding(.vertical, compact ? 2 : 3)
+                            .background {
+                                if badge.highlighted {
+                                    Capsule().fill(
+                                        LinearGradient(
+                                            colors: [ZoetTheme.champagne.opacity(0.26), ZoetTheme.champagne.opacity(0.11)],
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        )
+                                    )
+                                } else {
+                                    Capsule().fill(.ultraThinMaterial)
+                                        .overlay(Capsule().fill(Color.black.opacity(0.28)))
+                                }
+                            }
+                            .overlay {
+                                Capsule().strokeBorder(
+                                    badge.highlighted ? ZoetTheme.champagne.opacity(0.58) : Color.white.opacity(0.20),
+                                    lineWidth: 0.7
+                                )
+                            }
+                    }
+                }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("音画规格，" + badges.map(\.title).joined(separator: "，"))
+            .accessibilityIdentifier("player.specBadges")
+        }
+    }
+}
+
 struct PlayerNowPlaying: View {
     let video: Video
     let episodeDetail: String?
     let next: Video?
     let openQueue: () -> Void
+    var badges: [MediaSpecBadge] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -103,6 +149,7 @@ struct PlayerNowPlaying: View {
             Text(identity.title)
                 .font(.system(.title2, design: .rounded, weight: .bold)).foregroundStyle(.white)
                 .lineLimit(1).accessibilityIdentifier("player.identity.title")
+            PlayerSpecBadgesRow(badges: badges)
             if let next {
                 Button(action: openQueue) {
                     let upcoming = RecommendationMediaIdentity(next)
@@ -170,7 +217,8 @@ struct PlayerLoadingIndicator: View {
                     } else { status }
                 }
                 .padding(4)
-                .background(.black.opacity(0.80), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .zoetCinemaGlassPill()
+                .shadow(color: .black.opacity(0.42), radius: 14, y: 6)
                 .padding(.horizontal, 12)
             } else { Color.clear.frame(width: 1, height: 1) }
         }

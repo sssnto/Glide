@@ -80,7 +80,7 @@ struct FileOperationComposer: View {
                 Button(operation == .move ? "在服务器移动" : "删除到服务器回收目录", role: .destructive) { Task { await submit() } }
             } message: { Text(operation == .move ? "目标：\(destination?.name ?? "")。同名不覆盖，失败项保留原文件。退出 Zoet 后服务器继续处理。" : "原视频会从当前片库移走，仍占用 NAS 空间，不会永久清空。退出 Zoet 后服务器继续处理。") }
             .sheet(item: $receipt, onDismiss: { dismiss() }) { value in
-                NavigationStack { FileActionDetailView(library: library, server: server, initial: value.batch, justSubmitted: true)
+                NavigationStack { FileActionDetailView(library: library, server: server, initial: value.batch, justSubmitted: true, onDismissed: { receipt = nil })
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { receipt = nil } } }
                 }
             }
@@ -159,7 +159,9 @@ struct FileActionHistoryView: View {
     @State private var pending: FileManagementStore.Pending?
     @State private var error: String?
     @State private var busy = false
+    @State private var confirmClearHistory = false
     @Environment(\.scenePhase) private var phase
+    private var clearableBatches: [FileActionBatch] { batches.filter { !$0.active } }
     var body: some View {
         List {
             Section {
@@ -172,19 +174,69 @@ struct FileActionHistoryView: View {
                 Button("核对未确认提交") { Task { await reconcile(pending) } }.disabled(busy)
             } }
             ForEach(batches) { batch in
+                let dismissLabel = batch.attention ? "已处理 · 移除" : "删除记录"
                 NavigationLink { FileActionDetailView(library: library, server: server, initial: batch) } label: { FileActionSummary(batch: batch) }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        if !batch.active {
+                            Button(dismissLabel, role: .destructive) {
+                                dismissBatch(batch)
+                            }
+                        }
+                    }
+                    .contextMenu {
+                        if !batch.active {
+                            Button(dismissLabel, systemImage: batch.attention ? "checkmark.circle" : "trash", role: .destructive) {
+                                dismissBatch(batch)
+                            }
+                        }
+                    }
             }
             if let error { Section { Text(error).font(.footnote).foregroundStyle(ZoetTheme.warning); Button("重试") { Task { await refresh() } } } }
-            if batches.isEmpty && error == nil { ContentUnavailableView("还没有整理任务", systemImage: "folder", description: Text("在原视频列表点“选择”，勾选后移动或删除。")) }
+            if batches.isEmpty && error == nil { ContentUnavailableView("还没有整理任务", systemImage: "folder", description: Text("在原视频列表点“整理”，勾选后移动或删除。")) }
         }.navigationTitle("文件整理任务").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if !clearableBatches.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("清理历史") { confirmClearHistory = true }
+                            .accessibilityIdentifier("files.queue.clear")
+                    }
+                }
+            }
+            .alert("清理全部 \(clearableBatches.count) 条已结束的文件整理记录？", isPresented: $confirmClearHistory) {
+                Button("取消", role: .cancel) {}
+                Button("清理历史记录", role: .destructive) {
+                    let targets = clearableBatches
+                    let ids = Set(targets.map(\.id))
+                    DismissedTasksStore.shared.dismissBatch(
+                        rotations: [],
+                        fileBatches: targets.map { (server, $0) },
+                        completedDownloads: []
+                    )
+                    batches.removeAll { ids.contains($0.id) }
+                    WorkspaceTaskMonitor.shared.feed.removeInMemory(serverID: server.id, fileBatchIDs: ids)
+                }
+            } message: {
+                Text("进行中的任务会保留。此操作仅清理任务记录，不会删除服务器上的视频。")
+            }
             .refreshable { await refresh() }
             .task(id: phase) {
                 guard phase == .active else { return }
                 repeat { await refresh(); do { try await Task.sleep(for: .seconds(batches.contains(where: \.active) ? 3 : 20)) } catch { return } } while !Task.isCancelled
             }
     }
+    private func dismissBatch(_ batch: FileActionBatch) {
+        guard !batch.active else { return }
+        DismissedTasksStore.shared.dismiss(fileBatch: batch, server: server)
+        batches.removeAll { $0.id == batch.id }
+        WorkspaceTaskMonitor.shared.feed.removeInMemory(serverID: server.id, fileBatchIDs: [batch.id])
+    }
     private func refresh() async {
-        do { pending = try library.fileActions.pending(server); batches = try await library.fileActions.list(server); error = nil } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+        do {
+            pending = try library.fileActions.pending(server)
+            let fetched = try await library.fileActions.list(server)
+            batches = fetched.filter { !DismissedTasksStore.shared.isDismissed(fileBatch: $0, server: server) }
+            error = nil
+        } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
     }
     private func reconcile(_ value: FileManagementStore.Pending) async {
         busy = true; defer { busy = false }
@@ -208,6 +260,8 @@ struct FileActionDetailView: View {
     let server: MediaServer
     let initial: FileActionBatch
     var justSubmitted = false
+    var onDismissed: (() -> Void)? = nil
+    @Environment(\.dismiss) private var dismiss
     @State private var updated: FileActionBatch?
     @State private var busy = false
     @State private var error: String?
@@ -225,6 +279,21 @@ struct FileActionDetailView: View {
                 Text("暂停和取消会等待当前文件处理结束，不会中途打断。目标存在同名文件时不会覆盖。").font(.caption).foregroundStyle(.secondary)
                 if batch.refreshPending { Text("文件已处理，媒体索引更新待重试；可在 Jellyfin 刷新对应媒体库。").font(.caption).foregroundStyle(ZoetTheme.warning) }
             }.disabled(busy || batch.items.count != batch.total)
+            if !batch.active {
+                Section {
+                    Button(
+                        batch.needsVerification > 0 || batch.failed > 0 ? "已手动处理 · 移除此任务记录" : "移除此任务记录",
+                        systemImage: "trash",
+                        role: .destructive
+                    ) {
+                        DismissedTasksStore.shared.dismiss(fileBatch: batch, server: server)
+                        WorkspaceTaskMonitor.shared.feed.removeInMemory(serverID: server.id, fileBatchIDs: [batch.id])
+                        onDismissed?()
+                        dismiss()
+                    }
+                    .accessibilityIdentifier("files.batch.dismiss")
+                }.disabled(busy)
+            }
             Section("逐项结果") {
                 if batch.items.count != batch.total { ProgressView("读取逐项结果…") }
                 ForEach(batch.items) { item in

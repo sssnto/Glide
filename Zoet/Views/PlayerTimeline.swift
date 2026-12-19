@@ -7,6 +7,7 @@ struct PlayerTimeline: View {
     let scrub: TimelineScrub
     var onScrubStart: () -> Void
     var onScrubEnd: () -> Void
+    var moments: [Double] = []
     private var deliveryTitle: String {
         guard let resource = playback.resource else { return "连接中" }
         if !playback.frameReady && resource.isTranscoding {
@@ -42,7 +43,7 @@ struct PlayerTimeline: View {
                                 onScrubEnd()
                             }, onScrubCancel: {
                                 if scrub.finish(.bar) != nil { onScrubEnd() }
-                            })
+                            }, moments: moments)
                 .anchorPreference(key: TimelineAnchor.self, value: .bounds) { $0 }
             HStack(spacing: 12) {
                 Text((scrub.target ?? max(0, playback.time - lowerBound)).mediaTime).accessibilityIdentifier("player.elapsed")
@@ -70,6 +71,7 @@ struct BufferedSeekBar: UIViewRepresentable {
     var onScrubEnd: (Double) -> Void
     var onScrubCancel: () -> Void
     var sharedTimeline = false
+    var moments: [Double] = []
     func makeUIView(context: Context) -> BufferedSeekControl {
         let control = BufferedSeekControl()
         if sharedTimeline {
@@ -79,7 +81,7 @@ struct BufferedSeekBar: UIViewRepresentable {
         return control
     }
     func updateUIView(_ view: BufferedSeekControl, context: Context) {
-        view.configure(value: value, duration: duration, ranges: ranges)
+        view.configure(value: value, duration: duration, ranges: ranges, moments: moments)
         view.onStart = onScrubStart
         view.onChange = onScrubChange
         view.onEnd = onScrubEnd
@@ -98,10 +100,17 @@ final class BufferedSeekControl: UIControl {
     private var value: Double = 0
     private var duration: Double = 0
     private var ranges: [BufferedRange] = []
+    private var moments: [Double] = []
     private var scrubbing = false
+    private var expansion: CGFloat = 0
+    private var targetExpansion: CGFloat = 0
+    private var displayLink: CADisplayLink?
+    private var lastSnappedMomentIndex: Int?
+    private let selectionFeedback = UISelectionFeedbackGenerator()
     private var lastSpokenTime: Double?
     private var lastSpokenDuration: Double?
     private var spokenRanges: [BufferedRange] = []
+    deinit { displayLink?.invalidate() }
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
@@ -114,12 +123,14 @@ final class BufferedSeekControl: UIControl {
         accessibilityIdentifier = "player.seekBar"
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-    func configure(value: Double, duration: Double, ranges: [BufferedRange]) {
+    func configure(value: Double, duration: Double, ranges: [BufferedRange], moments: [Double] = []) {
         let newDuration = duration.isFinite ? max(0, duration) : 0
         let newValue = value.isFinite ? max(0, min(value, newDuration)) : 0
-        guard lastSpokenTime == nil || newDuration != self.duration || (!scrubbing && self.value != newValue) || self.ranges != ranges else { return }
+        let newMoments = moments.filter { $0.isFinite && $0 >= 0 && $0 <= newDuration }
+        guard lastSpokenTime == nil || newDuration != self.duration || (!scrubbing && self.value != newValue) || self.ranges != ranges || self.moments != newMoments else { return }
         self.duration = newDuration
         self.ranges = ranges
+        self.moments = newMoments
         isEnabled = self.duration > 0
         if !scrubbing { self.value = newValue }
         updateAccessibility(); setNeedsDisplay()
@@ -142,7 +153,12 @@ final class BufferedSeekControl: UIControl {
     }
     override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
         guard isEnabled else { return false }
-        scrubbing = true; onStart?()
+        scrubbing = true
+        lastSnappedMomentIndex = nil
+        selectionFeedback.prepare()
+        selectionFeedback.selectionChanged()
+        animateExpansion(to: 1)
+        onStart?()
         update(touch)
         return true
     }
@@ -156,18 +172,54 @@ final class BufferedSeekControl: UIControl {
     override func cancelTracking(with event: UIEvent?) {
         guard scrubbing else { return }
         scrubbing = false
+        lastSnappedMomentIndex = nil
+        animateExpansion(to: 0)
         onCancel?()
         setNeedsDisplay()
     }
     private func update(_ touch: UITouch) {
         value = min(1, max(0, (touch.location(in: self).x - 15) / max(1, bounds.width - 30))) * duration
+        checkMomentSnapHaptic()
         onChange?(value)
         updateAccessibility(); setNeedsDisplay()
     }
+    private func checkMomentSnapHaptic() {
+        guard scrubbing, duration > 0, !moments.isEmpty else { return }
+        if let index = moments.firstIndex(where: { abs(($0 - value) / duration) < 0.008 }) {
+            if lastSnappedMomentIndex != index {
+                lastSnappedMomentIndex = index
+                selectionFeedback.selectionChanged()
+            }
+        } else {
+            lastSnappedMomentIndex = nil
+        }
+    }
     private func finishTracking() {
         guard scrubbing else { return }
-        scrubbing = false; onEnd?(value)
+        scrubbing = false
+        lastSnappedMomentIndex = nil
+        animateExpansion(to: 0)
+        onEnd?(value)
         updateAccessibility(); setNeedsDisplay()
+    }
+    private func animateExpansion(to target: CGFloat) {
+        targetExpansion = target
+        if displayLink == nil {
+            let link = CADisplayLink(target: self, selector: #selector(stepExpansion))
+            link.add(to: .main, forMode: .common)
+            displayLink = link
+        }
+    }
+    @objc private func stepExpansion() {
+        let delta = targetExpansion - expansion
+        if abs(delta) < 0.015 {
+            expansion = targetExpansion
+            displayLink?.invalidate()
+            displayLink = nil
+        } else {
+            expansion += delta * 0.28
+        }
+        setNeedsDisplay()
     }
     override func accessibilityIncrement() { adjust(by: 5) }
     override func accessibilityDecrement() { adjust(by: -5) }
@@ -179,23 +231,61 @@ final class BufferedSeekControl: UIControl {
     }
     override func draw(_ rect: CGRect) {
         let width = max(1, bounds.width - 30), y = bounds.midY
-        let track = CGRect(x: 15, y: y - 2, width: width, height: 4)
-        UIColor.white.withAlphaComponent(0.18).setFill()
-        UIBezierPath(roundedRect: track, cornerRadius: 2).fill()
+        let t = expansion
+        let trackHeight: CGFloat = 5 + 4 * t
+        let trackRadius = trackHeight / 2
+        let trackY = y - trackHeight / 2
+
+        let track = CGRect(x: 15, y: trackY, width: width, height: trackHeight)
+        UIColor.white.withAlphaComponent(0.20 + 0.06 * t).setFill()
+        UIBezierPath(roundedRect: track, cornerRadius: trackRadius).fill()
+
         if duration > 0 {
-            UIColor.white.withAlphaComponent(0.5).setFill()
+            UIColor.white.withAlphaComponent(0.45).setFill()
             for range in ranges {
                 let start = min(1, max(0, range.start / duration))
                 let end = min(1, max(start, range.end / duration))
-                let segment = CGRect(x: 15 + width * CGFloat(start), y: y - 2, width: width * CGFloat(end - start), height: 4)
-                UIBezierPath(roundedRect: segment, cornerRadius: 2).fill()
+                let segment = CGRect(x: 15 + width * CGFloat(start), y: trackY, width: width * CGFloat(end - start), height: trackHeight)
+                UIBezierPath(roundedRect: segment, cornerRadius: trackRadius).fill()
             }
             UIColor(ZoetTheme.mint).setFill()
             let fraction = min(1, max(0, value / duration))
-            UIBezierPath(roundedRect: CGRect(x: 15, y: y - 2, width: width * CGFloat(fraction), height: 4), cornerRadius: 2).fill()
+            UIBezierPath(roundedRect: CGRect(x: 15, y: trackY, width: width * CGFloat(fraction), height: trackHeight), cornerRadius: trackRadius).fill()
+
+            if !moments.isEmpty {
+                let champagne = UIColor(ZoetTheme.champagne)
+                let tickW: CGFloat = 3.5 + 1.0 * t
+                let tickH: CGFloat = trackHeight + 4
+                for moment in moments {
+                    let position = min(1, max(0, moment / duration))
+                    let x = 15 + width * CGFloat(position)
+                    champagne.withAlphaComponent(0.36).setFill()
+                    UIBezierPath(ovalIn: CGRect(x: x - (tickW + 3) / 2, y: y - (tickH + 3) / 2, width: tickW + 3, height: tickH + 3)).fill()
+                    champagne.setFill()
+                    UIBezierPath(roundedRect: CGRect(x: x - tickW / 2, y: y - tickH / 2, width: tickW, height: tickH), cornerRadius: tickW / 2).fill()
+                }
+            }
         }
+
         let fraction = duration > 0 ? min(1, max(0, value / duration)) : 0
-        UIColor.white.setFill()
-        UIBezierPath(ovalIn: CGRect(x: 15 + width * CGFloat(fraction) - 10, y: y - 10, width: 20, height: 20)).fill()
+        let thumbCenterX = 15 + width * CGFloat(fraction)
+        let thumbSize: CGFloat = 12 + 10 * t
+
+        if t > 0.02 {
+            let haloSize = thumbSize + 12 * t
+            UIColor(ZoetTheme.mint).withAlphaComponent(0.28 * t).setFill()
+            UIBezierPath(ovalIn: CGRect(x: thumbCenterX - haloSize / 2, y: y - haloSize / 2, width: haloSize, height: haloSize)).fill()
+        }
+
+        if let context = UIGraphicsGetCurrentContext() {
+            context.saveGState()
+            context.setShadow(offset: CGSize(width: 0, height: 1.5), blur: 5, color: UIColor.black.withAlphaComponent(0.45).cgColor)
+            UIColor.white.setFill()
+            UIBezierPath(ovalIn: CGRect(x: thumbCenterX - thumbSize / 2, y: y - thumbSize / 2, width: thumbSize, height: thumbSize)).fill()
+            context.restoreGState()
+        } else {
+            UIColor.white.setFill()
+            UIBezierPath(ovalIn: CGRect(x: thumbCenterX - thumbSize / 2, y: y - thumbSize / 2, width: thumbSize, height: thumbSize)).fill()
+        }
     }
 }

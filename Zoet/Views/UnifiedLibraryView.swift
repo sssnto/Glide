@@ -9,18 +9,22 @@ struct UnifiedLibraryView: View {
     @State private var filter = UnifiedFilter.all
     @State private var excluded = Set<String>()
     @State private var limit = 100
-    private var sources: [MediaServer] { library.servers.filter { $0.kind.isCatalogSource || $0.kind == .local } }
-    private var keys: Set<String> { Set(sources.map(UnifiedSource.binding)).union(["offline"]).union(library.servers.isEmpty ? ["demo"] : []) }
+    private var sources: [MediaServer] { library.visibleServers.filter { $0.kind.isCatalogSource || $0.kind == .local } }
+    private var keys: Set<String> { Set(sources.map(UnifiedSource.binding)).union(["offline"]).union(library.visibleServers.isEmpty ? ["demo"] : []) }
     private var selected: Set<String> { keys.subtracting(excluded) }
     private var requestKey: String {
-        [query, filter.rawValue, selected.sorted().joined(), library.servers.map(UnifiedSource.binding).sorted().joined(),
+        [query, filter.rawValue, selected.sorted().joined(), library.visibleServers.map(UnifiedSource.binding).sorted().joined(),
+         String(PrivacyLockStore.shared.isUnlocked),
          DownloadStore.shared.entries.filter { $0.state == "已完成" }.map(\.filename).joined()].joined(separator: "\n")
     }
     var body: some View {
+        let visibleWorks = session.works.filter { work in
+            !work.variants.allSatisfy { library.isSourceHidden($0.video.sourceID) }
+        }
         List {
-            if library.servers.contains(where: { $0.kind == .smb || $0.kind == .webDAV }) {
+            if library.visibleServers.contains(where: { $0.kind == .smb || $0.kind == .webDAV }) {
                 Section {
-                    ForEach(library.servers.filter { $0.kind == .smb || $0.kind == .webDAV }) { server in
+                    ForEach(library.visibleServers.filter { $0.kind == .smb || $0.kind == .webDAV }) { server in
                         Button {
                             dismiss()
                             if let openDirectory { openDirectory(server) }
@@ -40,39 +44,60 @@ struct UnifiedLibraryView: View {
                 } header: { Text("在网络目录中查找") } footer: {
                     Text("跨来源搜索包括 Jellyfin、Emby、本机和下载内容。点选网络目录后可单独搜索。")
                 }
+                .listRowBackground(ZoetTheme.panel)
             }
             Section {
-                HStack {
+                HStack(spacing: 10) {
                     Menu {
                         Picker("内容类型", selection: $filter) { ForEach(UnifiedFilter.allCases) { Text($0.title).tag($0) } }
-                    } label: { Label(filter.title, systemImage: "line.3.horizontal.decrease").frame(minHeight: 44) }
-                        .accessibilityIdentifier("unified.filter")
-                    Spacer()
+                    } label: {
+                        Label(filter.title, systemImage: "line.3.horizontal.decrease")
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .font(.subheadline.weight(.medium))
+                            .padding(.horizontal, 12).frame(minHeight: 36)
+                            .background(ZoetTheme.elevated, in: Capsule())
+                            .overlay(Capsule().strokeBorder(ZoetTheme.glassBorder, lineWidth: 0.7))
+                            .frame(minHeight: 44)
+                    }
+                    .accessibilityIdentifier("unified.filter")
+                    Spacer(minLength: 4)
                     Menu {
                         Button("选择全部来源") { excluded = [] }
                         Toggle("已下载", isOn: enabled("offline"))
-                        if library.servers.isEmpty { Toggle("原创演示", isOn: enabled("demo")) }
+                        if library.visibleServers.isEmpty { Toggle("原创演示", isOn: enabled("demo")) }
                         ForEach(sources) { server in Toggle(server.name, isOn: enabled(UnifiedSource.binding(server))) }
-                    } label: { Label("来源 · \(selected.count)", systemImage: "externaldrive").frame(minHeight: 44) }
-                        .accessibilityIdentifier("unified.sources")
+                    } label: {
+                        Label("来源 · \(selected.count)", systemImage: "externaldrive")
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .font(.subheadline.weight(.medium))
+                            .padding(.horizontal, 12).frame(minHeight: 36)
+                            .background(ZoetTheme.elevated, in: Capsule())
+                            .overlay(Capsule().strokeBorder(ZoetTheme.glassBorder, lineWidth: 0.7))
+                            .frame(minHeight: 44)
+                    }
+                    .accessibilityIdentifier("unified.sources")
                 }
                 Text("远程结果包含已缓存资料，播放时重新核验版本。已下载内容可断网搜索和播放。")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            if let message = session.message { Section { Text(message).font(.footnote).foregroundStyle(.secondary) } }
+            .listRowBackground(ZoetTheme.panel)
+            if let message = session.message { Section { Text(message).font(.footnote).foregroundStyle(.secondary) }.listRowBackground(ZoetTheme.panel) }
             Section {
-                ForEach(Array(session.works.prefix(limit))) { work in
+                ForEach(Array(visibleWorks.prefix(limit))) { work in
                     NavigationLink { UnifiedWorkView(library: library, work: work) } label: {
                         UnifiedWorkRow(library: library, work: work)
                     }.accessibilityIdentifier("unified.work." + work.id)
                 }
-                if session.works.count > limit { Button("显示更多已找到的作品") { limit += 100 } }
+                if visibleWorks.count > limit { Button("显示更多已找到的作品") { limit += 100 } }
                 if !session.more.isEmpty { Button("读取更多来源结果") { session.loadMore(library: library) }.disabled(!session.searching.isEmpty).accessibilityIdentifier("unified.more") }
-                if session.works.isEmpty && session.searching.isEmpty {
+                if visibleWorks.isEmpty && session.searching.isEmpty {
                     ContentUnavailableView(query.isEmpty ? "搜索你的片库" : "没有匹配的内容", systemImage: "magnifyingglass", description: Text(query.isEmpty ? "输入片名，跨来源查找；本地与已缓存内容也会集中显示。" : "可调整关键词、内容类型或来源。"))
                 }
-            } header: { Text("\(session.works.count) 部作品").accessibilityIdentifier("unified.count") }
-            if !session.searching.isEmpty { ProgressView("正在搜索其他来源…").accessibilityIdentifier("unified.loading") }
+            } header: { Text("\(visibleWorks.count) 部作品").accessibilityIdentifier("unified.count") }
+            .listRowBackground(ZoetTheme.panel)
+            if !session.searching.isEmpty { ProgressView("正在搜索其他来源…").accessibilityIdentifier("unified.loading").listRowBackground(ZoetTheme.panel) }
             if !session.status.isEmpty {
                 Section {
                     DisclosureGroup("来源状态") {
@@ -81,8 +106,12 @@ struct UnifiedLibraryView: View {
                         }
                     }
                 }
+                .listRowBackground(ZoetTheme.panel)
             }
-        }.navigationTitle("统一片库").navigationBarTitleDisplayMode(.inline)
+        }
+        .scrollContentBackground(.hidden)
+        .background(ZoetTheme.background)
+        .navigationTitle("统一片库").navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索片名、节目或文件名")
             .refreshable {
                 session.invalidateLocal()
@@ -105,7 +134,14 @@ private struct UnifiedWorkRow: View {
     let work: UnifiedWork
     var body: some View {
         HStack(spacing: 12) {
-            UnifiedArtwork(library: library, record: work.variants.first).frame(width: 52, height: 78).clipShape(RoundedRectangle(cornerRadius: 7))
+            UnifiedArtwork(library: library, record: work.variants.first)
+                .frame(width: 54, height: 80)
+                .clipShape(.rect(cornerRadius: 10, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(ZoetTheme.glassBorder, lineWidth: 0.7)
+                }
+                .shadow(color: .black.opacity(0.18), radius: 5, y: 2)
             VStack(alignment: .leading, spacing: 5) {
                 Text(work.title).font(.subheadline.weight(.medium)).foregroundStyle(.primary).lineLimit(2)
                 Text([work.year.map(String.init), work.kind == "Movie" ? "电影" : work.kind == "Series" ? "节目" : work.kind == "Episode" ? "单集" : "视频"].compactMap { $0 }.joined(separator: " · "))
@@ -165,7 +201,14 @@ struct UnifiedWorkView: View {
         List {
             Section {
                 HStack(alignment: .top, spacing: 16) {
-                    UnifiedArtwork(library: library, record: selected).frame(width: 80, height: 120).clipShape(RoundedRectangle(cornerRadius: 9))
+                    UnifiedArtwork(library: library, record: selected)
+                        .frame(width: 84, height: 126)
+                        .clipShape(.rect(cornerRadius: 12, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(ZoetTheme.glassBorder, lineWidth: 0.8)
+                        }
+                        .shadow(color: .black.opacity(0.24), radius: 10, y: 4)
                     VStack(alignment: .leading, spacing: 7) {
                         Text(work.title).font(.title3.weight(.semibold))
                         if let year = work.year { Text(String(year)).font(.subheadline).foregroundStyle(.secondary) }
@@ -174,6 +217,7 @@ struct UnifiedWorkView: View {
                 }.padding(.vertical, 5)
                 if let overview = selected?.overview, !overview.isEmpty { Text(overview).font(.subheadline).foregroundStyle(.secondary).lineLimit(6) }
             }
+            .listRowBackground(ZoetTheme.panel)
             Section {
                 ForEach(variants) { variant in
                     Button { selectionID = variant.id } label: {
@@ -183,6 +227,7 @@ struct UnifiedWorkView: View {
                 }
             } header: { Text("播放入口 · \(variants.count)") }
               footer: { if let date = variants.map(\.updatedAt).max() { Text("资料最近更新：" + date.formatted(date: .abbreviated, time: .shortened)) } }
+            .listRowBackground(ZoetTheme.panel)
             Section {
                 Button { start() } label: { UnifiedActionLabel(title: work.kind == "Series" ? "选择季集" : "播放所选版本", symbol: "play.fill") }
                     .buttonStyle(.plain)
@@ -200,7 +245,11 @@ struct UnifiedWorkView: View {
                 }
                 if let error { Text(error).font(.footnote).foregroundStyle(.orange).accessibilityIdentifier("unified.error") }
             }
-        }.navigationTitle("作品").navigationBarTitleDisplayMode(.inline)
+            .listRowBackground(ZoetTheme.panel)
+        }
+        .scrollContentBackground(.hidden)
+        .background(ZoetTheme.background)
+        .navigationTitle("作品").navigationBarTitleDisplayMode(.inline)
             .task {
                 let saved = try? await UnifiedLibraryIndex.shared.preferred(work.id)
                 selectionID = saved ?? UnifiedLibraryGrouping.preferred(in: work, saved: nil)?.id

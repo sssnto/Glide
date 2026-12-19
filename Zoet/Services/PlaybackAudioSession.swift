@@ -5,16 +5,46 @@ import AVFoundation
 enum PlaybackAudioSession {
     private static var owners: Set<UUID> = []
     private static var tail: Task<Void, Never>?
+    private static var spokenAudioOptimized = false
     private nonisolated static let queue = DispatchQueue(label: "cn.sssnto.zoet.audio-session", qos: .userInitiated)
+
+    static var currentOutputPortName: String {
+        let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
+        guard let first = outputs.first else { return "扬声器" }
+        if first.portType == .builtInSpeaker || first.portType == .builtInReceiver {
+            return "扬声器"
+        }
+        let name = first.portName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? "扬声器" : name
+    }
+
+    static var currentOutputLatencyMs: Int {
+        let latency = AVAudioSession.sharedInstance().outputLatency
+        guard latency.isFinite, latency >= 0 else { return 0 }
+        return Int((latency * 1000).rounded())
+    }
+
+    static func setSpokenAudioOptimized(_ enabled: Bool) {
+        guard spokenAudioOptimized != enabled else { return }
+        spokenAudioOptimized = enabled
+        guard !owners.isEmpty else { return }
+        let previous = tail
+        tail = Task {
+            await previous?.value
+            guard !owners.isEmpty else { return }
+            try? await configure(spokenAudio: enabled)
+        }
+    }
 
     static func activate(owner: UUID) async throws {
         try Task.checkCancellation()
         owners.insert(owner)
         let previous = tail
+        let spoken = spokenAudioOptimized
         let operation = Task {
             await previous?.value
             guard owners.contains(owner) else { throw CancellationError() }
-            try await configure()
+            try await configure(spokenAudio: spoken)
             guard owners.contains(owner) else { throw CancellationError() }
             try await setActive(true)
         }
@@ -35,12 +65,12 @@ enum PlaybackAudioSession {
         }
     }
 
-    private nonisolated static func configure() async throws {
+    private nonisolated static func configure(spokenAudio: Bool) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             queue.async {
                 assert(!Thread.isMainThread)
                 do {
-                    try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+                    try AVAudioSession.sharedInstance().setCategory(.playback, mode: spokenAudio ? .spokenAudio : .moviePlayback)
                     continuation.resume()
                 } catch { continuation.resume(throwing: error) }
             }

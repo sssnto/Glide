@@ -50,6 +50,7 @@ struct AdaptiveLibraryRoot: View {
     var library: LibraryStore
     @SceneStorage("glide.selectedSection") private var selectedSection = AppSection.home.rawValue
     @State private var personalPlayback: Video?
+    @State private var personalRequestedMode: PersonalLibraryMode?
     @State private var libraryVisit = UUID()
     @State private var managingSources = false
     @State private var missingLocation = false
@@ -90,12 +91,22 @@ struct AdaptiveLibraryRoot: View {
 #endif
     }
     private var watch: some View {
-        DiscoveryHomeView(library: library) {
-            // Explicitly opening a source resets any previously pushed detail.
-            // A regular tab switch retains its navigation stack.
-            libraryVisit = UUID()
-            selection.wrappedValue = .library
-        }
+        DiscoveryHomeView(
+            library: library,
+            openLibrary: {
+                // Explicitly opening a source resets any previously pushed detail.
+                // A regular tab switch retains its navigation stack.
+                libraryVisit = UUID()
+                selection.wrappedValue = .library
+            },
+            openHistory: {
+                personalRequestedMode = .history
+                selection.wrappedValue = .personal
+            },
+            openOffline: {
+                selection.wrappedValue = .tasks
+            }
+        )
     }
 
     private var browser: some View {
@@ -105,17 +116,24 @@ struct AdaptiveLibraryRoot: View {
             HStack(spacing: 0) {
                 if wide && sidebarVisible {
                     ScrollView {
-                        VStack(alignment: .leading, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 18) {
                             WatchSources(library: library, manage: { managingSources = true }, select: selectSource)
                             WatchPlacesView(library: library, stacked: true, openLibrary: nil) { item in
                                 guard library.beginVisit(item) else { missingLocation = true; return }
                                 libraryVisit = UUID()
                             }
-                        }.padding(12)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 16)
                     }
-                    .frame(width: min(250, geometry.size.width * 0.26))
-                    .background(ZoetTheme.background).accessibilityIdentifier("library.sidebar")
-                    Divider()
+                    .frame(width: min(264, geometry.size.width * 0.27))
+                    .background(ZoetTheme.panel.opacity(0.65))
+                    .overlay(alignment: .trailing) {
+                        Rectangle()
+                            .fill(ZoetTheme.outline.opacity(0.45))
+                            .frame(width: 0.75)
+                    }
+                    .accessibilityIdentifier("library.sidebar")
                 }
                 LibraryView(library: library, compactTabInset: wide ? 0 : tabInset).id(libraryVisit)
                     .environment(\.librarySidebar, wide ? $sidebarVisible : nil)
@@ -139,24 +157,29 @@ struct AdaptiveLibraryRoot: View {
 
     @available(iOS 18, *) private var adaptiveTabs: some View {
         TabView(selection: selection) {
-            Tab("观看", systemImage: "play.rectangle.fill", value: AppSection.home) { watch }
-            Tab("片库", systemImage: "square.stack.fill", value: AppSection.library) { browser }
-            Tab("收藏", systemImage: "heart.fill", value: AppSection.personal) { personal }
-            Tab("任务", systemImage: "arrow.down.circle", value: AppSection.tasks) { WorkspaceTaskRoot(library: library) }
+            Tab(AppSection.home.title, systemImage: AppSection.home.symbol, value: AppSection.home) { watch }
+            Tab(AppSection.library.title, systemImage: AppSection.library.symbol, value: AppSection.library) { browser }
+            Tab(AppSection.personal.title, systemImage: AppSection.personal.symbol, value: AppSection.personal) { personal }
+            Tab(AppSection.tasks.title, systemImage: AppSection.tasks.symbol, value: AppSection.tasks) { OfflineWorkspaceRoot(library: library) }
         }
         // The library already owns a collapsible source column. A second
         // system sidebar would reserve a third of the landscape window.
         .tabViewStyle(.tabBarOnly)
     }
     private var legacyTabs: some View {
-        TabView(selection:selection) {
-            watch.tabItem { Label("观看",systemImage:"play.rectangle.fill") }.tag(AppSection.home)
-            browser.tabItem { Label("片库",systemImage:"square.stack.fill") }.tag(AppSection.library)
-            personal.tabItem { Label("收藏",systemImage:"heart.fill") }.tag(AppSection.personal)
-            WorkspaceTaskRoot(library: library).tabItem { Label("任务",systemImage:"arrow.down.circle") }.tag(AppSection.tasks)
+        TabView(selection: selection) {
+            watch.tabItem { Label(AppSection.home.title, systemImage: AppSection.home.symbol) }.tag(AppSection.home)
+            browser.tabItem { Label(AppSection.library.title, systemImage: AppSection.library.symbol) }.tag(AppSection.library)
+            personal.tabItem { Label(AppSection.personal.title, systemImage: AppSection.personal.symbol) }.tag(AppSection.personal)
+            OfflineWorkspaceRoot(library: library).tabItem { Label(AppSection.tasks.title, systemImage: AppSection.tasks.symbol) }.tag(AppSection.tasks)
         }
     }
     private var personal: some View {
-        PersonalLibraryView(library: library, onPlay: { personalPlayback = $0 }, presentedAsSheet: false)
+        PersonalLibraryView(
+            library: library,
+            onPlay: { personalPlayback = $0 },
+            presentedAsSheet: false,
+            externalMode: $personalRequestedMode
+        )
     }
 }

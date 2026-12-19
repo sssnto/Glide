@@ -1,8 +1,8 @@
 # Zoet 逐影 · 私人媒体，自在观看
 
-Zoet 是 iPhone 与 iPad 上的 SwiftUI 私人媒体播放器，连接本地视频、Jellyfin、Emby、SMB 和 WebDAV，提供系统与兼容播放、统一搜索、离线行程、精彩片段和方向整理。
+Zoet 是 iPhone 与 iPad 上的 SwiftUI 私人媒体播放器，连接本地视频、系统相册、Jellyfin、Emby、SMB、WebDAV 与 STRM 目录树，提供系统与兼容双内核播放、统一搜索、离线行程、精彩片段、方向整理与 iCloud 跨端同步。
 
-**Zoet 3.0.0（构建 23）** 支持双视角同步播放、拖动预览和家庭视频整层播放，重新设计了 iPhone 和 iPad 的片库和播放器。[查看 3.0 更新说明](Docs/Publishing/3.0.0/zh-Hans/release-notes.txt) · [GitHub 发布页](https://github.com/sssnto/Zoet/releases/tag/3.0.0) · [App Store](https://apps.apple.com/app/id6814679647)
+**Zoet 3.4.1（构建 31）** 带来「曜石流光」影院界面与「在看 · 片库 · 珍藏 · 随身」四栏动线，新增双模自适应播放手势、SMB/WebDAV/本地文件源海报墙、音画增强工坊（人声对白增强、深夜防震耳、空间音频、画幅与色彩微调）、系统相册无复制直连、面容 ID 私密空间、iCloud 键值跨设备同步与后台任务历史清理。[查看 3.4.1 送审说明](Docs/Publishing/3.4.1/README.md) · [GitHub 发布页](https://github.com/sssnto/Zoet/releases/tag/3.4.1) · [3.0 更新说明](Docs/Publishing/3.0.0/zh-Hans/release-notes.txt) · [App Store](https://apps.apple.com/app/id6814679647)
 
 拖动进度条或在未放大的画面上横滑，松手后跳到目标位置，保留原来的倍速和暂停状态。预览图取决于视频来源和解码能力。[查看预览图设置](Docs/Testing/Glide-3.0.0-Beta17/README.md)
 

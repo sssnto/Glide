@@ -133,6 +133,7 @@ struct DualAnglePlayer: View {
             Spacer(minLength: 2)
             icon("arrow.left.arrow.right", "交换左右视角", "angles.swap") { swapped.toggle() }
             Button {
+                ZoetHaptics.tap()
                 interaction += 1
                 if !calibrating { session.pause() }
                 calibrating.toggle()
@@ -140,8 +141,10 @@ struct DualAnglePlayer: View {
                 Label(calibrating ? "完成" : "校准", systemImage: calibrating ? "checkmark" : "slider.horizontal.3")
                     .font(.subheadline.weight(.semibold)).lineLimit(1)
                     .padding(.horizontal, 12).frame(height: 36)
-                    .background(.white.opacity(0.12), in: Capsule()).frame(minHeight: 44)
+                    .zoetCinemaGlassPill(prominent: calibrating)
+                    .frame(minHeight: 44)
             }
+            .zoetPressable(scale: 0.96)
             .accessibilityIdentifier("angles.calibrate")
             .disabled(session.timeline == nil || session.failure != nil)
         }
@@ -176,6 +179,7 @@ struct DualAnglePlayer: View {
         let selected = session.audio == lane.camera
         let title = lane === session.a ? pair.a.title : pair.b.title
         return Button {
+            ZoetHaptics.select()
             session.listen(to: lane.camera)
             interaction += 1
         } label: {
@@ -189,10 +193,10 @@ struct DualAnglePlayer: View {
                     .font(.caption).foregroundStyle(selected ? ZoetTheme.mint : .white.opacity(0.7))
             }
             .padding(.leading, 5).padding(.trailing, 10).padding(.vertical, 5)
-            .background(.black.opacity(0.72), in: Capsule())
+            .zoetCinemaGlassPill(prominent: selected)
             .frame(minHeight: 44)
         }
-        .buttonStyle(.plain)
+        .zoetPressable(scale: 0.96)
         .accessibilityLabel("视角 \(lane.camera.rawValue)，\(title)")
         .accessibilityValue(selected ? "正在听此视角" : "静音")
         .accessibilityHint("切换到这个视角的声音")
@@ -210,12 +214,14 @@ struct DualAnglePlayer: View {
                 HStack(spacing: 32) {
                     icon("gobackward.10", "后退 10 秒", "angles.back") { session.seek(to: session.position - 10) }
                     let ended = session.phase == .ended
-                    Button { session.toggle(); interaction += 1 } label: {
+                    Button { ZoetHaptics.tap(); session.toggle(); interaction += 1 } label: {
                         Image(systemName: ended ? "arrow.counterclockwise" : session.wantsPlay ? "pause.fill" : "play.fill")
                             .font(.title3.bold()).foregroundStyle(ZoetTheme.ink)
                             .frame(width: compact ? 48 : 58, height: compact ? 48 : 58)
                             .background(ZoetTheme.mint, in: Circle())
+                            .shadow(color: ZoetTheme.mint.opacity(0.35), radius: 12, y: 4)
                     }
+                    .zoetPressable(scale: 0.92)
                     .accessibilityLabel(ended ? "从头重播" : session.wantsPlay ? "暂停" : "播放")
                     .accessibilityIdentifier("angles.toggle")
                     icon("goforward.10", "快进 10 秒", "angles.forward") { session.seek(to: session.position + 10) }
@@ -245,7 +251,9 @@ struct DualAnglePlayer: View {
                 Text(session.phase == .preparing ? "正在准备两个视角" : session.phase == .buffering ? "正在同步缓冲" : "正在对齐画面")
                     .font(.subheadline.weight(.medium))
             }.padding(.horizontal, 16).frame(minHeight: 46)
-                .background(.black.opacity(0.82), in: Capsule()).allowsHitTesting(false)
+                .zoetCinemaGlassPill()
+                .shadow(color: .black.opacity(0.45), radius: 14, y: 6)
+                .allowsHitTesting(false)
         }
     }
 
@@ -263,7 +271,8 @@ struct DualAnglePlayer: View {
                 }
             }
         }
-        .padding(20).frame(maxWidth: 340).background(Color(white: 0.12), in: .rect(cornerRadius: 22))
+        .padding(20).frame(maxWidth: 340)
+        .zoetGlassCard(radius: 22, elevated: true)
         .padding(.horizontal, 16)
     }
 
@@ -340,7 +349,7 @@ private struct AngleCalibration: View {
             }
         }
         .font(.subheadline)
-        .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 4)
-        .background(Color(white: 0.12).opacity(0.95), in: .rect(cornerRadius: 18))
+        .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 6)
+        .zoetGlassCard(radius: 18, elevated: true)
     }
 }

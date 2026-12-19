@@ -64,21 +64,24 @@ extension ZoetUITests {
         app.launchArguments=["--glide-v2-preview","-appAppearance","system","-controlsDelay","120"]
         app.launch()
         let tabs=app.tabBars.firstMatch
-        XCTAssertTrue(tabs.buttons["观看"].waitForExistence(timeout:20),app.debugDescription)
-        for label in ["观看","片库","收藏","任务"] { XCTAssertTrue(tabs.buttons[label].exists) }
+        XCTAssertTrue(tabs.buttons["在看"].waitForExistence(timeout:20),app.debugDescription)
+        for label in ["在看","片库","珍藏","随身"] { XCTAssertTrue(tabs.buttons[label].exists) }
         XCTAssertFalse(tabs.buttons["More"].exists)
         XCTAssertTrue(app.buttons["workspace.resume.demo-0"].waitForExistence(timeout:10))
         workspaceShot("01 Watching Light",app)
+        tabs.buttons["珍藏"].tap()
+        let mode=app.descendants(matching: .any)["personal.mode"].firstMatch
+        XCTAssertTrue(mode.waitForExistence(timeout:8),app.debugDescription)
+        mode.buttons["历史"].tap()
         let history=app.buttons["personal.video.demo-0"]
-        workspaceOpen(app.buttons["观看历史"],until:history)
-        XCTAssertTrue(history.waitForExistence(timeout:8))
+        XCTAssertTrue(history.waitForExistence(timeout:8),app.debugDescription)
         let historyCanvas=app.otherElements["player.canvas"].firstMatch
         workspaceOpen(history,until:historyCanvas)
         XCTAssertTrue(historyCanvas.waitForExistence(timeout:12),app.debugDescription)
         XCTAssertFalse(app.buttons["上一个视频"].exists)
         XCTAssertFalse(app.buttons["下一个视频"].exists)
         workspaceShot("10 Single Video from History",app)
-        app.buttons["返回观看历史"].tap()
+        app.buttons["返回片库"].tap()
         XCTAssertTrue(app.buttons["workspace.settings"].waitForExistence(timeout:8))
         let video=app.buttons["video.demo-0"]
         workspaceOpen(tabs.buttons["片库"],until:video)
@@ -91,17 +94,16 @@ extension ZoetUITests {
         app.buttons["library.sort"].tap()
         XCTAssertTrue(app.switches["只看收藏"].exists || app.buttons["只看收藏"].exists,app.debugDescription)
         app.tap() // Dismiss the menu before navigating.
-        tabs.buttons["收藏"].tap()
+        tabs.buttons["珍藏"].tap()
+        XCTAssertTrue(mode.waitForExistence(timeout:8),app.debugDescription)
+        mode.buttons["收藏"].tap()
         XCTAssertTrue(app.staticTexts["落日海岸"].waitForExistence(timeout:8),app.debugDescription)
         workspaceShot("03 Collection Light",app)
-        tabs.buttons["任务"].tap()
-        let offline=app.buttons["workspace.offline"]
-        XCTAssertTrue(offline.waitForExistence(timeout:8),app.debugDescription)
+        tabs.buttons["随身"].tap()
+        XCTAssertTrue(app.navigationBars["随身"].waitForExistence(timeout:8),app.debugDescription)
+        XCTAssertTrue(app.buttons["trip.create"].waitForExistence(timeout:8),app.debugDescription)
         workspaceShot("04 Tasks Light",app)
-        offline.tap()
-        XCTAssertTrue(app.navigationBars["随身片库"].waitForExistence(timeout:8))
-        app.navigationBars.buttons.firstMatch.tap()
-        tabs.buttons["观看"].tap()
+        tabs.buttons["在看"].tap()
         app.buttons["workspace.settings"].tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout:8))
         XCTAssertTrue(app.buttons["媒体来源"].exists)
@@ -123,14 +125,20 @@ extension ZoetUITests {
         app.launch()
         XCTAssertTrue(app.buttons["workspace.resume.demo-0"].waitForExistence(timeout: 20))
         XCTAssertFalse(app.buttons["workspace.featured.demo-0"].exists)
-        XCTAssertTrue(app.buttons["workspace.channels"].isHittable)
-        XCTAssertTrue(app.buttons["discovery.time.open"].isHittable)
+        let channels = app.buttons["workspace.channels"]
+        if !channels.isHittable { app.swipeUp() }
+        XCTAssertTrue(channels.waitForExistence(timeout: 5) && channels.isHittable)
+        let timePick = app.buttons["discovery.time.open"]
+        if !timePick.isHittable { app.swipeUp() }
+        XCTAssertTrue(timePick.waitForExistence(timeout: 5) && timePick.isHittable)
         workspaceShot("16 Watch Light", app)
-        workspaceOpen(app.buttons["workspace.links"], until: app.buttons["links.add"])
-        XCTAssertTrue(app.buttons["links.import"].isHittable)
-        app.navigationBars.buttons.firstMatch.tap()
         let layout = app.buttons["library.layout"]
         workspaceOpen(app.tabBars.buttons["片库"], until: layout)
+        openLinks(in: app)
+        XCTAssertTrue(app.buttons["links.import"].isHittable)
+        app.navigationBars.buttons.firstMatch.tap()
+        if app.buttons["完成"].waitForExistence(timeout: 5) { app.buttons["完成"].tap() }
+        XCTAssertTrue(layout.waitForExistence(timeout: 8))
         let initial = layout.label
         layout.tap()
         let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != %@", initial), object: layout)
@@ -152,7 +160,7 @@ extension ZoetUITests {
         let app=XCUIApplication()
         app.launchArguments=["--glide-v2-preview","-appAppearance","dark"]
         app.launch()
-        XCTAssertTrue(app.tabBars.buttons["观看"].waitForExistence(timeout:15))
+        XCTAssertTrue(app.tabBars.buttons["在看"].waitForExistence(timeout:15))
         XCTAssertTrue(app.buttons["workspace.resume.demo-0"].waitForExistence(timeout:10))
         workspaceShot("07 Watching Dark",app)
         workspaceOpen(app.tabBars.buttons["片库"],until:app.buttons["video.demo-0"])
@@ -448,13 +456,17 @@ extension ZoetUITests {
     @MainActor private func openServerTasks(_ app: XCUIApplication) {
         app.launch()
         // The adaptable iPad toolbar exposes its tabs as nested buttons.
-        let tasks = app.buttons.matching(identifier: "任务").firstMatch
-        XCTAssertTrue(tasks.waitForExistence(timeout: 20), app.debugDescription)
+        let offline = app.buttons.matching(identifier: "随身").firstMatch
+        XCTAssertTrue(offline.waitForExistence(timeout: 20), app.debugDescription)
+        offline.tap()
+        let tasks = app.buttons["workspace.tasks.open"].firstMatch
+        XCTAssertTrue(tasks.waitForExistence(timeout: 10), app.debugDescription)
         tasks.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["tasks.scope"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
     }
 
     @MainActor private func openV2Settings(_ app:XCUIApplication) {
-        app.tabBars.buttons["观看"].tap()
+        app.tabBars.buttons["在看"].tap()
         let gear=app.buttons["workspace.settings"]
         XCTAssertTrue(gear.waitForExistence(timeout:8))
         let settings=app.navigationBars["设置"]
@@ -465,10 +477,8 @@ extension ZoetUITests {
         XCTFail("Settings must open after tapping its toolbar action")
     }
     @MainActor private func openV2Offline(_ app:XCUIApplication) {
-        app.tabBars.buttons["任务"].tap()
-        let entry=app.buttons["workspace.offline"]
-        if entry.waitForExistence(timeout:3) { entry.tap() }
-        XCTAssertTrue(app.navigationBars["随身片库"].waitForExistence(timeout:8))
+        app.tabBars.buttons["随身"].tap()
+        XCTAssertTrue(app.navigationBars["随身"].waitForExistence(timeout:8))
     }
     @MainActor private func workspaceOpen(_ trigger:XCUIElement,until destination:XCUIElement) {
         for _ in 0..<3 {
@@ -860,7 +870,9 @@ extension ZoetUITests {
     }
     @MainActor func testDiscoveryChannelCreateAutomaticAdvanceEditAndRestart() throws {
         let app = try discoveryApp()
-        app.buttons["workspace.channels"].tap()
+        let channels = app.buttons["workspace.channels"]
+        if !channels.isHittable { app.swipeUp() }
+        channels.tap()
         app.buttons["discovery.channel.create"].tap()
         let name = app.textFields["discovery.channel.name"]
         XCTAssertTrue(name.waitForExistence(timeout: 5)); name.tap()
@@ -899,12 +911,14 @@ extension ZoetUITests {
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true AND label CONTAINS %@", "3"), object: play)], timeout: 10), .completed)
         app.terminate()
         let reopened = try discoveryApp(reset: false)
-        XCTAssertTrue(reopened.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "discovery.channel.", "下饭频道")).firstMatch.waitForExistence(timeout: 8))
+        XCTAssertTrue(reopened.buttons.matching(NSPredicate(format: "(identifier BEGINSWITH %@ OR identifier BEGINSWITH %@) AND label CONTAINS %@", "watch.channel.", "discovery.channel.", "下饭频道")).firstMatch.waitForExistence(timeout: 8))
     }
     @MainActor func testDiscoveryTimePickPreferencesScopeAndActualPlayback() throws {
         let app = try discoveryApp()
         let home = XCTAttachment(screenshot: app.screenshot()); home.name = "Discovery Home"; home.lifetime = .keepAlways; add(home)
-        app.buttons["discovery.time.open"].tap()
+        let timePick = app.buttons["discovery.time.open"]
+        if !timePick.isHittable { app.swipeUp() }
+        timePick.tap()
         let picks = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "discovery.pick."))
         XCTAssertTrue(picks.firstMatch.waitForExistence(timeout: 15)); XCTAssertEqual(picks.count, 3)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "可在 45 分钟内看完")).firstMatch.exists)
@@ -944,7 +958,10 @@ extension ZoetUITests {
         let app = XCUIApplication()
         app.launchArguments = ["--glide-discovery-fixture", "--glide-discovery-reset", "--glide-jellyfin-fixture", "-controlsDelay", "120"]
         app.launch()
-        XCTAssertTrue(app.buttons["discovery.time.open"].waitForExistence(timeout: 15)); app.buttons["discovery.time.open"].tap()
+        let timePick = app.buttons["discovery.time.open"]
+        XCTAssertTrue(timePick.waitForExistence(timeout: 15))
+        if !timePick.isHittable { app.swipeUp() }
+        timePick.tap()
         app.buttons["discovery.time.scopes"].tap()
         let fixture = app.buttons["Glide Recovery Fixture"]
         XCTAssertTrue(fixture.waitForExistence(timeout: 15))
@@ -1015,7 +1032,10 @@ final class ZoetUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--glide-discovery-fixture", "--glide-discovery-reset", "--glide-recommendation-fixture", "-selectedServer", "00000000-0000-0000-0000-000000000000"]
         app.launch()
-        XCTAssertTrue(app.buttons["discovery.time.open"].waitForExistence(timeout: 20)); app.buttons["discovery.time.open"].tap()
+        let timePick = app.buttons["discovery.time.open"]
+        XCTAssertTrue(timePick.waitForExistence(timeout: 20))
+        if !timePick.isHittable { app.swipeUp() }
+        timePick.tap()
         let picks = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "discovery.pick."))
         XCTAssertTrue(picks.firstMatch.waitForExistence(timeout: 20))
         app.swipeUp()
@@ -1315,9 +1335,10 @@ final class ZoetUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--glide-link-fixture"]
         app.launch()
-        XCTAssertTrue(app.tabBars.buttons["收藏"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.tabBars.buttons["珍藏"].waitForExistence(timeout: 15))
         openLinks(in: app)
-        app.buttons["完成"].tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        if app.buttons["完成"].waitForExistence(timeout: 5) { app.buttons["完成"].tap() }
         revealLibraryAction("pins.open", in: app); app.buttons["pins.open"].tap()
         XCTAssertTrue(app.navigationBars["固定目录"].waitForExistence(timeout: 5))
         app.buttons["完成"].tap()
@@ -1352,8 +1373,8 @@ final class ZoetUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["settings.screen"].firstMatch.waitForExistence(timeout: 8)); capture("02-Settings")
         app.swipeUp(); capture("03-Settings-Footer")
         app.buttons["完成"].tap(); openV2Offline(app); capture("04-Downloads")
-        let personalTab = app.tabBars.buttons["收藏"]
-        personalTab.tap();app.segmentedControls["personal.mode"].buttons["继续观看"].tap(); capture("05-Continue")
+        let personalTab = app.tabBars.buttons["珍藏"]
+        personalTab.tap();app.descendants(matching: .any)["personal.mode"].firstMatch.buttons["历史"].tap(); capture("05-Continue")
         let recent = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'personal.video.'")).firstMatch
         if recent.waitForExistence(timeout: 8) {
             recent.tap()
@@ -1919,11 +1940,21 @@ final class ZoetUITests: XCTestCase {
         XCTAssertTrue(app.buttons["detail.play"].waitForExistence(timeout: 10))
     }
     @MainActor private func openLinks(in app: XCUIApplication) {
-        revealLibraryAction("links.open", in: app)
-        XCTAssertTrue(app.buttons["links.open"].waitForExistence(timeout: 10))
+        let sources = app.buttons["sources.open"].firstMatch
+        if !sources.waitForExistence(timeout: 3) {
+            revealLibraryAction("sources.open", in: app)
+        }
+        XCTAssertTrue(sources.waitForExistence(timeout: 10))
+        let links = app.buttons["sources.links"].firstMatch
         for _ in 0..<3 {
-            app.buttons["links.open"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.2)
-            if app.buttons["links.add"].waitForExistence(timeout: 3) { return }
+            if links.exists { break }
+            sources.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.2)
+            if links.waitForExistence(timeout: 4) { break }
+        }
+        XCTAssertTrue(links.waitForExistence(timeout: 10), app.debugDescription)
+        for _ in 0..<3 {
+            links.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.2)
+            if app.buttons["links.add"].waitForExistence(timeout: 4) { return }
         }
         XCTFail("Link library did not open")
     }
@@ -2429,8 +2460,8 @@ final class ZoetUITests: XCTestCase {
         XCTAssertTrue(app.buttons["directory.back"].waitForExistence(timeout: 10), "Restart restores the authorized descendant")
         XCTAssertTrue(childVideo.waitForExistence(timeout: 10))
         if UIDevice.current.userInterfaceIdiom == .pad { app.staticTexts["收藏与继续观看"].firstMatch.tap() }
-        else { app.tabBars.buttons["收藏"].tap(); app.segmentedControls["personal.mode"].buttons["继续观看"].tap() }
-        app.segmentedControls["personal.mode"].buttons["收藏视频"].tap()
+        else { app.tabBars.buttons["珍藏"].tap(); app.descendants(matching: .any)["personal.mode"].firstMatch.buttons["历史"].tap() }
+        app.descendants(matching: .any)["personal.mode"].firstMatch.buttons["收藏"].tap()
         let favorite = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND identifier ENDSWITH %@", "personal.video.", ":local:子目录/第二片段.mp4")).firstMatch
         XCTAssertTrue(favorite.waitForExistence(timeout: 10)); favorite.tap()
         let canvas = app.otherElements["player.canvas"]
@@ -3825,7 +3856,7 @@ final class ZoetUITests: XCTestCase {
         XCTAssertTrue(canvas.label.contains("Episode Ten"), "Locking disables episode swipes")
         app.buttons["解锁触控"].press(forDuration: 0.15)
         open(app.buttons["返回片库"], until: app.buttons["detail.play"])
-        app.tabBars.buttons["收藏"].tap(); app.segmentedControls["personal.mode"].buttons["继续观看"].tap()
+        app.tabBars.buttons["珍藏"].tap(); app.descendants(matching: .any)["personal.mode"].firstMatch.buttons["历史"].tap()
         let showRows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "personal.video.", fixtureName))
         XCTAssertTrue(showRows.firstMatch.waitForExistence(timeout: 8)); XCTAssertEqual(showRows.count, 1, "Episode history is one series entry")
         XCTAssertTrue(showRows.firstMatch.label.contains("Fixture Show"))
@@ -3988,15 +4019,15 @@ final class ZoetUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [seekCompleted], timeout: 8), .completed, "Native Jellyfin playback must react to slider seeking")
         app.buttons["播放设置"].tap(); app.buttons["收藏视频"].tap()
         app.buttons["返回片库"].tap()
-        app.tabBars.buttons["收藏"].tap(); app.segmentedControls["personal.mode"].buttons["继续观看"].tap()
+        app.tabBars.buttons["珍藏"].tap(); app.descendants(matching: .any)["personal.mode"].firstMatch.buttons["历史"].tap()
         let history = app.buttons["personal.video.demo2"]
         XCTAssertFalse(history.exists, "Browsing playback must not create a history entry")
-        app.segmentedControls.buttons["收藏视频"].tap()
+        app.segmentedControls.buttons["收藏"].tap()
         XCTAssertTrue(history.waitForExistence(timeout: 5))
         app.tabBars.buttons["片库"].tap()
         app.terminate(); app.launch()
-        app.tabBars.buttons["收藏"].tap(); app.segmentedControls["personal.mode"].buttons["继续观看"].tap()
-        app.segmentedControls.buttons["收藏视频"].tap()
+        app.tabBars.buttons["珍藏"].tap(); app.descendants(matching: .any)["personal.mode"].firstMatch.buttons["历史"].tap()
+        app.segmentedControls.buttons["收藏"].tap()
         XCTAssertTrue(history.waitForExistence(timeout: 5), "Favorite survives app relaunch")
         history.tap()
         XCTAssertTrue(canvas.waitForExistence(timeout: 10))
@@ -4010,9 +4041,9 @@ final class ZoetUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [removed], timeout: 5), .completed)
         app.tabBars.buttons["片库"].tap()
         app.terminate(); app.launch()
-        app.tabBars.buttons["收藏"].tap(); app.segmentedControls["personal.mode"].buttons["继续观看"].tap()
+        app.tabBars.buttons["珍藏"].tap(); app.descendants(matching: .any)["personal.mode"].firstMatch.buttons["历史"].tap()
         XCTAssertFalse(history.exists)
-        app.segmentedControls.buttons["收藏视频"].tap(); XCTAssertFalse(history.exists)
+        app.segmentedControls.buttons["收藏"].tap(); XCTAssertFalse(history.exists)
         app.tabBars.buttons["片库"].tap()
         app.buttons["sources.open"].tap()
         let fixture = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "source.", fixtureName)).firstMatch
@@ -4221,8 +4252,8 @@ final class ZoetUITests: XCTestCase {
         app.buttons["返回片库"].tap()
         XCTAssertTrue(app.buttons["detail.play"].waitForExistence(timeout: 5))
         destination(phone: "我的", tablet: "收藏与继续观看")
-        let mode = app.segmentedControls["personal.mode"]
-        XCTAssertTrue(mode.waitForExistence(timeout: 5)); mode.buttons["收藏视频"].tap()
+        let mode = app.descendants(matching: .any)["personal.mode"].firstMatch
+        XCTAssertTrue(mode.waitForExistence(timeout: 5)); mode.buttons["收藏"].tap()
         XCTAssertTrue(app.buttons["personal.video.demo0"].waitForExistence(timeout: 5)); capture("10 Personal")
         destination(phone: "离线", tablet: "离线下载")
         XCTAssertTrue(app.staticTexts["downloads.storage"].waitForExistence(timeout: 5)); capture("11 Downloads")
@@ -4531,8 +4562,8 @@ extension ZoetUITests {
         app.terminate()
         app.launchArguments = ["--glide-map-fixture", "-controlsDelay", "120", "-localPlaybackEngine", "avPlayer"]
         app.launch()
-        XCTAssertTrue(app.tabBars.buttons["收藏"].waitForExistence(timeout: 10)); app.tabBars.buttons["收藏"].tap(); app.segmentedControls["personal.mode"].buttons["继续观看"].tap()
-        app.buttons["personal.moments"].tap()
+        XCTAssertTrue(app.tabBars.buttons["珍藏"].waitForExistence(timeout: 10)); app.tabBars.buttons["珍藏"].tap()
+        app.descendants(matching: .any)["personal.mode"].firstMatch.buttons["时刻"].tap()
         let item = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "moments.item.")).firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 8)); XCTAssertTrue(item.label.contains("生日时刻"))
         item.swipeLeft(); app.buttons["重命名"].tap()
@@ -4603,8 +4634,8 @@ extension ZoetUITests {
         app.buttons["moment.save"].tap()
         app.terminate(); app.launchArguments = ["--glide-map-fixture", "-controlsDelay", "120"]
         app.launch()
-        XCTAssertTrue(app.tabBars.buttons["收藏"].waitForExistence(timeout: 10)); app.tabBars.buttons["收藏"].tap(); app.segmentedControls["personal.mode"].buttons["继续观看"].tap()
-        app.buttons["personal.moments"].tap()
+        XCTAssertTrue(app.tabBars.buttons["珍藏"].waitForExistence(timeout: 10)); app.tabBars.buttons["珍藏"].tap()
+        app.descendants(matching: .any)["personal.mode"].firstMatch.buttons["时刻"].tap()
         let saved = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "moments.item.", "服务器时刻")).firstMatch
         XCTAssertTrue(saved.waitForExistence(timeout: 10)); saved.tap(); waitForMapPlayer(app)
         XCTAssertFalse(app.staticTexts["player.error"].exists)
@@ -4996,7 +5027,7 @@ extension ZoetUITests {
         XCTAssertTrue(app.buttons["上一个视频"].exists)
         XCTAssertTrue(app.buttons["下一个视频"].exists)
         workspaceShot("Watch playing second", app)
-        let back = app.buttons["返回观看"]
+        let back = app.buttons["返回在看"]
         XCTAssertTrue(back.waitForExistence(timeout: 5))
         back.tap()
         XCTAssertTrue(resume.waitForExistence(timeout: 10))
@@ -5022,7 +5053,7 @@ extension ZoetUITests {
         app.terminate()
         app.launch()
         XCTAssertTrue(root.waitForExistence(timeout: 12))
-        app.buttons.matching(identifier: "观看").firstMatch.tap()
+        app.buttons.matching(identifier: "在看").firstMatch.tap()
         let place = app.buttons["watch.recent.Fixture Library"].firstMatch
         XCTAssertTrue(place.waitForExistence(timeout: 8))
         if !place.isHittable { app.swipeUp() }
@@ -5122,8 +5153,8 @@ extension ZoetUITests {
         XCTAssertFalse(app.buttons["下一个视频"].firstMatch.isEnabled)
         app.buttons["上一个视频"].firstMatch.tap()
         waitForDemo(1, opens: 3, in: app)
-        XCTAssertTrue(app.buttons["返回观看"].firstMatch.isHittable)
-        app.buttons["返回观看"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["返回在看"].firstMatch.isHittable)
+        app.buttons["返回在看"].firstMatch.tap()
         XCTAssertTrue(app.buttons["workspace.resume.demo-0"].waitForExistence(timeout: 8))
     }
 
@@ -5292,7 +5323,7 @@ extension ZoetUITests {
         clipWaitLabel(canvas, contains: "已显示画面", seconds: 18)
         XCTAssertTrue(canvas.label.contains("落日海岸"))
         XCTAssertTrue(app.buttons["上一个视频"].exists && app.buttons["下一个视频"].exists)
-        app.buttons["返回观看"].tap()
+        app.buttons["返回在看"].tap()
         XCTAssertTrue(app.buttons["watch.favorite"].waitForExistence(timeout: 7))
     }
 

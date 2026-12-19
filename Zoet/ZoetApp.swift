@@ -1,4 +1,23 @@
+import AppIntents
+import Observation
 import SwiftUI
+
+@MainActor
+@Observable
+final class DeepLinkRouter {
+    static let shared = DeepLinkRouter()
+    var pendingLink: ZoetDeepLink?
+
+    func open(_ link: ZoetDeepLink) {
+        pendingLink = link
+    }
+
+    func consume() -> ZoetDeepLink? {
+        let link = pendingLink
+        pendingLink = nil
+        return link
+    }
+}
 
 @main
 struct ZoetApp: App {
@@ -6,13 +25,67 @@ struct ZoetApp: App {
     @State private var library = LibraryStore()
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("appAppearance") private var appearance = ZoetAppearance.system.rawValue
+    @AppStorage("privacyBackgroundBlur") private var privacyBackgroundBlur = true
+    @AppStorage("privacyAutoLockOnBackground") private var privacyAutoLock = true
+
+    init() {
+        Self.configureNavigationBarAppearance()
+    }
+
+    private static func configureNavigationBarAppearance() {
+        let scrollEdge = UINavigationBarAppearance()
+        scrollEdge.configureWithTransparentBackground()
+        scrollEdge.backgroundColor = .clear
+        scrollEdge.shadowColor = .clear
+
+        let scrolled = UINavigationBarAppearance()
+        scrolled.configureWithTransparentBackground()
+        scrolled.backgroundEffect = UIBlurEffect(style: .systemThinMaterial)
+        scrolled.backgroundColor = UIColor { traits in
+            if traits.userInterfaceStyle == .dark {
+                return UIColor(red: 0.027, green: 0.035, blue: 0.055, alpha: 0.90)
+            }
+            return UIColor(red: 0.957, green: 0.961, blue: 0.973, alpha: 0.90)
+        }
+        scrolled.shadowColor = UIColor.separator.withAlphaComponent(0.12)
+
+        let appearance = UINavigationBar.appearance()
+        appearance.scrollEdgeAppearance = scrollEdge
+        appearance.compactScrollEdgeAppearance = scrollEdge
+        appearance.standardAppearance = scrolled
+        appearance.compactAppearance = scrolled
+    }
+    private var shouldShowPrivacyShield: Bool {
+        guard scenePhase != .active && privacyBackgroundBlur else { return false }
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains(where: { $0.hasPrefix("--glide-") }) { return false }
+        #endif
+        return library.hasPrivacyLockedSources || UserDefaults.standard.bool(forKey: "privacyBackgroundBlurAlways")
+    }
     var body: some Scene {
         WindowGroup {
-            root
+            ZoetDeepLinkHost(library: library) {
+                root
+            }
                 .environment(\.webDAVArtworkRevision,library.artworkRevision)
                 .environment(\.rotationQueue,library.rotationQueue)
                 .preferredColorScheme((ZoetAppearance(rawValue: appearance) ?? .system).colorScheme)
                 .tint(ZoetTheme.accent)
+                .overlay {
+                    if shouldShowPrivacyShield {
+                        ZStack {
+                            Rectangle().fill(.ultraThinMaterial).ignoresSafeArea()
+                            VStack(spacing: 12) {
+                                ZoetWordmark()
+                                Text("已开启隐私保护")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .transition(.opacity)
+                        .accessibilityIdentifier("privacy.shield")
+                    }
+                }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
                     library.releaseBrowsingCaches()
                     Task {
@@ -20,8 +93,19 @@ struct ZoetApp: App {
                         await MediaCache.shared.discardMemory()
                     }
                 }
+                .task {
+                    CloudSyncService.shared.startObserving(library: library)
+                }
                 .onChange(of: scenePhase) { _, phase in
+                    if phase == .active {
+                        Task { await CloudSyncService.shared.syncNow(library: library) }
+                        return
+                    }
                     guard phase == .background else { return }
+                    if privacyAutoLock && library.hasPrivacyLockedSources && PrivacyLockStore.shared.isUnlocked {
+                        PrivacyLockStore.shared.lock()
+                        library.enforcePrivacyLock()
+                    }
                     let task = UIApplication.shared.beginBackgroundTask(withName: "Zoet.Progress")
                     Task { @MainActor in
                         await library.flushProgress()
@@ -138,6 +222,242 @@ struct ZoetApp: App {
 #else
         AdaptiveLibraryRoot(library: library)
 #endif
+    }
+}
+
+private struct DeepLinkPlayback: Identifiable {
+    let id = UUID()
+    let queue: PlaybackQueue
+    let scopeName: String
+    let cinematic: Bool
+    let resumeAt: Double?
+    let channelMode: Bool
+    let channelID: UUID?
+}
+
+private struct ZoetDeepLinkHost<Content: View>: View {
+    let library: LibraryStore
+    @ViewBuilder let content: () -> Content
+    @SceneStorage("glide.selectedSection") private var selectedSection = AppSection.home.rawValue
+    @State private var router = DeepLinkRouter.shared
+    @State private var playback: DeepLinkPlayback?
+    @State private var alertMessage: String?
+
+    var body: some View {
+        content()
+            .onOpenURL { url in
+                if let link = ZoetDeepLink.parse(url) {
+                    router.open(link)
+                }
+            }
+            .task {
+                if let link = router.consume() {
+                    await handle(link)
+                }
+            }
+            .onChange(of: router.pendingLink) { _, next in
+                guard next != nil, let link = router.consume() else { return }
+                Task { await handle(link) }
+            }
+            .fullScreenCover(item: $playback) { item in
+                PlayerView(
+                    library: library,
+                    queue: item.queue,
+                    scopeName: item.scopeName,
+                    cinematic: item.cinematic,
+                    initialResumeAt: item.resumeAt,
+                    channelMode: item.channelMode,
+                    onFirstFrame: item.channelID.map { id in
+                        { video in DiscoveryStore.shared.recordStart(channelID: id, videoID: video.id) }
+                    },
+                    returnLabel: "返回"
+                )
+            }
+            .alert("无法执行快捷操作", isPresented: Binding(get: { alertMessage != nil }, set: { if !$0 { alertMessage = nil } })) {
+                Button("知道了") { alertMessage = nil }
+            } message: {
+                Text(alertMessage ?? "")
+            }
+    }
+
+    @MainActor
+    private func handle(_ link: ZoetDeepLink) async {
+        switch link {
+        case .tab(let section):
+            selectedSection = section.primaryDestination.rawValue
+
+        case .play(let url, let title):
+            let store = StreamLinkStore.shared
+            let existing = store.links.first { item in
+                (try? store.payload(item.id).url) == url
+            }
+            let saved: SavedStreamLink
+            if let existing {
+                saved = existing
+            } else {
+                let fallbackName = url.deletingPathExtension().lastPathComponent
+                let displayName = title?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+                    ?? (fallbackName.isEmpty || fallbackName == "/" ? (url.host ?? "外部视频链接") : fallbackName)
+                do {
+                    saved = try store.save(name: displayName, payload: StreamLinkPayload(url: url, headers: [:]))
+                } catch {
+                    alertMessage = error.localizedDescription
+                    return
+                }
+            }
+            let video = saved.video
+            let pos = library.resumePosition(video)
+            let resume = WatchProgress.canResume(position: pos, duration: video.duration) ? pos : nil
+            playback = DeepLinkPlayback(
+                queue: PlaybackQueue(videos: [video], mode: .sequential, startID: video.id),
+                scopeName: saved.name,
+                cinematic: true,
+                resumeAt: resume,
+                channelMode: false,
+                channelID: nil
+            )
+
+        case .resume:
+            let recentPersonal = library.personalVideos.values
+                .filter { !library.isSourceHidden($0.video.sourceID) }
+                .sorted { ($0.lastPlayedAt ?? .distantPast) > ($1.lastPlayedAt ?? .distantPast) }
+                .first?.video
+            let candidate: Video? = library.continueWatching.first?.video ?? recentPersonal ?? library.videos.first
+            guard let video = candidate else {
+                alertMessage = "暂时没有可继续观看的视频。"
+                return
+            }
+            let lineup = library.lineup(for: video)
+            let videos = lineup.videos.isEmpty ? [video] : lineup.videos
+            let pos = library.resumePosition(video)
+            let resume = WatchProgress.canResume(position: pos, duration: video.duration) ? pos : nil
+            playback = DeepLinkPlayback(
+                queue: PlaybackQueue(videos: videos, mode: .sequential, startID: video.id),
+                scopeName: video.seriesTitle ?? "继续观看",
+                cinematic: ["Movie", "Episode"].contains(video.mediaType ?? ""),
+                resumeAt: resume,
+                channelMode: false,
+                channelID: nil
+            )
+
+        case .channel(let requestedName):
+            let channels = DiscoveryStore.shared.channels.filter { channel in
+                channel.scopes.isEmpty || !channel.scopes.allSatisfy { library.isSourceHidden($0.sourceID) }
+            }
+            let target: PrivateChannel?
+            if let requestedName, !requestedName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                let query = requestedName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                target = channels.first { $0.name.lowercased() == query }
+                    ?? channels.first { $0.name.lowercased().contains(query) }
+            } else {
+                target = channels.first
+            }
+            guard let channel = target else {
+                alertMessage = requestedName == nil ? "你还没有创建私人频道。" : "未找到名为“\(requestedName!)”的私人频道。"
+                return
+            }
+            do {
+                let batches = try await DiscoveryResolver.batches(channel.scopes, library: library) { _ in }
+                let queueVideos = ChannelPlanner.queue(batches, channel: channel, positions: [:])
+                guard !queueVideos.isEmpty else {
+                    alertMessage = "频道“\(channel.name)”当前没有可播放内容。"
+                    return
+                }
+                playback = DeepLinkPlayback(
+                    queue: PlaybackQueue(videos: queueVideos, mode: .sequential, startID: queueVideos.first?.id),
+                    scopeName: channel.name,
+                    cinematic: false,
+                    resumeAt: nil,
+                    channelMode: true,
+                    channelID: channel.id
+                )
+            } catch {
+                alertMessage = "准备频道失败：" + error.localizedDescription
+            }
+        }
+    }
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
+}
+
+// MARK: - Apple Shortcuts (AppIntents)
+
+struct ZoetResumePlaybackIntent: AppIntent {
+    static let title: LocalizedStringResource = "继续观看上次影片"
+    static let description = IntentDescription("打开 Zoet 并立即续播最近观看的影片。")
+    static let openAppWhenRun: Bool = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        DeepLinkRouter.shared.open(.resume)
+        return .result()
+    }
+}
+
+struct ZoetPlayURLIntent: AppIntent {
+    static let title: LocalizedStringResource = "用 Zoet 播放视频直链"
+    static let description = IntentDescription("使用 Zoet 直接播放指定的 HTTP/HTTPS 视频链接。")
+    static let openAppWhenRun: Bool = true
+
+    @Parameter(title: "视频链接")
+    var url: URL
+
+    @Parameter(title: "片名（可选）")
+    var videoTitle: String?
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        let parsed = try StreamLinkPayload.parse(url.absoluteString)
+        DeepLinkRouter.shared.open(.play(url: parsed.url, title: videoTitle))
+        return .result()
+    }
+}
+
+struct ZoetStartChannelIntent: AppIntent {
+    static let title: LocalizedStringResource = "开启 Zoet 私人频道"
+    static let description = IntentDescription("打开 Zoet 并直接播放指定的私人频道。")
+    static let openAppWhenRun: Bool = true
+
+    @Parameter(title: "频道名称（可选）")
+    var channelName: String?
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        DeepLinkRouter.shared.open(.channel(name: channelName))
+        return .result()
+    }
+}
+
+struct ZoetShortcutsProvider: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(
+            intent: ZoetResumePlaybackIntent(),
+            phrases: [
+                "用 \(.applicationName) 继续观看",
+                "在 \(.applicationName) 继续看上次影片"
+            ],
+            shortTitle: "继续观看",
+            systemImageName: "play.fill"
+        )
+        AppShortcut(
+            intent: ZoetPlayURLIntent(),
+            phrases: [
+                "用 \(.applicationName) 播放视频链接"
+            ],
+            shortTitle: "播放视频直链",
+            systemImageName: "link"
+        )
+        AppShortcut(
+            intent: ZoetStartChannelIntent(),
+            phrases: [
+                "开启 \(.applicationName) 私人频道",
+                "打开 \(.applicationName) 频道"
+            ],
+            shortTitle: "开启私人频道",
+            systemImageName: "tv"
+        )
     }
 }
 

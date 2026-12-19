@@ -127,6 +127,9 @@ import UIKit
     private var subtitleSettlingUntil: TimeInterval = 0
     private var subtitleNeedsApplication = false
     private var isSeeking = false
+    private var audioEnhancement: AudioEnhancementMode = .standard
+    private var audioDelaySeconds: Double = 0
+    private var pictureAdjustment: PictureAdjustment = .identity
 #if DEBUG
     private(set) var qaSeekSamples: [[String: Any]] = []
 #endif
@@ -219,6 +222,8 @@ import UIKit
         player.media = media
         self.player = player
         if options.muted { player.audio?.volume = 0 }
+        applyCurrentAudioSettings()
+        if !pictureAdjustment.isIdentity { applyCurrentPictureAdjustment() }
         if resource.smb != nil || webDAV { headerRead = true }
         else { inspectionTask = Task { [weak self] in
             let hint = await Task.detached(priority: .utility) {
@@ -273,6 +278,8 @@ import UIKit
         }
         if !wasReady, prepared || player.state == .playing || player.state == .paused {
             wasReady = true
+            applyCurrentAudioSettings()
+            if !pictureAdjustment.isIdentity { applyCurrentPictureAdjustment() }
             // start-paused preserves the initial intent while metadata becomes available.
             onEvent?(.ready)
         }
@@ -412,6 +419,59 @@ import UIKit
         subtitleSettlingUntil = ProcessInfo.processInfo.systemUptime + 0.25
     }
     func setForwardBuffer(_ seconds: Double) { }
+    func applyAudioSettings(enhancement: AudioEnhancementMode, delaySeconds: Double) {
+        audioEnhancement = enhancement
+        audioDelaySeconds = delaySeconds.isFinite ? min(2.0, max(-2.0, delaySeconds)) : 0
+        applyCurrentAudioSettings()
+    }
+    func applyPictureAdjustment(_ adjustment: PictureAdjustment) {
+        pictureAdjustment = adjustment.clamped
+        applyCurrentPictureAdjustment()
+    }
+    private func applyCurrentAudioSettings() {
+        guard let player else { return }
+        player.currentAudioPlaybackDelay = Int((audioDelaySeconds * 1_000_000).rounded())
+        switch audioEnhancement {
+        case .standard:
+            player.equalizer = nil
+        case .dialogueBoost:
+            let eq = VLCAudioEqualizer()
+            eq.preAmplification = 0
+            for band in eq.bands {
+                let freq = band.frequency
+                if freq > 0 && freq <= 120 { band.amplification = -5.0 }
+                else if freq >= 500 && freq <= 4000 { band.amplification = 5.5 }
+                else if freq >= 250 && freq < 500 { band.amplification = 2.0 }
+                else { band.amplification = 0 }
+            }
+            player.equalizer = eq
+        case .lateNight:
+            let eq = VLCAudioEqualizer()
+            eq.preAmplification = -4.0
+            for band in eq.bands {
+                let freq = band.frequency
+                if freq > 0 && freq <= 180 { band.amplification = -7.0 }
+                else if freq >= 500 && freq <= 3500 { band.amplification = 5.0 }
+                else if freq >= 8000 { band.amplification = -2.0 }
+                else { band.amplification = 0 }
+            }
+            player.equalizer = eq
+        }
+    }
+    private func applyCurrentPictureAdjustment() {
+        guard let player else { return }
+        let filter = player.adjustFilter
+        // HDR passthrough redline: keep adjustFilter disabled when adjustment is identity.
+        if pictureAdjustment.isIdentity {
+            _ = filter.resetParametersIfNeeded()
+            filter.isEnabled = false
+            return
+        }
+        filter.isEnabled = true
+        filter.brightness.value = NSNumber(value: Float(max(0, min(2, 1.0 + pictureAdjustment.brightness))))
+        filter.contrast.value = NSNumber(value: Float(max(0, min(2, pictureAdjustment.contrast))))
+        filter.saturation.value = NSNumber(value: Float(max(0, min(3, pictureAdjustment.saturation))))
+    }
     func selectTrack(_ id: String?, kind: PlaybackTrack.Kind) {
         guard let player else { return }
         if id == nil, kind == .subtitle { selectSubtitle(-1); return }

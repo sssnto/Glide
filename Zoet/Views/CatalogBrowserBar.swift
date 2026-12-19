@@ -31,27 +31,43 @@ struct CatalogBrowserBar: View {
                     .accessibilityLabel("媒体库").accessibilityIdentifier("catalog.back")
                     LibrarySidebarButton()
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(title).font(.headline).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                        Text(title).font(.headline).lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                             .foregroundStyle(ZoetTheme.text).accessibilityAddTraits(.isHeader)
-                        Text(selection.active ? "选择视频 · 原始画面" : "\(total) 部" + (shows ? "节目" : "电影"))
-                            .font(.caption).foregroundStyle(.secondary)
+                        Text(selection.active
+                             ? "选择视频 · 原始画面"
+                             : "\(total) 部" + (shows ? "节目" : "电影") + " · " + order.sort.title + (order.descending ? " ↓" : " ↑"))
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }.padding(.leading, 4)
                 }.frame(maxWidth: .infinity, alignment: .leading)
-                HStack(spacing: 0) {
+                HStack(spacing: 2) {
                     if selection.active {
                         Button("取消选择") { selection.end() }
+                            .lineLimit(1).fixedSize(horizontal: true, vertical: false)
                             .frame(minHeight: 44).accessibilityIdentifier("rotation.inline.cancel")
                     } else {
                         sortMenu
                         if jellyfin && !shows {
-                            Button { selection.begin() } label: {
-                                Image(systemName: "checkmark.circle").frame(width: 44, height: 44)
+                            Button {
+                                ZoetHaptics.tap()
+                                selection.begin()
+                            } label: {
+                                Text("整理")
+                                    .font(.subheadline.weight(.semibold))
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .padding(.horizontal, 10).frame(height: 30)
+                                    .background(ZoetTheme.accent.opacity(0.14), in: Capsule())
+                                    .frame(minHeight: 44)
                             }
-                            .accessibilityLabel("选择视频以批量旋转").accessibilityIdentifier("rotation.inline.begin")
+                            .zoetPressable(scale: 0.96)
+                            .accessibilityLabel("整理视频以批量下载或旋转").accessibilityIdentifier("rotation.inline.begin")
                         }
                         if !searching && query.isEmpty {
-                            Button { searching = true } label: {
-                                Image(systemName: "magnifyingglass").frame(width: 44, height: 44)
+                            Button {
+                                ZoetHaptics.tap()
+                                withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) { searching = true }
+                            } label: {
+                                Image(systemName: "magnifyingglass").frame(width: 38, height: 44)
                             }
                             .accessibilityLabel(shows ? "搜索节目" : "搜索电影")
                             .accessibilityIdentifier("library.search.open")
@@ -59,11 +75,16 @@ struct CatalogBrowserBar: View {
                         options
                     }
                 }
+                .fixedSize(horizontal: true, vertical: false)
+                .layoutPriority(1)
             }.padding(.vertical, 6)
             if (searching || !query.isEmpty) && !selection.active {
-                searchRow.padding(.bottom, 8)
+                searchRow
+                    .padding(.bottom, 8)
+                    .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
+        .animation(.spring(response: 0.28, dampingFraction: 0.82), value: searching)
         .padding(.horizontal, 8)
         .frame(maxWidth: 1100).frame(maxWidth: .infinity)
         .background(ZoetTheme.background)
@@ -80,10 +101,9 @@ struct CatalogBrowserBar: View {
             Divider()
             Button(order.descending ? "改为升序" : "改为降序") { order.descending.toggle(); saveOrder() }
         } label: {
-            HStack(spacing: 4) {
-                Image(systemName: order.descending ? "arrow.down" : "arrow.up")
-                Text(order.sort.title).font(.subheadline.weight(.medium)).lineLimit(1)
-            }.frame(minWidth: 44, minHeight: 44)
+            Image(systemName: "arrow.up.arrow.down")
+                .font(.subheadline.weight(.medium))
+                .frame(width: 38, height: 44)
         }
         .accessibilityLabel("排序：" + order.sort.title + (order.descending ? "，降序" : "，升序"))
         .accessibilityIdentifier("catalog.sort")
@@ -98,7 +118,7 @@ struct CatalogBrowserBar: View {
                 Button("旋转任务", systemImage: "list.bullet.rectangle", action: openQueue)
             }
         } label: {
-            Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
+            Image(systemName: "ellipsis").frame(width: 38, height: 44)
         }
         .accessibilityLabel("片库选项").accessibilityIdentifier("rotation.batch.menu")
     }
@@ -119,11 +139,15 @@ struct CatalogBrowserBar: View {
                 }
             }
             .padding(.leading, 12).frame(minHeight: 44)
-            .background(ZoetTheme.panel, in: .rect(cornerRadius: 12))
+            .background(ZoetTheme.panel.opacity(0.9), in: .rect(cornerRadius: 14, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(ZoetTheme.glassBorder, lineWidth: 0.7)
+            }
             Button("取消") {
                 focused = false
                 query = ""
-                searching = false
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) { searching = false }
             }.frame(minWidth: 44, minHeight: 44)
         }
         .padding(.horizontal, 8)

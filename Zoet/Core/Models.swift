@@ -17,6 +17,23 @@ enum SourceKind: String, Codable, CaseIterable, Identifiable, Sendable {
     var requiresCredentials: Bool { self != .local }
 }
 
+enum FileLibraryStyle: String, Codable, CaseIterable, Identifiable, Sendable {
+    case personal, cinema
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .personal: "个人与家庭目录"
+        case .cinema: "影视海报墙"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .personal: "folder"
+        case .cinema: "film.stack"
+        }
+    }
+}
+
 struct MediaServer: Codable, Identifiable, Equatable, Sendable {
     var id = UUID()
     var name: String
@@ -29,6 +46,9 @@ struct MediaServer: Codable, Identifiable, Equatable, Sendable {
     var smb: SMBOptions? = nil
     /// File sources keep private swipe behavior unless explicitly enabled.
     var remembersPlayback: Bool? = nil
+    var fileLibraryStyle: FileLibraryStyle? = nil
+    var isPrivacyLocked: Bool? = nil
+    var effectiveFileStyle: FileLibraryStyle { fileLibraryStyle ?? .personal }
 }
 
 struct Video: Identifiable, Equatable, Codable, Sendable {
@@ -225,7 +245,7 @@ extension Double {
     }
 }
 
-struct MediaFolder: Identifiable, Codable, Equatable {
+struct MediaFolder: Identifiable, Codable, Equatable, Sendable {
     var id: String
     var name: String
     var isLibrary = false
@@ -254,5 +274,83 @@ enum DirectoryQuery {
     }
     static func folderPreview(userID: String, parentID: String) -> [String: String] {
         ["UserId": userID, "ParentId": parentID, "Recursive": "true", "MediaTypes": "Video", "IsFolder": "false", "SortBy": "DateCreated", "SortOrder": "Descending", "StartIndex": "0", "Limit": "20"]
+    }
+}
+
+enum ZoetDeepLink: Equatable, Sendable {
+    case play(url: URL, title: String?)
+    case resume
+    case channel(name: String?)
+    case tab(AppSection)
+
+    static func parse(_ url: URL) -> ZoetDeepLink? {
+        guard let scheme = url.scheme?.lowercased(), ["zoet", "glide"].contains(scheme),
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        let host = components.host?.lowercased() ?? ""
+        let pathParts = components.path.split(separator: "/").map { String($0) }
+        let queryItems = components.queryItems ?? []
+        func query(_ name: String) -> String? {
+            queryItems.first { $0.name.lowercased() == name.lowercased() }?.value
+        }
+
+        let action: String
+        let remainder: [String]
+        if host == "x-callback-url" {
+            action = pathParts.first?.lowercased() ?? ""
+            remainder = Array(pathParts.dropFirst())
+        } else {
+            action = host
+            remainder = pathParts
+        }
+
+        switch action {
+        case "play":
+            guard let raw = query("url")?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !raw.isEmpty,
+                  let payload = try? StreamLinkPayload.parse(raw) else { return nil }
+            let rawTitle = query("title")?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let title = rawTitle.flatMap { $0.isEmpty ? nil : String($0.prefix(200)) }
+            return .play(url: payload.url, title: title)
+        case "resume":
+            return .resume
+        case "channel":
+            let rawName = (query("name") ?? remainder.first)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let name = rawName.flatMap { $0.isEmpty ? nil : String($0.prefix(80)) }
+            return .channel(name: name)
+        case "tab":
+            let target = (remainder.first ?? query("name") ?? "").lowercased()
+            switch target {
+            case "watch", "home": return .tab(.home)
+            case "library": return .tab(.library)
+            case "highlights", "personal": return .tab(.personal)
+            case "offline", "tasks", "downloads": return .tab(.tasks)
+            default: return nil
+            }
+        default:
+            return nil
+        }
+    }
+}
+
+enum ExternalMediaLookup {
+    private static func encoded(_ title: String) -> String? {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return trimmed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)
+    }
+
+    static func doubanURL(title: String) -> URL? {
+        guard let q = encoded(title) else { return nil }
+        return URL(string: "https://m.douban.com/search/?query=" + q)
+    }
+
+    static func traktURL(title: String) -> URL? {
+        guard let q = encoded(title) else { return nil }
+        return URL(string: "https://trakt.tv/search?query=" + q)
+    }
+
+    static func imdbURL(title: String) -> URL? {
+        guard let q = encoded(title) else { return nil }
+        return URL(string: "https://www.imdb.com/find/?q=" + q)
     }
 }

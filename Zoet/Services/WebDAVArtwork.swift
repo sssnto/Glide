@@ -40,6 +40,7 @@ import AVFoundation
             for entry in entries {
                 try Task.checkCancellation()
                 if DirectoryScope.isVideo(entry.url) {
+                    if DirectoryScope.isSTRM(entry.url) { continue }
                     if let result=await image(server:server,file:entry.url,modified:entry.modifiedAt,pixels:pixels) { return result }
                 } else if let result=try? await ArtworkCache.shared.image(server:server,url:entry.url,pixels:pixels,version:entry.modifiedAt.map { String($0.timeIntervalSince1970) } ?? "") { return result }
             }
@@ -52,7 +53,7 @@ import AVFoundation
         return nil
     }
     static func image(server: MediaServer,file: URL,modified: Date?,pixels: Int) async -> UIImage? {
-        guard server.kind == .webDAV, WebDAVPlaybackPolicy.accepts(file:file,root:server.address) else { return nil }
+        guard !DirectoryScope.isSTRM(file), server.kind == .webDAV, WebDAVPlaybackPolicy.accepts(file:file,root:server.address) else { return nil }
         let identity=DirectoryCacheIdentity(server).filename
         let key="dav-frame-v2:"+identity+file.absoluteString+":"+(modified.map { String($0.timeIntervalSince1970) } ?? "")
         let scope=MediaCache.scope(server)

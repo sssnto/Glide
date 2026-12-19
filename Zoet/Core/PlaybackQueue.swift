@@ -110,7 +110,8 @@ enum DirectoryScope {
     static func key(_ url: URL) -> String {
         (url.isFileURL ? url.standardizedFileURL.resolvingSymlinksInPath() : url.standardized).path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
     }
-    static func isVideo(_ url: URL) -> Bool { ["mp4", "mov", "m4v", "mkv", "avi", "ts", "webm"].contains(url.pathExtension.lowercased()) }
+    static func isVideo(_ url: URL) -> Bool { ["mp4", "mov", "m4v", "mkv", "avi", "ts", "webm", "strm"].contains(url.pathExtension.lowercased()) }
+    static func isSTRM(_ url: URL) -> Bool { url.pathExtension.lowercased() == "strm" }
 }
 
 @MainActor enum ScopedQueueCollector {

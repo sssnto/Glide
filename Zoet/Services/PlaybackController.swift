@@ -30,6 +30,81 @@ final class PlaybackController {
         (resource?.webDAV == true || (resource?.url.isFileURL == true && resource?.headers.isEmpty == true))
             && !pictureInPicture.active && !externalPlaybackActive
     }
+    var audioEnhancement: AudioEnhancementMode = PlaybackPreferences.audioEnhancementMode
+    var spatialAudioEnabled: Bool = PlaybackPreferences.spatialAudioEnabled
+    var audioDelaySeconds: Double = 0
+    var currentAudioRouteName: String = PlaybackAudioSession.currentOutputPortName
+    var currentAudioLatencyMs: Int = PlaybackAudioSession.currentOutputLatencyMs
+    var pictureAdjustment: PictureAdjustment = .identity
+    @ObservationIgnored private var routeChangeObserver: NSObjectProtocol?
+
+    var mediaSpecBadges: [MediaSpecBadge] {
+        _ = engineRevision
+        guard let resource else { return [] }
+        let snap = engine.snapshot
+        let vStream = resource.videoStream
+        let aStream = selectedServerAudio ?? resource.serverAudioStreams.first
+        let width = snap.width ?? vStream?.Width ?? diagnostic.outputWidth ?? diagnostic.width
+        let height = snap.height ?? vStream?.Height ?? diagnostic.outputHeight ?? diagnostic.height
+        let audioTitle = aStream?.DisplayTitle ?? selectedAudio?.displayName
+        let audioCodec = aStream?.Codec ?? localInspection?.audioCodecs.first
+        return MediaSpecAnalyzer.analyze(
+            width: width,
+            height: height,
+            videoRangeType: vStream?.VideoRangeType ?? diagnostic.videoRangeType,
+            colorTransfer: diagnostic.outputColorTransfer ?? vStream?.ColorTransfer,
+            videoCodec: diagnostic.outputVideoCodec ?? vStream?.Codec ?? localInspection?.videoCodec,
+            dvProfile: vStream?.DvProfile,
+            audioChannels: nil,
+            audioCodec: audioCodec,
+            audioTitle: audioTitle,
+            engine: engine.descriptor.id,
+            deliveryRaw: resource.delivery.rawValue,
+            isOffline: resource.url.isFileURL && (current?.offlineOnly == true || supportsTranscoding),
+            isTranscoding: resource.isTranscoding
+        )
+    }
+
+    func setAudioEnhancement(_ mode: AudioEnhancementMode) {
+        audioEnhancement = mode
+        PlaybackPreferences.audioEnhancementMode = mode
+        applyEngineAudioAndPictureSettings()
+    }
+
+    func setSpatialAudio(_ enabled: Bool) {
+        spatialAudioEnabled = enabled
+        PlaybackPreferences.spatialAudioEnabled = enabled
+        applyEngineAudioAndPictureSettings()
+    }
+
+    func setAudioDelay(_ seconds: Double) {
+        let clamped = seconds.isFinite ? min(2.0, max(-2.0, (seconds * 20).rounded() / 20)) : 0
+        audioDelaySeconds = clamped
+        PlaybackPreferences.setAudioDelaySeconds(clamped, forRoute: currentAudioRouteName)
+        applyEngineAudioAndPictureSettings()
+    }
+
+    func setPictureAdjustment(_ adjustment: PictureAdjustment) {
+        pictureAdjustment = adjustment.clamped
+        applyEngineAudioAndPictureSettings()
+    }
+
+    func refreshAudioRoute() {
+        currentAudioRouteName = PlaybackAudioSession.currentOutputPortName
+        currentAudioLatencyMs = PlaybackAudioSession.currentOutputLatencyMs
+        audioDelaySeconds = PlaybackPreferences.audioDelaySeconds(forRoute: currentAudioRouteName)
+        applyEngineAudioAndPictureSettings()
+    }
+
+    private func applyEngineAudioAndPictureSettings() {
+        if let native = engine as? NativePlaybackEngine {
+            native.applyAudioSettings(enhancement: audioEnhancement, spatialAudio: spatialAudioEnabled)
+            native.applyPictureAdjustment(pictureAdjustment)
+        } else if let vlc = engine as? VLCPlaybackEngine {
+            vlc.applyAudioSettings(enhancement: audioEnhancement, delaySeconds: audioDelaySeconds)
+            vlc.applyPictureAdjustment(pictureAdjustment)
+        }
+    }
     var externalPlaybackActive: Bool { engine.snapshot.externalPlayback }
     @ObservationIgnored private var previewFrames = PlaybackPreviewFrames()
     var timelineStart: Double { clip?.moment.position ?? 0 }
@@ -490,6 +565,10 @@ final class PlaybackController {
         interruptionObserver = NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.diagnostic.event("pause_audio_interruption"); self?.pause() }
         }
+        routeChangeObserver = NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.refreshAudioRoute() }
+        }
+        refreshAudioRoute()
     }
     private func handle(_ event: PlaybackEngineEvent) {
         guard current != nil else { return }
@@ -509,12 +588,15 @@ final class PlaybackController {
             if skips.rule.automatic, wantsPlayback, snapshot.phase == .playing, frameReady, !loading,
                pendingSeekTarget == nil, pendingStartPosition == nil, let segment = activeSkip { skip(segment) }
             if abs(time - lastReport) >= 10 { lastReport = time; save(); report("Progress") }
-        case .installed: startReadyItem()
+        case .installed:
+            applyEngineAudioAndPictureSettings()
+            startReadyItem()
         case .stateChanged:
             refreshPlaybackDiagnostic(engine.snapshot)
             updatePlaybackState()
         case .ready:
             refreshTrackOptions()
+            applyEngineAudioAndPictureSettings()
             diagnostic.playerReadySeconds = diagnostic.playerReadySeconds ?? Date().timeIntervalSince(attemptStarted)
             loading = wantsPlayback && !receivedFrame
             startReadyItem(); markFirstFrameIfReady()
@@ -759,6 +841,7 @@ final class PlaybackController {
         engine.stop()
         engine = id == .vlc ? VLCPlaybackEngine() : NativePlaybackEngine()
         engine.onEvent = { [weak self] event in self?.handle(event) }
+        applyEngineAudioAndPictureSettings()
         engineRevision += 1
     }
     func switchEngine(to id: PlaybackEngineID) {
@@ -1389,6 +1472,7 @@ final class PlaybackController {
     }
     deinit {
         if let interruptionObserver { NotificationCenter.default.removeObserver(interruptionObserver) }
+        if let routeChangeObserver { NotificationCenter.default.removeObserver(routeChangeObserver) }
         let owner = audioSessionOwner
         Task { @MainActor in PlaybackAudioSession.release(owner: owner) }
     }

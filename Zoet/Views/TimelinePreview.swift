@@ -82,7 +82,7 @@ struct TimelinePreview: View {
                 let x = bar.map { left + max(0, $0.width - 30) * CGFloat(time / range.duration) } ?? proxy.size.width / 2
                 let imageHeight = scrub.timeOnly || height < 30 ? 0 : height
                 let y = bar == nil ? proxy.size.height * 0.5 : available - (imageHeight + 34) * 0.5
-                VStack(spacing: 0) {
+                VStack(spacing: 4) {
                     if height >= 30 {
                         HStack(spacing: 2) {
                             ScrubFrame(time: time, turn: turn, provider: provider) { available in
@@ -91,20 +91,26 @@ struct TimelinePreview: View {
                             if let second { ScrubFrame(time: time, turn: .original, provider: second) }
                         }
                         .frame(height: imageHeight)
-                        .clipShape(.rect(cornerRadius: 9))
+                        .clipShape(.rect(cornerRadius: 10, style: .continuous))
                     }
                     HStack(spacing: 6) {
                         Text(time.mediaTime).foregroundStyle(ZoetTheme.mint)
-                        Text("/").foregroundStyle(.white.opacity(0.5))
-                        Text(range.duration.mediaTime).foregroundStyle(.white)
+                        Text("/").foregroundStyle(.white.opacity(0.45))
+                        Text(range.duration.mediaTime).foregroundStyle(.white.opacity(0.92))
                     }
                     .font(.system(.caption, design: .monospaced, weight: .semibold))
-                    .lineLimit(1).minimumScaleFactor(0.7).frame(height: 26)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .padding(.horizontal, 10).frame(height: 24)
+                    .background(.white.opacity(0.08), in: Capsule())
                 }
-                .padding(4).frame(width: width)
-                .background(.black.opacity(0.92), in: .rect(cornerRadius: 13))
-                .overlay { RoundedRectangle(cornerRadius: 13).stroke(.white.opacity(0.24), lineWidth: 1) }
-                .shadow(color: .black.opacity(0.4), radius: 8, y: 3)
+                .padding(5).frame(width: width)
+                .background(.ultraThinMaterial, in: .rect(cornerRadius: 14, style: .continuous))
+                .background(Color.black.opacity(0.55), in: .rect(cornerRadius: 14, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(ZoetTheme.glassBorder, lineWidth: 1.2)
+                }
+                .shadow(color: .black.opacity(0.55), radius: 18, y: 8)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("定位预览 " + time.mediaTime)
                 .accessibilityIdentifier("player.timelinePreview")

@@ -103,4 +103,124 @@ final class RotationQueueTests: XCTestCase {
         let text = String(decoding: persisted, as: UTF8.self)
         XCTAssertFalse(text.contains("token")); XCTAssertFalse(text.contains("/media/")); XCTAssertFalse(text.contains("password"))
     }
+
+    func testDismissedTaskLedgerIgnoresActiveAndTracksFinishedAndAttentionBatches() throws {
+        func makeRotation(
+            id: UUID,
+            state: String,
+            completed: Int = 2,
+            failed: Int = 0,
+            remaining: Int = 0,
+            needsVerification: Int = 0
+        ) -> RotationBatch {
+            RotationBatch(
+                batchId: id,
+                requestId: UUID(),
+                quarterTurns: 1,
+                state: state,
+                total: completed + failed + remaining + needsVerification,
+                completed: completed,
+                failed: failed,
+                remaining: remaining,
+                cancelled: 0,
+                needsVerification: needsVerification,
+                updatedAt: "2026-12-19T00:00:00Z",
+                current: nil,
+                items: nil
+            )
+        }
+        func makeFileBatch(
+            id: UUID,
+            state: String,
+            completed: Int = 1,
+            failed: Int = 0,
+            remaining: Int = 0,
+            needsVerification: Int = 0,
+            refreshPending: Bool = false
+        ) -> FileActionBatch {
+            FileActionBatch(
+                batchId: id,
+                requestId: UUID(),
+                operation: .move,
+                destinationName: "影库",
+                state: state,
+                updatedAt: "2026-12-19T00:00:00Z",
+                total: completed + failed + remaining + needsVerification,
+                completed: completed,
+                failed: failed,
+                remaining: remaining,
+                cancelled: 0,
+                needsVerification: needsVerification,
+                canRestore: false,
+                refreshPending: refreshPending,
+                items: []
+            )
+        }
+
+        var ledger = DismissedTaskLedger()
+        let scopeA = "server-a"
+        let scopeB = "server-b"
+
+        // 1. Active rotation/file batches must never be dismissed.
+        for activeState in ["queued", "running", "pausing", "cancelling"] {
+            let activeRotation = makeRotation(id: UUID(), state: activeState, completed: 1, remaining: 2)
+            ledger.dismiss(rotation: activeRotation, scope: scopeA)
+            XCTAssertFalse(ledger.isDismissed(rotation: activeRotation, scope: scopeA))
+        }
+        for activeState in ["queued", "running"] {
+            let activeFile = makeFileBatch(id: UUID(), state: activeState, completed: 0, remaining: 2)
+            ledger.dismiss(fileBatch: activeFile, scope: scopeA)
+            XCTAssertFalse(ledger.isDismissed(fileBatch: activeFile, scope: scopeA))
+        }
+
+        // 2. Non-active attention & completed batches are dismissed per server scope.
+        let failedRotationID = UUID()
+        let failedRotation = makeRotation(id: failedRotationID, state: "failed", completed: 1, failed: 2)
+        let verifyRotation = makeRotation(id: UUID(), state: "needs_verification", completed: 1, needsVerification: 1)
+        let pausedRotation = makeRotation(id: UUID(), state: "paused", completed: 1, remaining: 1)
+        let completedRotation = makeRotation(id: UUID(), state: "completed", completed: 3)
+
+        for batch in [failedRotation, verifyRotation, pausedRotation, completedRotation] {
+            ledger.dismiss(rotation: batch, scope: scopeA)
+            XCTAssertTrue(ledger.isDismissed(rotation: batch, scope: scopeA))
+            XCTAssertFalse(ledger.isDismissed(rotation: batch, scope: scopeB))
+        }
+
+        let fileBatchID = UUID()
+        let verifyFileBatch = makeFileBatch(id: fileBatchID, state: "needs_verification", completed: 1, needsVerification: 1, refreshPending: true)
+        let completedFileBatch = makeFileBatch(id: UUID(), state: "completed", completed: 2)
+        for batch in [verifyFileBatch, completedFileBatch] {
+            ledger.dismiss(fileBatch: batch, scope: scopeA)
+            XCTAssertTrue(ledger.isDismissed(fileBatch: batch, scope: scopeA))
+            XCTAssertFalse(ledger.isDismissed(fileBatch: batch, scope: scopeB))
+        }
+
+        // 3. Changing server state or counts resurfaces the batch automatically.
+        let retriedRotation = makeRotation(id: failedRotationID, state: "failed", completed: 2, failed: 1)
+        XCTAssertFalse(ledger.isDismissed(rotation: retriedRotation, scope: scopeA))
+        let resumedRotation = makeRotation(id: failedRotationID, state: "running", completed: 1, failed: 0, remaining: 2)
+        XCTAssertFalse(ledger.isDismissed(rotation: resumedRotation, scope: scopeA))
+
+        let updatedFileBatch = makeFileBatch(id: fileBatchID, state: "needs_verification", completed: 1, needsVerification: 1, refreshPending: false)
+        XCTAssertFalse(ledger.isDismissed(fileBatch: updatedFileBatch, scope: scopeA))
+
+        // 4. Download logs only hide completed items and restore cleanly.
+        ledger.dismissCompletedDownloadLog(id: "dl-1", state: "下载中")
+        XCTAssertFalse(ledger.isDismissedDownloadLog(id: "dl-1", state: "下载中"))
+        XCTAssertFalse(ledger.isDismissedDownloadLog(id: "dl-1", state: "已完成"))
+
+        ledger.dismissCompletedDownloadLog(id: "dl-1", state: "已完成")
+        XCTAssertTrue(ledger.isDismissedDownloadLog(id: "dl-1", state: "已完成"))
+        XCTAssertFalse(ledger.isDismissedDownloadLog(id: "dl-1", state: "下载中"))
+        XCTAssertFalse(ledger.isDismissedDownloadLog(id: "dl-1", state: "下载失败"))
+
+        ledger.restoreDownloadLog(id: "dl-1")
+        XCTAssertFalse(ledger.isDismissedDownloadLog(id: "dl-1", state: "已完成"))
+
+        // 5. Codable JSON round-trip preserves all fields.
+        ledger.dismissCompletedDownloadLog(id: "dl-2", state: "已完成")
+        let encoded = try JSONEncoder().encode(ledger)
+        let decoded = try JSONDecoder().decode(DismissedTaskLedger.self, from: encoded)
+        XCTAssertEqual(decoded, ledger)
+    }
 }

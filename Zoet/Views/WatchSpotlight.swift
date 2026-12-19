@@ -2,12 +2,30 @@ import SwiftUI
 
 struct ZoetWordmark: View {
     var body: some View {
-        HStack(spacing: 5) {
-            Image(systemName: "play.fill").font(.system(size: 15, weight: .black))
-                .foregroundStyle(ZoetTheme.accent).rotationEffect(.degrees(-12))
-            Text("Zoet").font(.system(.title3, design: .rounded, weight: .heavy)).tracking(-0.6)
+        HStack(spacing: 6) {
+            Image(systemName: "play.fill")
+                .font(.system(size: 13, weight: .black))
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [ZoetTheme.mint, ZoetTheme.accent],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .rotationEffect(.degrees(-10))
+                .shadow(color: ZoetTheme.mint.opacity(0.35), radius: 5, y: 1)
+            Text("Zoet")
+                .font(.system(.title3, design: .rounded, weight: .heavy))
+                .tracking(-0.5)
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [Color.primary, Color.primary.opacity(0.76)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
         }
-        .accessibilityElement(children: .ignore).accessibilityLabel("Zoet，观看")
+        .accessibilityElement(children: .ignore).accessibilityLabel("Zoet，在看")
     }
 }
 
@@ -45,7 +63,13 @@ struct WatchStage: View {
                 .scrollIndicators(.hidden)
                 .scrollTargetBehavior(.paging)
                 .scrollPosition(id: $focus)
-                .clipShape(.rect(cornerRadius: 25))
+                .clipShape(.rect(cornerRadius: 28, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                        .strokeBorder(ZoetTheme.glassBorder, lineWidth: 1)
+                        .allowsHitTesting(false)
+                }
+                .shadow(color: .black.opacity(0.30), radius: 22, y: 10)
             } else {
                 spotlight(lineup.index)
             }
@@ -164,56 +188,125 @@ private struct WatchSpotlight: View {
 
     var body: some View {
         let identity = RecommendationMediaIdentity(video)
+        let cardShape = RoundedRectangle(cornerRadius: 28, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Label(source, systemImage: server?.kind.symbol ?? "play.rectangle")
-                    .font(.caption.weight(.semibold)).lineLimit(2)
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(.black.opacity(0.42), in: .capsule)
+                    .font(.caption.weight(.semibold)).lineLimit(1)
+                    .padding(.horizontal, 12).padding(.vertical, 7)
+                    .zoetCinemaGlassPill()
                 Spacer(minLength: 0)
-                Button { library.toggleFavorite(video) } label: {
+                Button {
+                    ZoetHaptics.tap()
+                    library.toggleFavorite(video)
+                } label: {
                     Image(systemName: isFavorite ? "heart.fill" : "heart")
                         .font(.body.weight(.semibold)).frame(width: 44, height: 44)
                         .foregroundStyle(isFavorite ? ZoetTheme.mint : .white)
-                        .background(.black.opacity(0.36), in: .circle)
+                        .background {
+                            Circle()
+                                .fill(.ultraThinMaterial)
+                                .overlay { Circle().fill(Color.black.opacity(0.24)) }
+                        }
+                        .overlay {
+                            Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.9)
+                        }
                 }
+                .zoetPressable(scale: 0.92, brighten: true)
                 .accessibilityLabel(isFavorite ? "取消收藏" : "收藏视频")
                 .accessibilityIdentifier("watch.favorite")
             }
-            Spacer(minLength: verticalClass == .compact ? 8 : (wide ? 48 : 22))
-            Button { play(position) } label: {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(identity.title)
-                        .font(.system(wide ? .largeTitle : .title, design: .rounded, weight: .bold))
-                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-                    if let episode = identity.episode { Text(episode).font(.subheadline).lineLimit(2) }
-                    if position > 0, video.duration.isFinite, video.duration > 0 {
-                        ProgressView(value: min(position, video.duration), total: video.duration)
-                            .tint(ZoetTheme.mint).environment(\.colorScheme, .dark).accessibilityHidden(true)
-                    }
-                    let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
-                    layout {
-                        Label(playTitle, systemImage: "play.fill")
-                            .font(.subheadline.bold()).monospacedDigit()
-                            .foregroundStyle(ZoetTheme.ink)
-                            .padding(.horizontal, 17).padding(.vertical, 11).frame(minHeight: 44)
-                            .background(ZoetTheme.mint, in: .capsule)
-                        if !timeLabel.isEmpty {
-                            if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
-                            Text(timeLabel).font(.footnote.weight(.medium)).monospacedDigit()
+            Spacer(minLength: verticalClass == .compact ? 10 : (wide ? 64 : 28))
+            VStack(alignment: .leading, spacing: 10) {
+                Button {
+                    ZoetHaptics.tap()
+                    play(position)
+                } label: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(identity.title)
+                            .font(wide ? ZoetTheme.Typography.heroTitle : .system(.title, design: .rounded, weight: .bold))
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                            .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
+                        if let episode = identity.episode {
+                            Text(episode)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(.white.opacity(0.86))
+                                .lineLimit(2)
                         }
-                    }.padding(.top, 6)
+                        if position > 0, video.duration.isFinite, video.duration > 0 {
+                            GeometryReader { bar in
+                                let ratio = min(1, max(0, position / video.duration))
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(Color.white.opacity(0.22))
+                                    Capsule()
+                                        .fill(LinearGradient(colors: [ZoetTheme.mint, ZoetTheme.champagne], startPoint: .leading, endPoint: .trailing))
+                                        .frame(width: max(8, bar.size.width * ratio))
+                                }
+                            }
+                            .frame(height: 4)
+                            .accessibilityHidden(true)
+                        }
+                        let primaryCTA = Label(playTitle, systemImage: "play.fill")
+                            .font(.subheadline.bold()).monospacedDigit()
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .foregroundStyle(ZoetTheme.ink)
+                            .padding(.horizontal, 18).padding(.vertical, 11).frame(minHeight: 44)
+                            .zoetCinemaGlassPill(prominent: true)
+                        if typeSize.isAccessibilitySize {
+                            VStack(alignment: .leading, spacing: 8) {
+                                primaryCTA
+                                if !timeLabel.isEmpty {
+                                    Text(timeLabel)
+                                        .font(.footnote.weight(.medium)).monospacedDigit()
+                                        .foregroundStyle(.white.opacity(0.82))
+                                }
+                            }.padding(.top, 6)
+                        } else {
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 10) {
+                                    primaryCTA
+                                    if let showQueue {
+                                        queuePill(action: showQueue)
+                                    }
+                                    if !timeLabel.isEmpty {
+                                        Spacer(minLength: 4)
+                                        Text(timeLabel)
+                                            .font(.footnote.weight(.medium)).monospacedDigit()
+                                            .lineLimit(1)
+                                            .fixedSize(horizontal: true, vertical: false)
+                                            .foregroundStyle(.white.opacity(0.82))
+                                    }
+                                }
+                                VStack(alignment: .leading, spacing: 8) {
+                                    HStack(spacing: 10) {
+                                        primaryCTA
+                                        if let showQueue {
+                                            queuePill(action: showQueue)
+                                        }
+                                    }
+                                    if !timeLabel.isEmpty {
+                                        Text(timeLabel)
+                                            .font(.footnote.weight(.medium)).monospacedDigit()
+                                            .lineLimit(1)
+                                            .foregroundStyle(.white.opacity(0.82))
+                                    }
+                                }
+                            }.padding(.top, 6)
+                        }
+                    }
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(.rect)
                 }
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(.rect)
+                .zoetPressable(scale: 0.985)
+                .accessibilityLabel([identity.title, identity.episode, playTitle, timeLabel].compactMap { $0 }.joined(separator: "，"))
+                .accessibilityIdentifier((resume == nil ? "workspace.featured." : "workspace.resume.") + video.id)
             }
-            .accessibilityLabel([identity.title, identity.episode, playTitle, timeLabel].compactMap { $0 }.joined(separator: "，"))
-            .accessibilityIdentifier((resume == nil ? "workspace.featured." : "workspace.resume.") + video.id)
         }
-        .buttonStyle(.plain).foregroundStyle(.white)
-        .padding(wide ? 20 : 16)
-        .frame(minHeight: verticalClass == .compact ? 188 : (wide ? 294 : 230))
+        .foregroundStyle(.white)
+        .padding(wide ? 24 : 18)
+        .frame(minHeight: verticalClass == .compact ? 194 : (wide ? 320 : 244))
         .fixedSize(horizontal: false, vertical: true)
         .background {
             // Keep the layout stable while limiting large artwork requests to adjacent pages.
@@ -224,15 +317,23 @@ private struct WatchSpotlight: View {
                 .accessibilityHidden(true)
                 .overlay {
                     LinearGradient(stops: [
-                        .init(color: .black.opacity(0.10), location: 0),
-                        .init(color: .black.opacity(0.05), location: 0.22),
-                        .init(color: ZoetTheme.ink.opacity(0.80), location: 0.65),
-                        .init(color: ZoetTheme.ink.opacity(0.98), location: 1)
+                        .init(color: .black.opacity(0.18), location: 0),
+                        .init(color: .black.opacity(0.04), location: 0.28),
+                        .init(color: ZoetTheme.ink.opacity(0.68), location: 0.62),
+                        .init(color: ZoetTheme.ink.opacity(0.96), location: 1)
                     ], startPoint: .top, endPoint: .bottom)
                 }
-                .contentShape(.rect).onTapGesture { play(position) }
+                .contentShape(.rect).onTapGesture {
+                    ZoetHaptics.tap()
+                    play(position)
+                }
         }
-        .clipShape(.rect(cornerRadius: 25))
+        .clipShape(cardShape)
+        .overlay {
+            cardShape.strokeBorder(ZoetTheme.glassBorder, lineWidth: 1)
+                .allowsHitTesting(false)
+        }
+        .shadow(color: .black.opacity(0.32), radius: 22, y: 10)
         .contextMenu {
             if position > 0 { Button("从头播放", systemImage: "gobackward") { play(0) } }
             if let showQueue { Button("查看播放队列", systemImage: "list.bullet", action: showQueue) }
@@ -242,24 +343,57 @@ private struct WatchSpotlight: View {
             }
         }
     }
+
+    private func queuePill(action: @escaping () -> Void) -> some View {
+        Button {
+            ZoetHaptics.tap()
+            action()
+        } label: {
+            Label("选集", systemImage: "list.bullet")
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14).frame(minHeight: 44)
+                .zoetCinemaGlassPill()
+        }
+        .zoetPressable(scale: 0.94, brighten: true)
+        .accessibilityLabel("查看播放队列")
+    }
 }
 
 struct WatchLibraryCover: View {
     let name: String
     let action: () -> Void
     var body: some View {
-        Button(action: action) {
+        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+        Button {
+            ZoetHaptics.tap()
+            action()
+        } label: {
             VStack(alignment: .leading, spacing: 10) {
                 Image(systemName: "rectangle.stack.fill").font(.title).foregroundStyle(ZoetTheme.mint)
-                Spacer(minLength: 36)
-                Text(name).font(.title.bold()).lineLimit(2)
-                Label("打开片库", systemImage: "arrow.right").font(.subheadline.bold())
+                Spacer(minLength: 42)
+                Text(name).font(ZoetTheme.Typography.heroTitle).lineLimit(2)
+                Label("打开片库", systemImage: "arrow.right")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(ZoetTheme.ink)
+                    .padding(.horizontal, 16).frame(minHeight: 40)
+                    .zoetCinemaGlassPill(prominent: true)
             }
-            .foregroundStyle(.white).padding(22).frame(maxWidth: .infinity, minHeight: 220, alignment: .leading)
+            .foregroundStyle(.white).padding(24).frame(maxWidth: .infinity, minHeight: 230, alignment: .leading)
             .background {
-                LandscapeArt(index: 2).overlay(ZoetTheme.ink.opacity(0.42))
-            }.clipShape(.rect(cornerRadius: 24))
-        }.fixedSize(horizontal: false, vertical: true).buttonStyle(.plain).accessibilityIdentifier("workspace.browse")
+                LandscapeArt(index: 2).overlay(
+                    LinearGradient(colors: [ZoetTheme.ink.opacity(0.16), ZoetTheme.ink.opacity(0.78)], startPoint: .top, endPoint: .bottom)
+                )
+            }
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(ZoetTheme.glassBorder, lineWidth: 1) }
+            .shadow(color: .black.opacity(0.28), radius: 18, y: 8)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .zoetPressable(scale: 0.98)
+        .accessibilityIdentifier("workspace.browse")
     }
 }
 
@@ -274,41 +408,90 @@ struct WatchShelf: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             WorkspaceHeading(title: title, actionTitle: actionTitle, action: open)
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 12) {
+                LazyHStack(alignment: .top, spacing: 14) {
                     ForEach(videos) { video in
                         let resume = history.first { $0.video.id == video.id }
                         let server = library.servers.first { $0.id == video.sourceID }
                         let identity = RecommendationMediaIdentity(video)
-                        Button { play(video, resume) } label: {
-                            VStack(alignment: .leading, spacing: 9) {
+                        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        let progressRatio: Double? = {
+                            guard video.resume > 0, video.duration > 0, video.duration.isFinite, resume?.finished != true else { return nil }
+                            return min(1, max(0.03, video.resume / video.duration))
+                        }()
+                        Button {
+                            ZoetHaptics.tap()
+                            play(video, resume)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 8) {
                                 VideoArtwork(video: video, server: server)
-                                    .aspectRatio(1.6, contentMode: .fit)
+                                    .aspectRatio(16.0 / 9.0, contentMode: .fit)
                                     .accessibilityHidden(true)
-                                    .overlay(alignment: .bottomTrailing) {
+                                    .overlay(alignment: .topTrailing) {
                                         if video.duration > 0, !typeSize.isAccessibilitySize {
-                                            Text(video.duration.mediaTime).font(.caption2.weight(.semibold)).monospacedDigit()
-                                                .padding(.horizontal, 7).padding(.vertical, 4).foregroundStyle(.white)
-                                                .background(.black.opacity(0.68), in: Capsule()).padding(8)
+                                            Text(video.duration.mediaTime)
+                                                .font(.caption2.weight(.semibold)).monospacedDigit()
+                                                .padding(.horizontal, 8).padding(.vertical, 4)
+                                                .foregroundStyle(.white)
+                                                .background(.ultraThinMaterial, in: Capsule())
+                                                .overlay { Capsule().fill(Color.black.opacity(0.28)) }
+                                                .overlay { Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.7) }
+                                                .padding(8)
                                         }
                                     }
-                                    .clipShape(.rect(cornerRadius: 14))
-                                Text(identity.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+                                    .overlay(alignment: .bottomTrailing) {
+                                        if !typeSize.isAccessibilitySize {
+                                            Image(systemName: "play.fill")
+                                                .font(.system(size: 10, weight: .bold))
+                                                .foregroundStyle(.white)
+                                                .frame(width: 26, height: 26)
+                                                .background(.ultraThinMaterial, in: Circle())
+                                                .overlay { Circle().fill(Color.black.opacity(0.26)) }
+                                                .overlay { Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 0.7) }
+                                                .padding(.trailing, 8)
+                                                .padding(.bottom, progressRatio != nil ? 12 : 8)
+                                        }
+                                    }
+                                    .overlay(alignment: .bottom) {
+                                        if let progressRatio {
+                                            ZStack(alignment: .bottom) {
+                                                LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .top, endPoint: .bottom)
+                                                    .frame(height: 18)
+                                                GeometryReader { bar in
+                                                    ZStack(alignment: .leading) {
+                                                        Capsule().fill(Color.white.opacity(0.25))
+                                                        Capsule()
+                                                            .fill(LinearGradient(colors: [ZoetTheme.mint, ZoetTheme.champagne], startPoint: .leading, endPoint: .trailing))
+                                                            .frame(width: max(8, bar.size.width * progressRatio))
+                                                    }
+                                                }
+                                                .frame(height: 3.5)
+                                                .padding(.horizontal, 8)
+                                                .padding(.bottom, 6)
+                                            }
+                                        }
+                                    }
+                                    .clipShape(shape)
+                                    .overlay {
+                                        shape.strokeBorder(ZoetTheme.glassBorder, lineWidth: 0.9)
+                                    }
+                                    .shadow(color: .black.opacity(0.22), radius: 10, y: 5)
+                                Text(identity.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(2)
                                 if let episode = identity.episode { Text(episode).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
                                 if let resume {
                                     Text(resume.finished ? "重新观看" : video.resume > 0 ? "看到 " + video.resume.mediaTime : "下一集")
-                                        .font(.caption).foregroundStyle(.secondary)
+                                        .font(.caption.monospacedDigit()).foregroundStyle(ZoetTheme.accent.opacity(0.9))
                                 }
                             }
                             .containerRelativeFrame(.horizontal) { width, _ in
                                 if typeSize.isAccessibilitySize { return min(300, width * 0.85) }
-                                return min(264, max(148, (width - 12) / (width >= 700 ? 3 : 2)))
+                                return min(276, max(156, (width - 14) / (width >= 700 ? 3 : 2)))
                             }
                             .contentShape(.rect)
                         }
-                        .buttonStyle(.plain)
+                        .zoetPressable(scale: 0.97)
                         .accessibilityIdentifier((resume == nil ? "workspace.featured." : "workspace.resume.") + video.id)
                     }
                 }.scrollTargetLayout()
@@ -419,20 +602,26 @@ struct WatchPlacesView: View {
     @ViewBuilder private func tiles(_ entries: [DirectoryBookmark]) -> some View {
         ForEach(entries) { place in
             if let source = library.servers.first(where: { $0.id == place.sourceID }) {
-                Button { open(place) } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "folder.fill").foregroundStyle(ZoetTheme.accent).font(.title3)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(place.name).font(.subheadline.weight(.semibold)).lineLimit(2)
+                Button {
+                    ZoetHaptics.tap()
+                    open(place)
+                } label: {
+                    HStack(spacing: 11) {
+                        ZoetSettingsIcon("folder.fill", tint: ZoetTheme.accent)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(place.name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(stacked ? 2 : 1)
                             Text(source.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
+                        Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, stacked ? 10 : 12).padding(.vertical, 8)
-                    .frame(width: stacked || typeSize.isAccessibilitySize ? nil : 186, alignment: .leading)
+                    .padding(.horizontal, stacked ? 11 : 13).padding(.vertical, 10)
+                    .frame(width: stacked || typeSize.isAccessibilitySize ? nil : 198, alignment: .leading)
                     .frame(maxWidth: .infinity, minHeight: stacked ? 54 : 60, alignment: .leading)
-                    .background(ZoetTheme.panel, in: .rect(cornerRadius: 12)).contentShape(.rect)
+                    .zoetGlassCard(radius: 16, shadow: !stacked)
+                    .contentShape(.rect)
                 }
-                .buttonStyle(.plain).accessibilityIdentifier("watch.recent." + place.name)
+                .zoetPressable(scale: 0.97)
+                .accessibilityIdentifier("watch.recent." + place.name)
                 .contextMenu {
                     Button("从最近目录移除", systemImage: "minus.circle") { library.forgetVisit(place.id) }
                 }
@@ -449,7 +638,7 @@ struct WatchReloadNotice: View {
     let downloads: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             Label(name + " 暂未更新", systemImage: "wifi.exclamationmark").font(.headline)
             Text(error).font(.footnote).foregroundStyle(.secondary)
             if let date {
@@ -460,14 +649,16 @@ struct WatchReloadNotice: View {
                 HStack(spacing: 12) { actions }
                 VStack(alignment: .leading) { actions }
             }
-        }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
-        .background(ZoetTheme.panel, in: .rect(cornerRadius: 18))
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .zoetGlassCard(radius: 20)
     }
 
     @ViewBuilder private var actions: some View {
         Button("重试连接", systemImage: "arrow.clockwise", action: reload)
             .buttonStyle(.bordered).accessibilityIdentifier("watch.retry")
-        Button("看已下载", systemImage: "arrow.down.circle", action: downloads)
+        Button("去随身看离线", systemImage: "arrow.down.circle", action: downloads)
             .accessibilityIdentifier("watch.downloads")
     }
 }

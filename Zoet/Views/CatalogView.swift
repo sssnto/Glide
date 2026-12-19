@@ -57,15 +57,20 @@ struct CatalogView: View {
                             Group {
                                 if rotationInline.active {
                                     let video=item.video(server:server)
-                                    Button { rotationInline.toggle(video) } label: {
+                                    Button { ZoetHaptics.select(); rotationInline.toggle(video) } label: {
                                         CatalogPosterCard(item:item,server:server,videoPreview:true,showFileSize:order.sort == .size)
                                             .overlay(alignment:.topTrailing) { RotationSelectionMark(selected:rotationInline.contains(video)) }
-                                    }.accessibilityValue(rotationInline.contains(video) ? "已选择":"未选择")
-                                        .accessibilityAddTraits(rotationInline.contains(video) ? .isSelected:[])
+                                    }
+                                    .zoetPressable(scale: 0.965)
+                                    .accessibilityValue(rotationInline.contains(video) ? "已选择":"未选择")
+                                    .accessibilityAddTraits(rotationInline.contains(video) ? .isSelected:[])
                                 } else {
-                                    NavigationLink { CatalogDetailView(library: library, server: server, initial: item) } label: { CatalogPosterCard(item: item, server: server, showFileSize:order.sort == .size) }
+                                    NavigationLink { CatalogDetailView(library: library, server: server, initial: item) } label: {
+                                        CatalogPosterCard(item: item, server: server, showFileSize:order.sort == .size)
+                                    }
+                                    .zoetPressable(scale: 0.965)
                                 }
-                            }.buttonStyle(.plain).accessibilityIdentifier("catalog." + item.id).id(item.id)
+                            }.accessibilityIdentifier("catalog." + item.id).id(item.id)
                                 .task {
                                     guard item.id == items.last?.id, nextIndex > 0, nextIndex < total,
                                           loadedRequestKey == requestKey, error == nil else { return }
@@ -183,26 +188,74 @@ struct CatalogPosterCard: View {
         }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             .accessibilityElement(children: .combine)
     }
+    private var progressFraction: Double? {
+        guard let posTicks = item.UserData?.PlaybackPositionTicks, posTicks > 0,
+              let runTicks = item.RunTimeTicks, runTicks > 0 else { return nil }
+        let ratio = Double(posTicks) / Double(runTicks)
+        guard ratio > 0.02 && ratio < 0.96 else { return nil }
+        return ratio
+    }
     private var artwork: some View {
         Group {
             if videoPreview { VideoPreviewArtwork(video:item.video(server:server),server:server) }
             else { CatalogArtwork(item: item, server: server, pixels: 420) }
         }
-            .overlay(alignment: .topTrailing) {
-                if !videoPreview, item.UserData?.Played == true {
-                    Image(systemName: "checkmark.circle.fill").font(.caption)
-                        .foregroundStyle(ZoetTheme.mint).padding(6).background(.black.opacity(0.72), in: Circle()).padding(6)
-                        .accessibilityLabel("已看")
-                }
+        .overlay(alignment: .bottom) {
+            if !videoPreview && (item.CommunityRating != nil || progressFraction != nil) {
+                LinearGradient(colors: [.clear, .black.opacity(0.68)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 52)
+                    .allowsHitTesting(false)
             }
-            .overlay(alignment: .bottomTrailing) {
-                if !videoPreview, let rating = item.CommunityRating {
-                    Text("★ " + rating.formatted(.number.precision(.fractionLength(1))))
-                        .font(.caption2.weight(.semibold)).monospacedDigit().padding(.horizontal, 6).padding(.vertical, 4)
+        }
+        .overlay(alignment: .topTrailing) {
+            if !videoPreview, item.UserData?.Played == true {
+                Image(systemName: "checkmark.circle.fill").font(.caption)
+                    .foregroundStyle(ZoetTheme.mint).padding(5)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .background(Color.black.opacity(0.42), in: Circle())
+                    .padding(6)
+                    .accessibilityLabel("已看")
+            }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if !videoPreview, let rating = item.CommunityRating {
+                HStack(spacing: 3) {
+                    Image(systemName: "star.fill").font(.system(size: 8.5, weight: .bold))
+                        .foregroundStyle(ZoetTheme.champagne)
+                    Text(rating.formatted(.number.precision(.fractionLength(1))))
+                        .font(.caption2.weight(.bold)).monospacedDigit()
                         .foregroundStyle(.white)
-                        .background(.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 5)).padding(6)
                 }
-            }.clipShape(RoundedRectangle(cornerRadius: 10)).contentShape(Rectangle())
+                .padding(.horizontal, 6.5).padding(.vertical, 3.5)
+                .background(.ultraThinMaterial, in: Capsule())
+                .background(Color.black.opacity(0.45), in: Capsule())
+                .overlay(Capsule().strokeBorder(ZoetTheme.champagne.opacity(0.35), lineWidth: 0.6))
+                .padding(.trailing, 6)
+                .padding(.bottom, progressFraction == nil ? 6 : 12)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if !videoPreview, let progressFraction {
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(.white.opacity(0.25))
+                        Capsule().fill(ZoetTheme.mint)
+                            .frame(width: max(4, proxy.size.width * CGFloat(progressFraction)))
+                            .shadow(color: ZoetTheme.mint.opacity(0.6), radius: 3)
+                    }
+                }
+                .frame(height: 3)
+                .padding(.horizontal, 7)
+                .padding(.bottom, 6)
+            }
+        }
+        .clipShape(.rect(cornerRadius: 14, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(ZoetTheme.glassBorder, lineWidth: 0.8)
+        }
+        .shadow(color: .black.opacity(0.24), radius: 10, y: 5)
+        .contentShape(.rect(cornerRadius: 14, style: .continuous))
     }
     private var metadata: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -320,7 +373,13 @@ struct CatalogDetailView: View {
         CatalogArtwork(item: item, server: server, pixels: 480)
             .frame(width: item.Type == "Episode" ? 124 : horizontalSizeClass == .compact ? 94 : 132,
                    height: item.Type == "Episode" ? 78 : horizontalSizeClass == .compact ? 141 : 198)
-            .clipShape(RoundedRectangle(cornerRadius: 10)).accessibilityHidden(true)
+            .clipShape(.rect(cornerRadius: 14, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(ZoetTheme.glassBorder, lineWidth: 0.8)
+            }
+            .shadow(color: .black.opacity(0.28), radius: 12, y: 6)
+            .accessibilityHidden(true)
     }
     private var heroMetadata: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -362,12 +421,16 @@ struct CatalogDetailView: View {
                     }
                 }
             }.padding(.horizontal, 16).padding(.vertical, 10).frame(maxWidth: 900).frame(maxWidth: .infinity)
-        }.background(ZoetTheme.background)
+        }
+        .background(.ultraThinMaterial)
+        .background(ZoetTheme.background.opacity(0.72))
     }
     private func primaryPlayLabel(_ title: String) -> some View {
         Label(title, systemImage: "play.fill").font(.subheadline.weight(.semibold))
             .frame(maxWidth: .infinity, minHeight: 48).padding(.horizontal, 12)
-            .foregroundStyle(ZoetTheme.onAccent).background(ZoetTheme.accent, in: RoundedRectangle(cornerRadius: 12))
+            .foregroundStyle(ZoetTheme.onAccent)
+            .background(ZoetTheme.accent, in: Capsule())
+            .shadow(color: ZoetTheme.accent.opacity(0.28), radius: 10, y: 4)
     }
     private var detailActions: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -385,7 +448,7 @@ struct CatalogDetailView: View {
                     Image(systemName: "ellipsis").frame(width: 44, height: 44)
                 }.accessibilityLabel("更多作品操作").accessibilityIdentifier("detail.more")
             }.font(.caption.weight(.medium)).buttonStyle(.plain)
-                .background(ZoetTheme.panel, in: RoundedRectangle(cornerRadius: 12))
+                .zoetGlassCard(radius: 14, shadow: false)
             if starting { ProgressView("准备播放队列…").font(.caption) }
             if let downloadMessage { Text(downloadMessage).font(.caption).foregroundStyle(ZoetTheme.muted) }
         }
@@ -407,7 +470,7 @@ struct CatalogDetailView: View {
                 PlaybackOptionRow(title: "字幕", value: selectedTrackSummary(type: "Subtitle", index: subtitleIndex))
             }.accessibilityIdentifier("detail.subtitle")
         }.padding(.horizontal, 14).buttonStyle(.plain)
-            .background(ZoetTheme.panel, in: RoundedRectangle(cornerRadius: 12))
+            .zoetGlassCard(radius: 14, shadow: false)
     }
     private func selectedTrackSummary(type: String, index: Int) -> String {
         if type == "Subtitle", index == -1 { return "关闭" }

@@ -6,10 +6,11 @@ struct PlaySelection: Identifiable {
     var scopeName: String
     var initialResumeAt: Double? = nil
     var loadFullQueue: (() async throws -> [Video])? = nil
+    var forceCinematic = false
 }
 
 enum LibrarySheet: String, Identifiable {
-    case sources, help, personal, pins, downloads, settings, links, unified, rotationQueue, fileActions
+    case sources, help, personal, pins, downloads, settings, links, unified, rotationQueue, fileActions, photos
     var id: String { rawValue }
 }
 
@@ -19,6 +20,7 @@ struct LibraryView: View {
     var compactTabInset: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.librarySidebar) private var sidebar
+    @Environment(\.openURL) private var openURL
     @State private var rotationInline = RotationInlineSelection()
     private struct AnglePick { var first: Video? }
     @State private var anglePick: AnglePick?
@@ -65,12 +67,15 @@ struct LibraryView: View {
     private var usesFilters: Bool { !term.isEmpty || quickFilter != .all }
     private var hasChildren: Bool { !library.folders.isEmpty || !library.directories.isEmpty }
     private var selecting: Bool { rotationInline.active || anglePick != nil }
-    private var browsingFolders: Bool { !isLibraryRoot && hasChildren && !usesFilters && !selecting }
+    private var isCinemaFileMode: Bool {
+        library.selectedServer?.kind.isFileSource == true && library.selectedServer?.effectiveFileStyle == .cinema && !selecting
+    }
+    private var browsingFolders: Bool { !isLibraryRoot && hasChildren && !usesFilters && !selecting && !isCinemaFileMode }
     private var needsResults: Bool {
         usesFilters || (hasChildren && selecting && library.browseOptions.includesDescendants)
     }
     private var projectsFiles: Bool {
-        !library.directories.isEmpty && library.browseOptions.includesDescendants
+        !library.directories.isEmpty && library.browseOptions.includesDescendants && !isCinemaFileMode
     }
     private var fileKey: String {
         library.scopeKey + ":" + library.contentRevision.uuidString + ":\(library.videos.count)"
@@ -121,7 +126,7 @@ struct LibraryView: View {
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     if let anglePick {
                         HStack(spacing: 12) {
-                            Image(systemName: "rectangle.split.2x1").foregroundStyle(ZoetTheme.accent)
+                            Image(systemName: "rectangle.split.2x1").foregroundStyle(ZoetTheme.champagne)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(anglePick.first == nil ? "选择左侧视频" : "再选一个视频放在右侧").font(.subheadline.bold())
                                 Text(anglePick.first.map { "A · " + $0.title } ?? "两个视角将共用一条进度条")
@@ -129,9 +134,18 @@ struct LibraryView: View {
                             }
                             Spacer()
                             if anglePick.first != nil {
-                                Button("重选") { self.anglePick = AnglePick() }.frame(minHeight: 44)
+                                Button("重选") { ZoetHaptics.tap(); self.anglePick = AnglePick() }.frame(minHeight: 44)
                             }
-                        }.padding(.horizontal, 18).frame(minHeight: 66).background(.bar)
+                        }
+                        .padding(.horizontal, 18).frame(minHeight: 64)
+                        .background(.ultraThinMaterial, in: .rect(cornerRadius: 24, style: .continuous))
+                        .background(ZoetTheme.elevated.opacity(0.62), in: .rect(cornerRadius: 24, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                .strokeBorder(ZoetTheme.glassBorder, lineWidth: 1)
+                        }
+                        .shadow(color: .black.opacity(0.28), radius: 18, y: 8)
+                        .padding(.horizontal, 12).padding(.bottom, 6)
                     }
                 }
         }
@@ -140,95 +154,161 @@ struct LibraryView: View {
     private var canPickAngles: Bool {
         !isLibraryRoot && library.selectedServer?.kind != .smb && (!filtered.isEmpty || hasChildren)
     }
-    private var angleButton: some View {
-        Button("双视角播放", systemImage: "rectangle.split.2x1") { anglePick = AnglePick() }
-            .accessibilityIdentifier("angles.begin")
+    private var canOrganize: Bool {
+        !isLibraryRoot && library.selectedID != nil && (!filtered.isEmpty || hasChildren)
+            && (library.selectedServer?.kind == .jellyfin || canPickAngles || library.selectedServer?.kind == .emby)
     }
     private func closeSearch() {
         searchFocused = false
         search = ""
-        searchExpanded = false
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+            searchExpanded = false
+        }
+    }
+
+    private func sourceSymbol(for kind: SourceKind?) -> String {
+        switch kind {
+        case .jellyfin, .emby: "play.tv"
+        case .webDAV: "globe"
+        case .smb: "server.rack"
+        case .local: "folder"
+        case nil: "externaldrive"
+        }
     }
 
     private var moreMenu: some View {
         Menu {
-            if canPickAngles && library.selectedServer?.kind == .jellyfin { angleButton }
-            if library.selectedServer?.kind == .jellyfin {
-                if !library.jellyPath.isEmpty { Button("批量旋转", systemImage: "checkmark.circle") { rotationInline.begin() }.accessibilityIdentifier("rotation.batch.open") }
-                if !library.jellyPath.isEmpty { Button("批量移动或删除", systemImage: "checkmark.circle") { rotationInline.begin() }.accessibilityIdentifier("files.batch.open") }
-                Button("文件整理任务", systemImage: "folder.badge.gearshape") { sheet = .fileActions }
-                Button("旋转任务", systemImage: "list.bullet.rectangle") { sheet = .rotationQueue }
-                Divider()
+            if library.canPinDirectory {
+                Button(library.isDirectoryPinned ? "取消固定此目录" : "固定此目录",
+                       systemImage: library.isDirectoryPinned ? "pin.slash" : "pin") {
+                    library.toggleDirectoryPin()
+                }.accessibilityIdentifier("directory.pin")
+            }
+            Button { sheet = .pins } label: { Label("固定目录", systemImage: "pin") }
+                .accessibilityIdentifier("pins.open")
+            MediaDensityPicker().pickerStyle(.menu)
+            Button { sheet = .unified } label: { Label("跨来源搜索", systemImage: "magnifyingglass") }
+            Button { sheet = .photos } label: { Label("系统相册视频", systemImage: "photo.on.rectangle.angled") }
+                .accessibilityIdentifier("library.photos")
+            Button("刷新当前范围", systemImage: "arrow.clockwise") {
+                Task { await library.refreshDirectory() }
+            }.disabled(library.loading).accessibilityIdentifier("directory.refresh")
+            if library.selectedServer?.kind == .webDAV, let date = library.directoryScanDate {
+                Text("上次扫描：" + date.formatted(date: .abbreviated, time: .shortened))
+                    .accessibilityIdentifier("directory.cached")
             }
             if sidebar != nil || library.hasParent {
+                Divider()
                 Button("媒体来源", systemImage: "externaldrive") { sheet = .sources }
                     .accessibilityIdentifier("sources.open")
             }
-            MediaDensityPicker().pickerStyle(.menu)
-            Button { sheet = .unified } label: { Label("跨来源搜索", systemImage: "magnifyingglass") }
-            Button { sheet = .links } label: { Label("链接与 STRM", systemImage: "link") }.accessibilityIdentifier("links.open")
-            Button { sheet = .pins } label: { Label("固定目录", systemImage: "pin") }.accessibilityIdentifier("pins.open")
-            if library.canPinDirectory {
-                Button(library.isDirectoryPinned ? "取消固定此目录":"固定此目录",systemImage:library.isDirectoryPinned ? "pin.slash":"pin") { library.toggleDirectoryPin() }.accessibilityIdentifier("directory.pin")
-            }
-            Button("刷新当前范围",systemImage:"arrow.clockwise") { Task { await library.refreshDirectory() } }.disabled(library.loading).accessibilityIdentifier("directory.refresh")
-            if library.selectedServer?.kind == .webDAV,let date=library.directoryScanDate {
-                Text("上次扫描："+date.formatted(date:.abbreviated,time:.shortened)).accessibilityIdentifier("directory.cached")
-            }
-            Divider()
-            Button("设置与媒体来源",systemImage:"gearshape") { sheet = .settings }
         } label: {
-            Image(systemName: "ellipsis.circle").frame(width: 44, height: 44).contentShape(.rect)
+            Image(systemName: "ellipsis").frame(width: 38, height: 44).contentShape(.rect)
         }
         .accessibilityLabel("更多").accessibilityIdentifier("library.more")
     }
 
     private var directoryHeader: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 2) {
             if searchExpanded && !isLibraryRoot {
-                searchBox.padding(.leading, 8)
+                searchBox.padding(.leading, 6)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
                 Button("取消", action: closeSearch).frame(minWidth: 54, minHeight: 44)
                     .accessibilityIdentifier("library.search.cancel")
             } else {
                 if sidebar != nil {
                     LibrarySidebarButton()
+                    LibraryTrail(library: library, detail: headerDetail)
                 } else if !library.hasParent {
-                    Button { sheet = .sources } label: {
-                        Image(systemName: "externaldrive").frame(width: 44, height: 44).contentShape(.rect)
+                    Button {
+                        ZoetHaptics.tap()
+                        sheet = .sources
+                    } label: {
+                        HStack(spacing: 7) {
+                            Image(systemName: sourceSymbol(for: library.selectedServer?.kind))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(ZoetTheme.accent)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(library.selectedServer?.name ?? "媒体来源")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(ZoetTheme.text)
+                                    .lineLimit(1)
+                                if !headerDetail.isEmpty {
+                                    Text(headerDetail)
+                                        .font(.caption2)
+                                        .foregroundStyle(ZoetTheme.muted)
+                                        .lineLimit(1)
+                                }
+                            }
+                            Image(systemName: "chevron.down")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(ZoetTheme.muted)
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .frame(minHeight: 36)
+                        .background(ZoetTheme.panel, in: Capsule())
+                        .frame(minHeight: 44)
+                        .contentShape(.rect)
                     }
+                    .zoetPressable(scale: 0.96)
                     .accessibilityLabel("媒体来源").accessibilityIdentifier("sources.open")
                     .accessibilityValue(library.selectedServer?.name ?? "未连接")
-                }
-                LibraryTrail(library: library, detail: headerDetail)
-                Spacer(minLength: 4)
-                if !isLibraryRoot && library.selectedID != nil {
-                    Button { searchExpanded = true; searchFocused = true } label: {
-                        Image(systemName: "magnifyingglass").frame(width: 44, height: 44).contentShape(.rect)
-                    }.accessibilityLabel("搜索视频").accessibilityIdentifier("library.search.open")
-                }
-                if anglePick != nil {
-                    Button("取消") { anglePick = nil }.frame(minWidth: 54, minHeight: 44)
-                        .accessibilityIdentifier("angles.cancel")
-                } else if rotationInline.active {
-                    Button("取消选择") { rotationInline.end() }.frame(minHeight: 44).padding(.horizontal, 6)
-                        .accessibilityIdentifier("rotation.inline.cancel")
                 } else {
-                    if !isLibraryRoot && library.selectedServer?.kind == .jellyfin {
-                        Button("选择") { rotationInline.begin() }.frame(minWidth: 48, minHeight: 44)
-                            .accessibilityLabel("选择视频以双视角播放、移动、删除或旋转")
-                            .accessibilityIdentifier("rotation.inline.begin")
-                    } else if canPickAngles {
-                        Button { anglePick = AnglePick() } label: {
-                            Image(systemName: "rectangle.split.2x1").frame(width: 44, height: 44)
-                        }.accessibilityLabel("双视角播放").accessibilityIdentifier("angles.begin")
-                    }
-                    moreMenu
+                    LibraryTrail(library: library, detail: headerDetail)
                 }
+                Spacer(minLength: 4)
+                HStack(spacing: 2) {
+                    if !isLibraryRoot && library.selectedID != nil {
+                        Button {
+                            ZoetHaptics.tap()
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                                searchExpanded = true
+                            }
+                            searchFocused = true
+                        } label: {
+                            Image(systemName: "magnifyingglass").frame(width: 38, height: 44).contentShape(.rect)
+                        }.accessibilityLabel("搜索视频").accessibilityIdentifier("library.search.open")
+                    }
+                    if anglePick != nil {
+                        Button("取消") { ZoetHaptics.tap(); anglePick = nil }
+                            .lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                            .frame(minWidth: 48, minHeight: 44)
+                            .accessibilityIdentifier("angles.cancel")
+                    } else if rotationInline.active {
+                        Button("取消选择") { ZoetHaptics.tap(); rotationInline.end() }
+                            .lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                            .frame(minHeight: 44).padding(.horizontal, 6)
+                            .accessibilityIdentifier("rotation.inline.cancel")
+                    } else {
+                        if canOrganize {
+                            Button {
+                                ZoetHaptics.tap()
+                                rotationInline.begin()
+                            } label: {
+                                Text("整理")
+                                    .font(.subheadline.weight(.semibold))
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .padding(.horizontal, 10).frame(height: 30)
+                                    .background(ZoetTheme.accent.opacity(0.14), in: Capsule())
+                                    .frame(minHeight: 44)
+                            }
+                            .zoetPressable(scale: 0.96)
+                            .accessibilityLabel("整理视频：多选双视角播放、离线下载、移动、删除或旋转")
+                            .accessibilityIdentifier("rotation.inline.begin")
+                        }
+                        moreMenu
+                    }
+                }
+                .fixedSize(horizontal: true, vertical: false)
+                .layoutPriority(1)
             }
         }
+        .animation(.spring(response: 0.28, dampingFraction: 0.82), value: searchExpanded)
         .buttonStyle(.plain).foregroundStyle(ZoetTheme.accent)
         .font(.body.weight(.medium)).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .padding(.horizontal, 8).padding(.vertical, 4)
+        .padding(.horizontal, 10).padding(.vertical, 4)
+        .background(ZoetTheme.background)
     }
 
     private var headerDetail: String {
@@ -244,7 +324,7 @@ struct LibraryView: View {
     private var homeContent: some View {
         GeometryReader { geometry in
             let nested = library.selectedID != nil && !isLibraryRoot
-            let inlineFilters = geometry.size.width >= 330 && dynamicTypeSize <= .xLarge
+            let inlineFilters = geometry.size.width >= 480 && dynamicTypeSize <= .xLarge
             VStack(spacing: 0) {
                 directoryHeader
                 ScrollView {
@@ -321,6 +401,22 @@ struct LibraryView: View {
                                         Button("管理媒体来源") { sheet = .sources }
                                     }
                                 }
+                            } else if isCinemaFileMode, let server = library.selectedServer {
+                                let works = FileCinemaWork.group(filtered)
+                                AdaptiveMediaGrid(kind: .poster, rowSpacing: 16) {
+                                    ForEach(works) { work in
+                                        NavigationLink {
+                                            FileCinemaWorkDetailView(work: work, library: library, server: server) { queue, title, resume in
+                                                selection = PlaySelection(queue: queue, scopeName: title, initialResumeAt: resume, forceCinematic: true)
+                                            }
+                                        } label: {
+                                            FileCinemaPosterCard(work: work, library: library, server: server)
+                                        }
+                                        .zoetPressable(scale: 0.965)
+                                        .id("work:" + work.id)
+                                        .accessibilityIdentifier("cinema.work." + work.id)
+                                    }
+                                }.scrollTargetLayout()
                             } else {
                                 AdaptiveMediaGrid(kind: .video,
                                                   rowSpacing: list ? 8 : 14, singleColumn: list) {
@@ -440,10 +536,13 @@ struct LibraryView: View {
             case .help: GestureHelpView()
             case .personal: PersonalLibraryView(library: library) { pendingPersonalVideo = $0 }
             case .pins: PinnedDirectoriesView(library: library) { pendingBookmark = $0 }
+            case .photos: NavigationStack { PhotosVideoBrowserView(library: library).toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { sheet = nil } } } }
             }
         }
         .fullScreenCover(item: $selection) { selection in
-            PlayerView(library: library, queue: selection.queue, scopeName: selection.scopeName, cinematic: ["Movie", "Episode"].contains(selection.queue.current?.mediaType ?? ""), loadFullQueue: selection.loadFullQueue)
+            PlayerView(library: library, queue: selection.queue, scopeName: selection.scopeName,
+                       cinematic: selection.forceCinematic || ["Movie", "Episode"].contains(selection.queue.current?.mediaType ?? ""),
+                       initialResumeAt: selection.initialResumeAt, loadFullQueue: selection.loadFullQueue)
         }
     }
     private var searchBox: some View {
@@ -454,7 +553,11 @@ struct LibraryView: View {
                 .focused($searchFocused).onSubmit { searchFocused = false }.accessibilityIdentifier("library.search")
             if !search.isEmpty { Button { search = "" } label: { Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44).contentShape(Rectangle()) }.accessibilityLabel("清除搜索") }
         }.font(ZoetTheme.Typography.body).padding(.horizontal, 12).frame(minHeight: 44)
-            .background(ZoetTheme.panel, in: RoundedRectangle(cornerRadius: 10))
+            .background(ZoetTheme.panel.opacity(0.92), in: .rect(cornerRadius: 14, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(ZoetTheme.glassBorder, lineWidth: 0.7)
+            }
     }
     private func searchCurrentScope() async {
         let key = filterKey, query = term
@@ -550,51 +653,99 @@ struct LibraryView: View {
         }
     }
     private var playSubtreeButton: some View {
-        Button { startPlayback(playSubtree: true) } label: {
-            HStack(spacing: 7) {
-                Image(systemName: playbackMode == .random ? "shuffle" : "play.fill")
-                Text("播放全部").fontWeight(.semibold)
+        HStack(spacing: 8) {
+            Button {
+                ZoetHaptics.tap()
+                startPlayback(playSubtree: true)
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: playbackMode == .random ? "shuffle" : "play.fill")
+                    Text("播放全部").fontWeight(.semibold)
+                }
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .font(.subheadline).foregroundStyle(ZoetTheme.onAccent)
+                .padding(.horizontal, 14).frame(minHeight: 36)
+                .background(ZoetTheme.accent, in: Capsule())
+                .shadow(color: ZoetTheme.accent.opacity(0.24), radius: 8, y: 3)
+                .frame(minHeight: 44).contentShape(.rect)
             }
-            .font(.subheadline).foregroundStyle(ZoetTheme.onAccent)
-            .padding(.horizontal, 16).frame(minHeight: 36)
-            .background(ZoetTheme.accent, in: Capsule())
-            .frame(minHeight: 44).contentShape(.rect)
+            .zoetPressable(scale: 0.96)
+            .disabled(preparing || library.loading)
+            .accessibilityHint("包括本层及所有子目录的视频")
+            .accessibilityIdentifier("directory.play")
+
+            if !dynamicTypeSize.isAccessibilitySize {
+                Button {
+                    ZoetHaptics.tap()
+                    playbackMode = playbackMode == .random ? .sequential : .random
+                    startPlayback(playSubtree: true)
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "shuffle").font(.caption.weight(.semibold))
+                        Text("随机").font(.subheadline.weight(.medium))
+                    }
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .foregroundStyle(ZoetTheme.text)
+                    .padding(.horizontal, 12).frame(minHeight: 36)
+                    .background(ZoetTheme.panel, in: Capsule())
+                    .overlay(Capsule().strokeBorder(ZoetTheme.glassBorder, lineWidth: 0.6))
+                    .frame(minHeight: 44).contentShape(.rect)
+                }
+                .zoetPressable(scale: 0.96)
+                .disabled(preparing || library.loading)
+                .accessibilityLabel("随机播放目录及子目录")
+            }
         }
-        .buttonStyle(.plain).disabled(preparing || library.loading)
-        .accessibilityHint("包括本层及所有子目录的视频")
-        .accessibilityIdentifier("directory.play")
+        .fixedSize(horizontal: true, vertical: false)
+    }
+    private var folderToolbarActions: some View {
+        HStack(spacing: 2) {
+            if !isLibraryRoot { fileStyleToggleButton }
+            if !isLibraryRoot { browseOptionsBar }
+            Menu {
+                ForEach(FolderSort.allCases) { sort in
+                    Button {
+                        Task { await library.setFolderSort(sort) }
+                    } label: {
+                        Label(sort.title, systemImage: library.folderSort == sort ? "checkmark" : "arrow.up.arrow.down")
+                    }
+                }
+            } label: {
+                Image(systemName: "arrow.up.arrow.down")
+                    .frame(width: 38, height: 44)
+            }
+            .accessibilityLabel("目录排序：" + library.folderSort.title)
+            .accessibilityIdentifier("folders.sort")
+        }
+        .fixedSize(horizontal: true, vertical: false)
     }
     @ViewBuilder private var folderSection: some View {
         if let server = library.selectedServer, isLibraryRoot || !library.folders.isEmpty || !library.directories.isEmpty {
             let orderedFolders = orderedFolderKey == folderPresentationKey ? self.orderedFolders : []
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 4) {
-                    if isLibraryRoot {
-                        Text("\(max(library.folderTotal, library.folders.count)) 个媒体库")
-                            .font(.subheadline).foregroundStyle(.secondary)
-                    } else {
-                        playSubtreeButton
-                        if !dynamicTypeSize.isAccessibilitySize {
-                            Text("含子目录").font(.caption).foregroundStyle(ZoetTheme.muted)
-                                .lineLimit(1).padding(.leading, 4)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        if isLibraryRoot {
+                            Text("\(max(library.folderTotal, library.folders.count)) 个媒体库")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                                .lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                        } else {
+                            playSubtreeButton
                         }
+                        Spacer(minLength: 6)
+                        folderToolbarActions
                     }
-                    Spacer(minLength: 0)
-                    if !isLibraryRoot { browseOptionsBar }
-                    Menu {
-                        ForEach(FolderSort.allCases) { sort in
-                            Button {
-                                Task { await library.setFolderSort(sort) }
-                            } label: {
-                                Label(sort.title, systemImage: library.folderSort == sort ? "checkmark" : "arrow.up.arrow.down")
-                            }
+                    VStack(alignment: .leading, spacing: 4) {
+                        if isLibraryRoot {
+                            Text("\(max(library.folderTotal, library.folders.count)) 个媒体库")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        } else {
+                            playSubtreeButton
                         }
-                    } label: {
-                        Image(systemName: "arrow.up.arrow.down")
-                            .frame(width: 44, height: 44)
+                        folderToolbarActions.frame(maxWidth: .infinity, alignment: .trailing)
                     }
-                    .accessibilityLabel("目录排序：" + library.folderSort.title)
-                    .accessibilityIdentifier("folders.sort")
                 }
                 AdaptiveMediaGrid(kind: .folder, rowSpacing: 14) {
                     ForEach(orderedFolders) { folder in
@@ -634,24 +785,45 @@ struct LibraryView: View {
         }
     }
 
+    @ViewBuilder private var fileStyleToggleButton: some View {
+        if let server = library.selectedServer, server.kind.isFileSource {
+            let next: FileLibraryStyle = server.effectiveFileStyle == .cinema ? .personal : .cinema
+            Button {
+                library.setFileLibraryStyle(next, for: server.id)
+            } label: {
+                Image(systemName: server.effectiveFileStyle == .cinema ? "folder" : "film.stack")
+                    .frame(width: 38, height: 44)
+            }
+            .accessibilityLabel(server.effectiveFileStyle == .cinema ? "切换为个人目录视图" : "切换为影视海报墙视图")
+            .accessibilityIdentifier("library.fileStyle.toggle")
+        }
+    }
+
     private var videoActions: some View {
-        HStack(spacing: dynamicTypeSize.isAccessibilitySize ? 20 : 2) {
-            if !dynamicTypeSize.isAccessibilitySize {
+        HStack(spacing: dynamicTypeSize.isAccessibilitySize ? 16 : 2) {
+            fileStyleToggleButton
+            if !dynamicTypeSize.isAccessibilitySize && !isCinemaFileMode {
                 Button { prefersList.toggle() } label: {
-                    Image(systemName: list ? "square.grid.2x2" : "list.bullet").frame(width: 44, height: 44)
+                    Image(systemName: list ? "square.grid.2x2" : "list.bullet").frame(width: 38, height: 44)
                 }.accessibilityLabel(list ? "切换到网格" : "切换到列表").accessibilityIdentifier("library.layout")
             }
             browseOptionsBar
             if !rotationInline.active && anglePick == nil { playDirectoryButton }
-        }.dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        }.fixedSize(horizontal: true, vertical: false).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     private var playDirectoryButton: some View {
-        Button { startPlayback() } label: {
+        Button {
+            ZoetHaptics.tap()
+            startPlayback()
+        } label: {
             Image(systemName: playbackMode == .random ? "shuffle" : "play.fill")
-                .font(.subheadline.weight(.semibold)).frame(width: 52, height: 44)
-                .foregroundStyle(ZoetTheme.onAccent).background(ZoetTheme.accent, in: Capsule())
-        }.buttonStyle(.plain)
+                .font(.subheadline.weight(.semibold)).frame(width: 52, height: 40)
+                .foregroundStyle(ZoetTheme.onAccent)
+                .background(ZoetTheme.accent, in: Capsule())
+                .shadow(color: ZoetTheme.accent.opacity(0.28), radius: 8, y: 3)
+                .frame(minHeight: 44)
+        }.zoetPressable(scale: 0.95)
             .opacity(library.loading || filtering || filtered.isEmpty ? 0.45 : 1)
             .accessibilityLabel(usesFilters ? "播放搜索结果":library.selectedID == nil ? "播放演示":"播放全部视频")
             .disabled(library.loading || filtering || filtered.isEmpty)
@@ -673,7 +845,7 @@ struct LibraryView: View {
             Picker("播放顺序",selection:$playbackMode) {
                 ForEach(PlaybackMode.allCases) { mode in Label(mode.title,systemImage:mode.symbol).tag(mode) }
             }.accessibilityIdentifier("queue.mode")
-        } label: { Image(systemName: usesFilters ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease").frame(width:44,height:44) }
+        } label: { Image(systemName: usesFilters ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease").frame(width:38,height:44) }
             .accessibilityLabel("筛选、排序与播放顺序")
             .accessibilityValue(library.browseOptions.scopeTitle + "，" + library.browseOptions.sort.title + "，" + playbackMode.title)
             .accessibilityIdentifier("library.sort")
@@ -724,12 +896,15 @@ struct LibraryView: View {
     private func videoCard(_ video: Video) -> some View {
         let selected = anglePick?.first?.id == video.id || rotationInline.contains(video)
         let eligible = DualAnglePair.accepts(video, server: library.selectedServer)
-        return Button { selectVideo(video) } label: {
+        return Button {
+            ZoetHaptics.tap()
+            selectVideo(video)
+        } label: {
             LibraryVideoLabel(video: video, library: library, selection: rotationInline, list: list)
                 .overlay(alignment: .topTrailing) {
                     if anglePick != nil { RotationSelectionMark(selected: selected) }
                 }
-        }.buttonStyle(.plain).accessibilityIdentifier("video." + (video.remoteID ?? video.id))
+        }.zoetPressable(scale: 0.97).accessibilityIdentifier("video." + (video.remoteID ?? video.id))
             .disabled(anglePick != nil && !eligible)
             .accessibilityValue(rotationInline.active || anglePick != nil ? (selected ? "已选择":"未选择"):"")
             .accessibilityAddTraits(selected ? .isSelected:[])
@@ -744,6 +919,20 @@ struct LibraryView: View {
                     Button("旋转并保存", systemImage: "rotate.right") { rotationInline.begin(video) }
                 }
                 Button(library.favorites.contains(video.id) ? "取消收藏" : "收藏视频", systemImage: library.favorites.contains(video.id) ? "heart.slash" : "heart") { library.toggleFavorite(video) }
+                let lookupTitle = video.seriesTitle ?? FileCinemaWork.metadata(for: video).cleanTitle
+                if !lookupTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Menu("观影标记", systemImage: "star.bubble") {
+                        if let url = ExternalMediaLookup.doubanURL(title: lookupTitle) {
+                            Button("豆瓣电影搜索 / 标记", systemImage: "safari") { openURL(url) }
+                        }
+                        if let url = ExternalMediaLookup.traktURL(title: lookupTitle) {
+                            Button("Trakt 检索", systemImage: "tv") { openURL(url) }
+                        }
+                        if let url = ExternalMediaLookup.imdbURL(title: lookupTitle) {
+                            Button("IMDb 检索", systemImage: "film") { openURL(url) }
+                        }
+                    }
+                }
                 if anglePick == nil && library.canDeleteImportedVideo(video) {
                     Button("删除导入的视频", systemImage: "trash", role: .destructive) { deletingImportedVideo = video }
                 }
@@ -752,3 +941,558 @@ struct LibraryView: View {
 }
 
 #Preview { LibraryView(library: LibraryStore()).preferredColorScheme(.dark) }
+
+// MARK: - File-Source Cinema Poster Wall & Detail
+
+private struct FileCinemaPosterCard: View {
+    let work: FileCinemaWork
+    let library: LibraryStore
+    let server: MediaServer
+    @Environment(\.openURL) private var openURL
+    @State private var store = FilePosterMetadataStore.shared
+
+    private var cached: FilePosterMetadataStore.CachedWorkMetadata? {
+        store.metadata(for: work.id)
+    }
+
+    private var displayTitle: String {
+        cached?.title ?? work.title
+    }
+
+    private var displayYear: Int? {
+        cached?.year ?? work.year
+    }
+
+    private var progressFraction: Double? {
+        for video in work.videos {
+            let pos = library.resumePosition(video)
+            if pos > 1, video.duration > 0, video.duration.isFinite {
+                return min(1, max(0, pos / video.duration))
+            }
+        }
+        return nil
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Color.clear
+                .aspectRatio(2.0 / 3.0, contentMode: .fit)
+                .overlay {
+                    FileCinemaPosterImage(work: work, server: server, posterURL: cached?.posterURL)
+                }
+                .overlay(alignment: .bottom) {
+                    LinearGradient(colors: [.clear, .black.opacity(0.68)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 54)
+                        .allowsHitTesting(false)
+                }
+                .overlay(alignment: .topTrailing) {
+                    if let badge = work.badges.first {
+                        let isPremium = ["4K", "DV", "HDR", "HDR10", "REMUX"].contains { badge.uppercased().contains($0) }
+                        Text(badge)
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(isPremium ? ZoetTheme.champagne : .white)
+                            .padding(.horizontal, 6.5)
+                            .padding(.vertical, 3)
+                            .background(.ultraThinMaterial, in: Capsule())
+                            .background(Color.black.opacity(0.45), in: Capsule())
+                            .overlay(Capsule().strokeBorder((isPremium ? ZoetTheme.champagne : Color.white).opacity(0.38), lineWidth: 0.6))
+                            .padding(6)
+                    }
+                }
+                .overlay(alignment: .bottomLeading) {
+                    if work.kind == .series {
+                        Text("共 \(work.videos.count) 集")
+                            .font(.caption2.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(.ultraThinMaterial, in: Capsule())
+                            .background(Color.black.opacity(0.42), in: Capsule())
+                            .padding(.leading, 6)
+                            .padding(.bottom, progressFraction == nil ? 6 : 12)
+                    }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if let rating = cached?.rating {
+                        HStack(spacing: 3) {
+                            Image(systemName: "star.fill").font(.system(size: 8.5, weight: .bold))
+                                .foregroundStyle(ZoetTheme.champagne)
+                            Text(String(format: "%.1f", rating))
+                                .font(.caption2.weight(.bold)).monospacedDigit()
+                                .foregroundStyle(.white)
+                        }
+                        .padding(.horizontal, 6.5).padding(.vertical, 3)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .background(Color.black.opacity(0.45), in: Capsule())
+                        .overlay(Capsule().strokeBorder(ZoetTheme.champagne.opacity(0.35), lineWidth: 0.6))
+                        .padding(.trailing, 6)
+                        .padding(.bottom, progressFraction == nil ? 6 : 12)
+                    }
+                }
+                .overlay(alignment: .bottom) {
+                    if let progressFraction {
+                        GeometryReader { proxy in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(.white.opacity(0.24))
+                                Capsule().fill(ZoetTheme.mint)
+                                    .frame(width: max(4, proxy.size.width * CGFloat(progressFraction)))
+                                    .shadow(color: ZoetTheme.mint.opacity(0.6), radius: 3)
+                            }
+                        }
+                        .frame(height: 3)
+                        .padding(.horizontal, 7)
+                        .padding(.bottom, 6)
+                    }
+                }
+                .clipShape(.rect(cornerRadius: 14, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(ZoetTheme.glassBorder, lineWidth: 0.8)
+                }
+                .shadow(color: .black.opacity(0.24), radius: 10, y: 5)
+            Text(displayTitle)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(2)
+            let subtitle = [
+                displayYear.map(String.init),
+                cached?.rating.map { String(format: "★ %.1f", $0) },
+                work.kind == .series ? nil : (work.videos.count > 1 ? "\(work.videos.count) 个版本" : nil)
+            ].compactMap { $0 }.joined(separator: " · ")
+            if !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(.rect)
+        .task(id: work.id) {
+            await store.loadIfNeeded(work: work, server: server)
+        }
+    }
+}
+
+private struct FileCinemaPosterImage: View {
+    let work: FileCinemaWork
+    let server: MediaServer
+    let posterURL: URL?
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [ZoetTheme.panel, ZoetTheme.ink.opacity(0.92)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            if let posterURL {
+                AsyncImage(url: posterURL) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image.resizable().scaledToFill()
+                    default:
+                        fallbackPoster
+                    }
+                }
+            } else if work.artworkVideo.artwork != nil || !DirectoryScope.isSTRM(work.artworkVideo.url ?? URL(fileURLWithPath: "/")) {
+                VideoArtwork(video: work.artworkVideo, server: server)
+            } else {
+                fallbackPoster
+            }
+        }
+        .clipped()
+    }
+
+    private var fallbackPoster: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Image(systemName: work.kind == .series ? "tv" : "film")
+                .font(.title2)
+                .foregroundStyle(ZoetTheme.mint.opacity(0.85))
+            Spacer(minLength: 0)
+            Text(work.title)
+                .font(.headline.weight(.bold))
+                .foregroundStyle(.white)
+                .lineLimit(3)
+            if let year = work.year {
+                Text(String(year))
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.7))
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+}
+
+private struct FileCinemaWorkDetailView: View {
+    let work: FileCinemaWork
+    let library: LibraryStore
+    let server: MediaServer
+    let onPlay: (PlaybackQueue, String, Double?) -> Void
+
+    @Environment(\.openURL) private var openURL
+    @State private var store = FilePosterMetadataStore.shared
+    @State private var selectedVersionID: String?
+    @State private var matchingOpen = false
+
+    private var cached: FilePosterMetadataStore.CachedWorkMetadata? {
+        store.metadata(for: work.id)
+    }
+
+    private var displayTitle: String {
+        cached?.title ?? work.title
+    }
+
+    private var resumeTarget: (video: Video, position: Double) {
+        if work.kind == .movie {
+            let chosen = selectedVersionID.flatMap { id in work.videos.first { $0.id == id } } ?? work.videos[0]
+            let pos = library.resumePosition(chosen)
+            return (chosen, WatchProgress.canResume(position: pos, duration: chosen.duration) ? pos : 0)
+        }
+        // For series: resume the first unfinished episode with progress, or next after latest watched, or episode 1.
+        for video in work.videos {
+            let pos = library.resumePosition(video)
+            if WatchProgress.canResume(position: pos, duration: video.duration) {
+                return (video, pos)
+            }
+        }
+        if let lastFinishedIndex = work.videos.lastIndex(where: { video in
+            let pos = library.resumePosition(video)
+            return video.duration > 0 && pos >= video.duration * 0.9
+        }), lastFinishedIndex + 1 < work.videos.count {
+            return (work.videos[lastFinishedIndex + 1], 0)
+        }
+        return (work.videos[0], 0)
+    }
+
+    private var seasons: [(season: Int, episodes: [(video: Video, meta: MediaFilenameMetadata)])] {
+        let grouped = Dictionary(grouping: work.videos.map { ($0, FileCinemaWork.metadata(for: $0)) }) { pair in
+            pair.0.seasonNumber ?? pair.1.season ?? 1
+        }
+        return grouped.keys.sorted().map { season in
+            (season, grouped[season] ?? [])
+        }
+    }
+
+    var body: some View {
+        let target = resumeTarget
+        List {
+            Section {
+                ZStack(alignment: .topLeading) {
+                    FileCinemaPosterImage(work: work, server: server, posterURL: cached?.posterURL)
+                        .frame(maxWidth: .infinity, maxHeight: 220)
+                        .blur(radius: 36)
+                        .opacity(0.24)
+                        .clipped()
+                        .allowsHitTesting(false)
+                    HStack(alignment: .top, spacing: 16) {
+                        FileCinemaPosterImage(work: work, server: server, posterURL: cached?.posterURL)
+                            .frame(width: 112, height: 168)
+                            .clipShape(.rect(cornerRadius: 14, style: .continuous))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .strokeBorder(ZoetTheme.glassBorder, lineWidth: 0.9)
+                            }
+                            .shadow(color: .black.opacity(0.32), radius: 14, y: 6)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(displayTitle)
+                                .font(.title3.weight(.bold))
+                            HStack(spacing: 8) {
+                                if let year = cached?.year ?? work.year {
+                                    Text(String(year)).font(.subheadline).foregroundStyle(.secondary)
+                                }
+                                if let rating = cached?.rating {
+                                    HStack(spacing: 3) {
+                                        Image(systemName: "star.fill").font(.caption2).foregroundStyle(ZoetTheme.champagne)
+                                        Text(String(format: "%.1f", rating)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                                    }
+                                }
+                                let countText = work.kind == .series ? "共 \(work.videos.count) 集" : (work.videos.count > 1 ? "\(work.videos.count) 个版本" : nil)
+                                if let countText {
+                                    Text(countText).font(.subheadline).foregroundStyle(.secondary)
+                                }
+                            }
+                            if !work.badges.isEmpty {
+                                HStack(spacing: 6) {
+                                    ForEach(work.badges.prefix(4), id: \.self) { badge in
+                                        let isPremium = ["4K", "DV", "HDR", "HDR10", "REMUX"].contains { badge.uppercased().contains($0) }
+                                        Text(badge)
+                                            .font(.caption2.weight(.bold))
+                                            .foregroundStyle(isPremium ? ZoetTheme.champagne : ZoetTheme.accent)
+                                            .padding(.horizontal, 7.5)
+                                            .padding(.vertical, 3)
+                                            .background((isPremium ? ZoetTheme.champagne : ZoetTheme.accent).opacity(0.15), in: Capsule())
+                                            .overlay(Capsule().strokeBorder((isPremium ? ZoetTheme.champagne : ZoetTheme.accent).opacity(0.42), lineWidth: 0.6))
+                                    }
+                                }
+                            }
+                            if let genres = cached?.genres, !genres.isEmpty {
+                                Text(genres.joined(separator: " / "))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Button {
+                                ZoetHaptics.tap()
+                                playVideo(target.video, resume: target.position)
+                            } label: {
+                                let label: String = {
+                                    if target.position > 1 { return "继续播放 · " + target.position.mediaTime }
+                                    if work.kind == .series {
+                                        let meta = FileCinemaWork.metadata(for: target.video)
+                                        if let ep = target.video.episodeNumber ?? meta.episode {
+                                            return "播放第 \(ep) 集"
+                                        }
+                                    }
+                                    return "立即播放"
+                                }()
+                                Label(label, systemImage: "play.fill")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(ZoetTheme.onAccent)
+                                    .padding(.horizontal, 18)
+                                    .frame(minHeight: 44)
+                                    .background(ZoetTheme.accent, in: Capsule())
+                                    .shadow(color: ZoetTheme.accent.opacity(0.32), radius: 10, y: 4)
+                            }
+                            .zoetPressable(scale: 0.96)
+                            .padding(.top, 4)
+                            .accessibilityIdentifier("cinema.detail.play")
+                        }
+                    }
+                    .padding(.vertical, 6)
+                }
+
+                if let overview = cached?.overview, !overview.isEmpty {
+                    Text(overview)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            if work.kind == .movie && work.videos.count > 1 {
+                Section("选择版本") {
+                    ForEach(work.videos) { video in
+                        let meta = FileCinemaWork.metadata(for: video)
+                        let selected = (selectedVersionID ?? work.videos[0].id) == video.id
+                        Button {
+                            selectedVersionID = video.id
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(video.title).font(.subheadline.weight(.medium)).foregroundStyle(.primary).lineLimit(2)
+                                    Text(([MediaFileSize.label(video.fileSize)] + meta.badges).joined(separator: " · "))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(selected ? ZoetTheme.accent : .secondary)
+                            }.padding(.vertical, 3)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            if work.kind == .series {
+                ForEach(seasons, id: \.season) { group in
+                    Section("第 \(group.season) 季 · \(group.episodes.count) 集") {
+                        ForEach(group.episodes, id: \.video.id) { entry in
+                            let pos = library.resumePosition(entry.video)
+                            let epNum = entry.video.episodeNumber ?? entry.meta.episode
+                            Button {
+                                playVideo(entry.video, resume: WatchProgress.canResume(position: pos, duration: entry.video.duration) ? pos : 0)
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Text(epNum.map { String(format: "%02d", $0) } ?? "—")
+                                        .font(.headline.monospacedDigit())
+                                        .foregroundStyle(ZoetTheme.accent)
+                                        .frame(width: 34)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(entry.video.title)
+                                            .font(.subheadline.weight(.medium))
+                                            .foregroundStyle(.primary)
+                                            .lineLimit(2)
+                                        let detail = [
+                                            pos > 1 ? "看到 " + pos.mediaTime : nil,
+                                            entry.video.fileSize.map { MediaFileSize.label($0) },
+                                            entry.meta.badges.first
+                                        ].compactMap { $0 }.joined(separator: " · ")
+                                        if !detail.isEmpty {
+                                            Text(detail).font(.caption).foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    Spacer()
+                                    Image(systemName: "play.fill")
+                                        .font(.caption)
+                                        .foregroundStyle(ZoetTheme.accent)
+                                }
+                                .padding(.vertical, 3)
+                                .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+
+            Section("海报与资料") {
+                Button {
+                    matchingOpen = true
+                } label: {
+                    Label("匹配海报与资料…", systemImage: "sparkles.rectangle.stack")
+                }
+                .accessibilityIdentifier("cinema.detail.match")
+                if cached != nil {
+                    Button("清除已匹配的海报缓存", role: .destructive) {
+                        store.clear(workID: work.id)
+                    }
+                }
+            }
+
+            Section {
+                if let url = ExternalMediaLookup.doubanURL(title: displayTitle) {
+                    Button { openURL(url) } label: {
+                        Label("豆瓣电影搜索 / 标记", systemImage: "safari")
+                    }
+                    .accessibilityIdentifier("cinema.detail.douban")
+                }
+                if let url = ExternalMediaLookup.traktURL(title: displayTitle) {
+                    Button { openURL(url) } label: {
+                        Label("Trakt 检索", systemImage: "tv")
+                    }
+                    .accessibilityIdentifier("cinema.detail.trakt")
+                }
+                if let url = ExternalMediaLookup.imdbURL(title: displayTitle) {
+                    Button { openURL(url) } label: {
+                        Label("IMDb 检索", systemImage: "film")
+                    }
+                    .accessibilityIdentifier("cinema.detail.imdb")
+                }
+            } header: {
+                Text("观影社区与标记")
+            } footer: {
+                Text("在系统浏览器中直接检索影片与记录观影进度，零第三方 SDK 追踪。")
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(ZoetTheme.background)
+        .navigationTitle(displayTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .task(id: work.id) {
+            await store.loadIfNeeded(work: work, server: server)
+        }
+        .sheet(isPresented: $matchingOpen) {
+            FilePosterMatchSheet(work: work, initialQuery: displayTitle)
+        }
+    }
+
+    private func playVideo(_ video: Video, resume: Double) {
+        let queue = PlaybackQueue(videos: work.videos, mode: .sequential, startID: video.id)
+        onPlay(queue, displayTitle, resume > 0 ? resume : nil)
+    }
+}
+
+private struct FilePosterMatchSheet: View {
+    let work: FileCinemaWork
+    @State private var query: String
+    @State private var results: [FilePosterMetadataStore.CachedWorkMetadata] = []
+    @State private var searching = false
+    @State private var error: String?
+    @Environment(\.openURL) private var openURL
+    @State private var store = FilePosterMetadataStore.shared
+    @Environment(\.dismiss) private var dismiss
+
+    init(work: FileCinemaWork, initialQuery: String) {
+        self.work = work
+        _query = State(initialValue: initialQuery)
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if !store.hasTMDBKey {
+                    Section {
+                        ContentUnavailableView(
+                            "尚未配置 TMDB API Key",
+                            systemImage: "key.fill",
+                            description: Text("Zoet 默认 100% 离线解析本地文件名与 NFO。若需要在线匹配中文海报与简介，请先在「设置 → 元数据与字幕」中填入你自己的 TMDB API Key 或 Read Access Token。")
+                        )
+                    }
+                } else {
+                    Section {
+                        HStack {
+                            TextField("输入片名或原名搜索", text: $query)
+                                .submitLabel(.search)
+                                .onSubmit { runSearch() }
+                            Button("搜索") { runSearch() }
+                                .disabled(searching || query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+                    }
+                    if searching {
+                        Section { ProgressView("正在从 TMDB 检索…") }
+                    }
+                    if let error {
+                        Section { Text(error).font(.footnote).foregroundStyle(ZoetTheme.warning) }
+                    }
+                    if !results.isEmpty {
+                        Section("选择匹配结果") {
+                            ForEach(results) { item in
+                                Button {
+                                    store.save(item, for: work.id)
+                                    dismiss()
+                                } label: {
+                                    HStack(alignment: .top, spacing: 12) {
+                                        if let posterURL = item.posterURL {
+                                            AsyncImage(url: posterURL) { phase in
+                                                if case .success(let image) = phase {
+                                                    image.resizable().scaledToFill()
+                                                } else {
+                                                    Color.secondary.opacity(0.15)
+                                                }
+                                            }
+                                            .frame(width: 54, height: 81)
+                                            .clipShape(.rect(cornerRadius: 7))
+                                        }
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(item.title).font(.headline).foregroundStyle(.primary)
+                                            let meta = [item.year.map(String.init), item.rating.map { String(format: "★ %.1f", $0) }].compactMap { $0 }.joined(separator: " · ")
+                                            if !meta.isEmpty { Text(meta).font(.caption).foregroundStyle(.secondary) }
+                                            if let overview = item.overview {
+                                                Text(overview).font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                                            }
+                                        }
+                                    }.padding(.vertical, 4)
+                                }.buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("匹配海报与资料")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
+            }
+            .onAppear {
+                if store.hasTMDBKey { runSearch() }
+            }
+        }
+    }
+
+    private func runSearch() {
+        guard store.hasTMDBKey else { return }
+        searching = true
+        error = nil
+        Task {
+            defer { searching = false }
+            do {
+                results = try await store.searchTMDB(query: query, kind: work.kind)
+                if results.isEmpty { error = "未找到匹配作品，可尝试简化片名或使用英文原名。" }
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
+    }
+}
